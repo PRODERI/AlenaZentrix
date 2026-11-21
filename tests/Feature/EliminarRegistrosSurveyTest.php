@@ -132,3 +132,25 @@ test('el permiso se entrega solo al administrador y la migración es repetible',
     expect(Role::findByName('Administrador')->hasPermissionTo('survey.eliminar'))->toBeTrue()
         ->and(Role::findByName('Coordinador')->hasPermissionTo('survey.eliminar'))->toBeFalse();
 });
+
+test('en cada fila de la lista el administrador tiene el botón Eliminar y lo usa', function () {
+    [$admin, $registro, $foto] = usuarioConRegistroYFoto('Administrador');
+
+    Livewire::actingAs($admin)->test(SurveyRegistrosIndex::class)
+        ->assertTableActionVisible('eliminar', $registro)
+        ->callTableAction('eliminar', $registro);
+
+    expect(SurveyRegistro::query()->withoutGlobalScopes()->count())->toBe(0);
+    Storage::disk('s3')->assertMissing($foto->ruta);
+});
+
+test('el botón Eliminar de la fila no aparece para quien no tiene el permiso ni borra registros con orden', function () {
+    [$coordinador, $registro] = usuarioConRegistroYFoto('Coordinador');
+    Livewire::actingAs($coordinador)->test(SurveyRegistrosIndex::class)->assertTableActionHidden('eliminar', $registro);
+
+    [$admin, $conOrden] = usuarioConRegistroYFoto('Administrador');
+    OrdenJob::factory()->create(['survey_registro_id' => $conOrden->id, 'company_id' => $admin->company_id]);
+    Livewire::actingAs($admin)->test(SurveyRegistrosIndex::class)->callTableAction('eliminar', $conOrden);
+
+    expect(SurveyRegistro::query()->withoutGlobalScopes()->whereKey($conOrden->id)->exists())->toBeTrue();
+});
