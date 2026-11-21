@@ -193,6 +193,18 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
             ->recordActionsAlignment(Alignment::Start->value)
             ->actions([
                 ActionGroup::make([
+                    Action::make('asignar')
+                        ->label('Asignar')
+                        ->icon('heroicon-o-user-plus')
+                        ->color('gray')
+                        ->modalHeading(fn (SurveyRegistro $record): string => "Asignar auditoría de campo: OT {$record->orden_trabajo}")
+                        ->modalSubmitActionLabel('Asignar')
+                        ->visible(fn (SurveyRegistro $record): bool => $this->puedeAsignar()
+                            && $record->estado === EstadoSurveyRegistro::Pendiente)
+                        ->form($this->formularioAsignacion())
+                        ->action(function (SurveyRegistro $record, array $data): void {
+                            $this->asignarRegistros(collect([$record]), $data);
+                        }),
                     Action::make('ver_detalle')
                         ->label('Ver detalle')
                         ->icon('heroicon-o-photo')
@@ -212,18 +224,30 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->iconPosition('after')
                     ->color('gray')
                     ->button(),
-                Action::make('asignar')
-                    ->label('Asignar')
-                    ->icon('heroicon-o-user-plus')
-                    ->color('primary')
+                Action::make('eliminar')
+                    ->label('Eliminar')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
                     ->button()
-                    ->modalHeading(fn (SurveyRegistro $record): string => "Asignar auditoría de campo: OT {$record->orden_trabajo}")
-                    ->modalSubmitActionLabel('Asignar')
-                    ->visible(fn (SurveyRegistro $record): bool => $this->puedeAsignar()
-                        && $record->estado === EstadoSurveyRegistro::Pendiente)
-                    ->form($this->formularioAsignacion())
-                    ->action(function (SurveyRegistro $record, array $data): void {
-                        $this->asignarRegistros(collect([$record]), $data);
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (SurveyRegistro $record): string => "Eliminar el registro de la OT {$record->orden_trabajo}")
+                    ->modalDescription('Se borran el registro y todas sus fotos, y no se puede deshacer. La sincronización con Survey123 no lo volverá a traer.')
+                    ->modalSubmitActionLabel('Sí, eliminar')
+                    ->visible(fn (): bool => auth()->user()?->can('survey.eliminar') ?? false)
+                    ->action(function (SurveyRegistro $record): void {
+                        abort_unless(auth()->user()?->can('survey.eliminar'), 403);
+
+                        $resumen = app(EliminadorDeRegistros::class)->eliminar(collect([$record]), auth()->id());
+
+                        $aviso = Notification::make();
+
+                        if ($resumen['con_orden'] > 0) {
+                            $aviso->title('No se eliminó')->body('Tiene una orden de trabajo vinculada. Resuelve primero esa orden.')->danger();
+                        } else {
+                            $aviso->title('Registro eliminado')->success();
+                        }
+
+                        $aviso->send();
                     }),
             ])
             ->bulkActions([
