@@ -6,6 +6,7 @@ use App\Jobs\RevisarFotosIAJob;
 use App\Models\AjusteRevisionIA;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Models\SurveyRegistroDescartado;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -80,6 +81,12 @@ class Survey123Sincronizador
         foreach ($lote as $datos) {
             if (blank($datos['global_id'])) {
                 $resumen['errores']++;
+
+                continue;
+            }
+
+            if (SurveyRegistroDescartado::query()->where('company_id', $companyId)->where('global_id', $datos['global_id'])->exists()) {
+                $resumen['sin_cambios']++;
 
                 continue;
             }

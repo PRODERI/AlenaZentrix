@@ -5,6 +5,7 @@ use App\Models\AjusteRevisionIA;
 use App\Models\Company;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\Survey123Client;
 use App\Services\survey123\Survey123Mapeador;
 use App\Services\survey123\Survey123Sincronizador;
@@ -324,4 +325,22 @@ test('la fecha que llega de ArcGIS se guarda en hora de Colombia y se muestra ig
     $registro = SurveyRegistro::query()->withoutGlobalScopes()->create($datos + ['company_id' => Company::factory()->create()->id]);
 
     expect(DB::table('survey_registros')->where('id', $registro->id)->value('fecha_registro'))->toBe('2026-11-20 16:23:00');
+});
+
+test('un registro eliminado a propósito no vuelve con la siguiente sincronización', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+    simularArcGis([featureSurvey()], [['parentObjectId' => 2, 'attachmentInfos' => [
+        ['id' => 10, 'name' => 'foto_fachada-1.jpg', 'keywords' => 'foto_fachada'],
+    ]]]);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
+    app(EliminadorDeRegistros::class)
+        ->eliminar(SurveyRegistro::query()->withoutGlobalScopes()->get(), null);
+
+    $resumen = (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
+
+    expect($resumen)->toMatchArray(['nuevos' => 0, 'fotos' => 0])
+        ->and(SurveyRegistro::query()->withoutGlobalScopes()->count())->toBe(0)
+        ->and(SurveyAdjunto::query()->count())->toBe(0);
 });

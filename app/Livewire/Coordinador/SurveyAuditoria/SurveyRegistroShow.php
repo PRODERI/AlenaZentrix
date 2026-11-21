@@ -5,8 +5,10 @@ namespace App\Livewire\Coordinador\SurveyAuditoria;
 use App\Models\RevisionFotosIA;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\RequisitosDeFotos;
 use App\Services\survey123\RevisorFotosIA;
+use Filament\Notifications\Notification;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -36,6 +38,24 @@ class SurveyRegistroShow extends Component
     public function mount(SurveyRegistro $registro): void
     {
         $this->registro = $registro;
+    }
+
+    /** Elimina el registro con sus fotos y vuelve a la lista. Solo con el permiso de eliminar. */
+    public function eliminar(EliminadorDeRegistros $eliminador): mixed
+    {
+        abort_unless(auth()->user()?->can('survey.eliminar'), 403);
+
+        $resumen = $eliminador->eliminar(collect([$this->registro]), auth()->id());
+
+        if ($resumen['con_orden'] > 0) {
+            Flux::toast(heading: 'No se eliminó', text: 'Este registro tiene una orden de trabajo vinculada. Resuelve primero esa orden.', variant: 'danger');
+
+            return null;
+        }
+
+        Notification::make()->title('El registro y sus fotos se eliminaron')->success()->send();
+
+        return $this->redirectRoute('operaciones.survey-auditoria.index', navigate: true);
     }
 
     /** Pide a la IA una revisión de las fotos y la guarda como sugerencia; no cambia la auditoría. */
@@ -105,6 +125,7 @@ class SurveyRegistroShow extends Component
             'listaFotos' => $this->listaDeVerificacion($registro),
             'grupos' => $this->gruposDeFotos($registro),
             'revisionIA' => $registro->revisionesIA()->with(['usuario.personal', 'evaluador.personal'])->latest()->first(),
+            'puedeEliminar' => auth()->user()?->can('survey.eliminar') ?? false,
             'puedeRevisarConIA' => auth()->user()?->can('ordenes.revisar') ?? false,
             'orden' => $registro->ordenes->sortByDesc('created_at')->first(),
         ]);
