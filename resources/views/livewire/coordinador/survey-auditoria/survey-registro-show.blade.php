@@ -19,6 +19,11 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <flux:button :href="route('operaciones.survey-auditoria.index')" icon="arrow-left" size="sm" wire:navigate>Volver a la lista</flux:button>
+            @if ($puedeEliminar)
+                <flux:modal.trigger name="eliminar-registro">
+                    <flux:button size="sm" icon="trash" variant="danger">Eliminar</flux:button>
+                </flux:modal.trigger>
+            @endif
         </div>
     </div>
 
@@ -262,5 +267,23 @@
     @php($reporte = $orden?->reportes->sortByDesc('created_at')->first())
     @if ($reporte && ! empty($reporte->comparacion['filas'] ?? []))
         @include('livewire.coordinador.partials.comparacion-suspension', ['comparacion' => $reporte->comparacion, 'resultado' => $reporte->resultado_comparacion])
+    @endif
+    @if ($puedeEliminar)
+        <flux:modal name="eliminar-registro" class="w-full max-w-md">
+            <div class="space-y-4">
+                <flux:heading size="lg">¿Eliminar este registro?</flux:heading>
+                <flux:text>
+                    Se borran el registro de la OT {{ $registro->orden_trabajo }} y todas sus fotos. No se puede deshacer
+                    y la sincronización con Survey123 no lo volverá a traer.
+                </flux:text>
+                @if ($orden)
+                    <flux:text class="text-sm text-red-600">Tiene una orden de trabajo vinculada: primero hay que resolver esa orden.</flux:text>
+                @endif
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
+                    <flux:button variant="danger" icon="trash" wire:click="eliminar" wire:loading.attr="disabled" wire:target="eliminar">Sí, eliminar</flux:button>
+                </div>
+            </div>
+        </flux:modal>
     @endif
 </div>

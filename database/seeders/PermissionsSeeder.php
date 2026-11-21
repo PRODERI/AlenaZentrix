@@ -42,6 +42,7 @@ class PermissionsSeeder extends Seeder
         'roles.eliminar' => ['label' => 'Eliminar roles',                                    'modulo' => 'Roles'],
         'admin.configuracion' => ['label' => 'Gestionar configuración del sistema',               'modulo' => 'Administración'],
         'empresa.admin' => ['label' => 'Gestionar configuración de la propia empresa',          'modulo' => 'Administración'],
+        'survey.eliminar' => ['label' => 'Eliminar registros de Survey123 con sus fotos',        'modulo' => 'Auditoría de suspensiones'],
     ];
 
     /** @var array<string, string[]> */
@@ -57,6 +58,7 @@ class PermissionsSeeder extends Seeder
             'usuarios.ver', 'usuarios.crear', 'usuarios.editar', 'usuarios.eliminar', 'usuarios.asignar-roles',
             'admin.configuracion',
             'empresa.admin',
+            'survey.eliminar',
         ],
 
         'Coordinador' => [

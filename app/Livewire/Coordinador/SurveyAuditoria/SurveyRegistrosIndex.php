@@ -8,6 +8,7 @@ use App\Jobs\SincronizarSurvey123Job;
 use App\Models\personals;
 use App\Models\SurveyRegistro;
 use App\Services\coordinador\AsignarAuditoriaSurveyService;
+use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\EstadoSincronizacion;
 use App\Services\TenantService;
 use DomainException;
@@ -244,6 +245,31 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         ->form($this->formularioAsignacion())
                         ->action(function (Collection $records, array $data): void {
                             $this->asignarRegistros($records, $data);
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('eliminar_seleccionados')
+                        ->label('Eliminar seleccionados')
+                        ->icon('heroicon-o-trash')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Eliminar los registros seleccionados')
+                        ->modalDescription('Se borran los registros con todas sus fotos y no se pueden recuperar. Los que tengan una orden de trabajo vinculada no se eliminan.')
+                        ->modalSubmitActionLabel('Sí, eliminar')
+                        ->visible(fn (): bool => auth()->user()?->can('survey.eliminar') ?? false)
+                        ->action(function (Collection $records): void {
+                            abort_unless(auth()->user()?->can('survey.eliminar'), 403);
+
+                            $resumen = app(EliminadorDeRegistros::class)->eliminar($records, auth()->id());
+
+                            $aviso = Notification::make()->title($resumen['eliminados'].' registro(s) eliminado(s)');
+
+                            if ($resumen['con_orden'] > 0) {
+                                $aviso->body($resumen['con_orden'].' no se eliminaron porque tienen una orden de trabajo vinculada.')->warning();
+                            } else {
+                                $aviso->success();
+                            }
+
+                            $aviso->send();
                         })
                         ->deselectRecordsAfterCompletion(),
                 ]),
