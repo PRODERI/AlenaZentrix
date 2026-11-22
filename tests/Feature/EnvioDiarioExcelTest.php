@@ -691,3 +691,24 @@ test('la limpieza de copias está programada cada día', function () {
 
     expect($evento)->not->toBeNull()->and($evento->expression)->toBe('0 3 * * *');
 });
+
+test('los últimos envíos se muestran de 10 en 10 con paginación y solo los de la propia empresa', function () {
+    $admin = administradorDeEnvio();
+    $ajena = ajusteDeEnvio();
+
+    foreach (range(1, 12) as $n) {
+        EnvioExcel::query()->create([
+            'company_id' => $admin->company_id, 'origen' => 'automatico', 'estado' => 'enviado', 'destinatarios' => ['a@empresa.com'],
+            'registros' => 0, 'asunto' => "Envío {$n}",
+        ])->forceFill(['created_at' => now()->subMinutes(20 - $n)])->save();
+    }
+    EnvioExcel::query()->create(['company_id' => $ajena->company_id, 'origen' => 'automatico', 'estado' => 'enviado', 'destinatarios' => ['x@otra.com'], 'registros' => 0]);
+
+    $pantalla = Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class);
+
+    expect($pantalla->viewData('envios')->total())->toBe(12)->and($pantalla->viewData('envios')->count())->toBe(10);
+    $pantalla->assertDontSee('x@otra.com')->assertSee('Siguiente');
+
+    $pantalla->call('gotoPage', 2, 'envios');
+    expect($pantalla->viewData('envios')->count())->toBe(2);
+});

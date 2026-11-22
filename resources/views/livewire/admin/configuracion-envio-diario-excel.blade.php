@@ -126,7 +126,12 @@
         @empty
             <flux:text class="text-sm">Todavía no se ha enviado nada.</flux:text>
         @endforelse
+
+        @if ($envios->hasPages())
+            {{ $envios->links(data: ['scrollTo' => false]) }}
+        @endif
     </div>
+
     <flux:modal name="ver-mensaje" class="w-full max-w-lg">
         @if ($envioParaVer)
             <div class="space-y-3">
