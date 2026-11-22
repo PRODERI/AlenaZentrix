@@ -281,3 +281,10 @@ test('la lista muestra «Corrección recibida» y se puede filtrar entre las rec
     $lista->filterTable('decision', 'esperando_correccion')
         ->assertCanSeeTableRecords([$esperando])->assertCanNotSeeTableRecords([$recibida, $otra]);
 });
+
+test('en el detalle la decisión va después de la revisión de las fotos con IA', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->assertSeeInOrder(['Revisión de fotos con IA', 'Decisión de la auditoría', 'Registrar decisión']);
+});
