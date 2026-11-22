@@ -12,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -19,6 +20,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ConfiguracionEnvioDiarioExcel extends Component
 {
+    use WithPagination;
+
+    /** Envíos por página en «Últimos envíos». */
+    public const ENVIOS_POR_PAGINA = 10;
+
     public const DIAS = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
 
     public bool $activo = false;
@@ -240,7 +246,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
         return view('livewire.admin.configuracion-envio-diario-excel', [
             // No se llama «dias»: Livewire ya entrega a la vista la propiedad pública $dias (los días elegidos) y la pisaría.
             'nombresDeDias' => self::DIAS,
-            'envios' => $empresa === null ? collect() : EnvioExcel::query()->where('company_id', $empresa)->latest()->limit(10)->get(),
+            'envios' => EnvioExcel::query()->where('company_id', $empresa ?? '')->latest()->paginate(self::ENVIOS_POR_PAGINA, pageName: 'envios'),
             'envioParaVer' => $this->envioAbierto === null || $empresa === null ? null : EnvioExcel::query()->where('company_id', $empresa)->find($this->envioAbierto),
             'origenes' => EnvioExcel::ORIGENES,
         ]);
