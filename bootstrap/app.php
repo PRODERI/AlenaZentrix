@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ModuloActivo;
 use App\Http\Middleware\RequireSuperAdmin;
 use App\Http\Middleware\SetTenantContext;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'superadmin' => RequireSuperAdmin::class,
+            'modulo' => ModuloActivo::class,
         ]);
 
         $middleware->appendToGroup('web', SetTenantContext::class);

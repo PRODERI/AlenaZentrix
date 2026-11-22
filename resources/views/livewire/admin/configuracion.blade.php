@@ -42,6 +42,9 @@
                     <flux:navlist.item href="#" x-on:click.prevent="active = 'origen-informacion'" x-bind:data-current="active === 'origen-informacion'">
                         Origen de Información
                     </flux:navlist.item>
+                    <flux:navlist.item href="#" x-on:click.prevent="active = 'modulos'" x-bind:data-current="active === 'modulos'">
+                        Módulos del menú
+                    </flux:navlist.item>
                 </flux:navlist.group>
 
                 <flux:navlist.group heading="Catálogos Legales">
@@ -153,6 +156,9 @@
             </div>
             <div x-show="active === 'revision-fotos-ia'" x-cloak>
                 <livewire:admin.configuracion-revision-fotos-ia wire:key="revision-fotos-ia" />
+            </div>
+            <div x-show="active === 'modulos'" x-cloak>
+                <livewire:admin.configuracion-modulos wire:key="modulos" />
             </div>
             <div x-show="active === 'reglas-auditoria'" x-cloak>
                 <livewire:admin.configuracion-reglas-auditoria wire:key="reglas-auditoria" />

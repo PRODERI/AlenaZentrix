@@ -6,7 +6,7 @@ use App\Livewire\Coordinador\RevisionMedidores\ImportarRevisionMedidores;
 use App\Livewire\Coordinador\RevisionMedidores\RevisionMedidoresIndex;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', 'permission:ordenes.ver'])
+Route::middleware(['auth', 'verified', 'permission:ordenes.ver', 'modulo:revision-medidores'])
     ->prefix('operaciones/revision-medidores')
     ->name('operaciones.revision-medidores.')
     ->group(function () {
