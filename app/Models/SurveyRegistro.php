@@ -73,6 +73,7 @@ class SurveyRegistro extends Model
         'payload' => 'array',
         'hallazgos' => 'array',
         'auditado_en' => 'datetime',
+        'correccion_recibida_en' => 'datetime',
         'estado' => EstadoSurveyRegistro::class,
     ];
 

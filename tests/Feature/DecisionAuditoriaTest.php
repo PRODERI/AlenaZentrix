@@ -8,6 +8,7 @@ use App\Models\DecisionAuditoria;
 use App\Models\SurveyRegistro;
 use App\Models\User;
 use App\Services\survey123\AuditoriaSurveyRegistro;
+use App\Services\survey123\ControlDeCorrecciones;
 use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\RegistradorDeDecision;
 use Database\Seeders\PermissionsSeeder;
@@ -203,4 +204,80 @@ test('al eliminar un registro se eliminan también sus decisiones', function () 
     app(EliminadorDeRegistros::class)->eliminar(collect([$registro]), $revisor->id);
 
     expect(DecisionAuditoria::query()->count())->toBe(0);
+});
+
+// ── Corrección recibida: las correcciones se hacen en Survey123 y llegan con la sincronización ──
+
+test('cada corrección pedida se muestra como pendiente mientras su regla siga en los hallazgos y como corregida cuando ya no', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $regla = collect($registro->hallazgos)->first()['regla'];
+    $decision = app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [
+        ['regla' => $regla, 'mensaje' => 'Corregir lo primero'],
+        ['regla' => 'regla_que_ya_no_aplica', 'mensaje' => 'Corregir lo segundo'],
+        ['regla' => null, 'mensaje' => 'Algo sin regla'],
+    ], null, $revisor->id);
+
+    $estado = collect(app(ControlDeCorrecciones::class)->estadoDeCorrecciones($registro, $decision))->pluck('resuelta', 'mensaje');
+
+    expect($estado['Corregir lo primero'])->toBeFalse()
+        ->and($estado['Corregir lo segundo'])->toBeTrue()
+        ->and($estado['Algo sin regla'])->toBeTrue();
+});
+
+test('el detalle muestra qué correcciones ya llegaron y cuáles siguen pendientes, y avisa que se corrige en Survey123', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $regla = collect($registro->hallazgos)->first()['regla'];
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [
+        ['regla' => $regla, 'mensaje' => 'Sigue pendiente'],
+        ['regla' => 'regla_que_ya_no_aplica', 'mensaje' => 'Ya quedó resuelta'],
+    ], null, $revisor->id);
+
+    $detalle = Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()]);
+    $detalle->assertSee('1 de 2 ya corregidas')->assertSee('Corregida')->assertSee('Pendiente')
+        ->assertSee('Todavía no ha llegado ningún cambio del técnico')->assertDontSee('Corrección recibida:');
+
+    $registro->forceFill(['correccion_recibida_en' => now()])->saveQuietly();
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Corrección recibida:')->assertSee('el técnico envió cambios desde Survey123');
+});
+
+test('no hay seguimiento de correcciones si la última decisión no las pidió', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['regla' => 'x', 'mensaje' => 'Corregir']], null, $revisor->id);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaTrasCorreccion, [], null, $revisor->id);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertDontSee('Correcciones pedidas en la ronda');
+});
+
+test('al registrar una decisión nueva se borra la marca de corrección recibida', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Corregir']], null, $revisor->id);
+    expect(app(ControlDeCorrecciones::class)->registrarCambio($registro->fresh()))->toBeTrue()
+        ->and($registro->fresh()->correccion_recibida_en)->not->toBeNull();
+
+    $servicio->registrar($registro->fresh(), ConclusionAuditoria::AprobadaTrasCorreccion, [], null, $revisor->id);
+
+    expect($registro->fresh()->correccion_recibida_en)->toBeNull();
+});
+
+test('la lista muestra «Corrección recibida» y se puede filtrar entre las recibidas y las que siguen esperando', function () {
+    [$revisor, $recibida] = revisorConRegistroAuditado();
+    $esperando = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id]);
+    $otra = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id]);
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($recibida, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Corregir']], null, $revisor->id);
+    $servicio->registrar($esperando, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Corregir']], null, $revisor->id);
+    $servicio->registrar($otra, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+    app(ControlDeCorrecciones::class)->registrarCambio($recibida->fresh());
+
+    $lista = Livewire::actingAs($revisor)->test(SurveyRegistrosIndex::class);
+    $lista->assertSee('Corrección recibida');
+
+    $lista->filterTable('decision', 'correccion_recibida')
+        ->assertCanSeeTableRecords([$recibida])->assertCanNotSeeTableRecords([$esperando, $otra]);
+    $lista->filterTable('decision', 'esperando_correccion')
+        ->assertCanSeeTableRecords([$esperando])->assertCanNotSeeTableRecords([$recibida, $otra]);
 });
