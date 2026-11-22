@@ -144,7 +144,7 @@
         <div class="top-bar"></div>
 
         <div class="header">
-            <img src="{{ asset('assets/image/LogoAlenaZentrix.svg') }}" alt="{{ config('app.name') }}">
+            <img src="{{ asset('assets/image/LogoAlenaZentrix.png') }}" alt="{{ config('app.name') }}" width="99" height="44" style="display:block;margin:0 auto;border:0;">
         </div>
 
         <div class="content">
