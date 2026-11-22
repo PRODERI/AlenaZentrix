@@ -5,7 +5,7 @@ use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistroShow;
 use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', 'permission:ordenes.ver'])
+Route::middleware(['auth', 'verified', 'permission:ordenes.ver', 'modulo:survey-auditoria'])
     ->prefix('operaciones/auditoria-suspensiones')
     ->name('operaciones.survey-auditoria.')
     ->group(function () {

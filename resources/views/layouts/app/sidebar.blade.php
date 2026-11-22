@@ -29,18 +29,22 @@
                     wire:navigate>
                     {{ __('Órdenes de Trabajo') }}
                 </flux:sidebar.item>
+                @if (\App\Models\AjusteModulos::activo('revision-medidores'))
                 <flux:sidebar.item icon="calculator"
                     :href="route('operaciones.revision-medidores.index')"
                     :current="request()->routeIs('operaciones.revision-medidores*')"
                     wire:navigate>
                     {{ __('Revisión de Medidores') }}
                 </flux:sidebar.item>
+                @endif
+                @if (\App\Models\AjusteModulos::activo('survey-auditoria'))
                 <flux:sidebar.item icon="clipboard-document-check"
                     :href="route('operaciones.survey-auditoria.index')"
                     :current="request()->routeIs('operaciones.survey-auditoria*')"
                     wire:navigate>
                     {{ __('Auditoría de Suspensiones') }}
                 </flux:sidebar.item>
+                @endif
             </flux:sidebar.group>
             @endcan
 
