@@ -1050,9 +1050,9 @@ test('la cantidad de consultas no crece con el número de registros', function (
     $pequeno = $consultas(40);
     $grande = $consultas(200);
 
-    // Cada lote de 50 registros suma una consulta (la de la revisión con IA): con 200 registros hay 3 lotes más.
+    // Cada lote de 50 registros suma dos consultas (la de la revisión con IA y la de la decisión): con 200 registros hay 3 lotes más.
     // Una consulta por registro sumaría 160.
-    expect($grande)->toBeLessThanOrEqual($pequeno + 9);
+    expect($grande)->toBeLessThanOrEqual($pequeno + 12);
 });
 
 test('las fechas del Excel salen siempre en hora de Colombia, sin importar la zona de la aplicación', function () {
@@ -1168,7 +1168,7 @@ test('el Excel trae Creator y Editor del origen, vacíos si no llegaron, y sigue
         ->and($filas[300000003]['Editor'])->toBeNull();
 });
 
-test('la última columna es «Conclusión», con una lista desplegable de tres opciones en cada fila', function () {
+test('la última columna es «Conclusión», con una lista desplegable de cuatro opciones en cada fila', function () {
     $empresa = Company::factory()->create();
     auditadoCon(registroExportable($empresa, ['orden_trabajo' => '300000001']), [['lectura', 'error', 'lectura_medidor', 'b']]);
     auditadoCon(registroExportable($empresa, ['orden_trabajo' => '300000002']));
@@ -1184,7 +1184,7 @@ test('la última columna es «Conclusión», con una lista desplegable de tres o
         $validacion = $hoja->getCell("{$ultima}{$fila}")->getDataValidation();
 
         expect($validacion->getType())->toBe('list')
-            ->and($validacion->getFormula1())->toBe('"Se aprueba,Se aprueba solicitando correcciones,No se aprueba"')
+            ->and($validacion->getFormula1())->toBe('"Se aprueba,Se aprueba solicitando correcciones,No se aprueba,Se aprueba tras la corrección"')
             ->and($validacion->getShowErrorMessage())->toBeTrue()
             ->and($validacion->getErrorStyle())->toBe('stop')
             ->and($validacion->getAllowBlank())->toBeTrue();

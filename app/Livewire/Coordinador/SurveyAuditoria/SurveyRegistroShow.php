@@ -2,16 +2,20 @@
 
 namespace App\Livewire\Coordinador\SurveyAuditoria;
 
+use App\Enums\ConclusionAuditoria;
 use App\Models\RevisionFotosIA;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
 use App\Services\survey123\EliminadorDeRegistros;
+use App\Services\survey123\RegistradorDeDecision;
 use App\Services\survey123\RequisitosDeFotos;
 use App\Services\survey123\RevisorFotosIA;
 use Filament\Notifications\Notification;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
+use Illuminate\Support\MessageBag;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -29,6 +33,14 @@ class SurveyRegistroShow extends Component
 
     public string $comentarioEvaluacion = '';
 
+    /** Conclusión que se está eligiendo para registrar. */
+    public string $conclusion = '';
+
+    /** @var array<int, string> llaves de los hallazgos que se piden corregir */
+    public array $correccionesElegidas = [];
+
+    public string $comentarioDecision = '';
+
     /** Orden en que se muestran los tipos de foto. */
     private const ORDEN_DE_FOTOS = [
         'foto_fachada', 'foto_medidor', 'foto_ivt',
@@ -38,6 +50,7 @@ class SurveyRegistroShow extends Component
     public function mount(SurveyRegistro $registro): void
     {
         $this->registro = $registro;
+        $this->correccionesElegidas = $this->hallazgosCorregibles()->where('severidad', '!=', 'error')->keys()->values()->all();
     }
 
     /** Elimina el registro con sus fotos y vuelve a la lista. Solo con el permiso de eliminar. */
@@ -56,6 +69,52 @@ class SurveyRegistroShow extends Component
         Notification::make()->title('El registro y sus fotos se eliminaron')->success()->send();
 
         return $this->redirectRoute('operaciones.survey-auditoria.index', navigate: true);
+    }
+
+    /** Registra la decisión como una ronda nueva del historial. */
+    public function registrarDecision(RegistradorDeDecision $registrador): void
+    {
+        abort_unless(auth()->user()?->can('ordenes.revisar'), 403);
+
+        $this->validate([
+            'conclusion' => ['required', 'in:'.implode(',', array_keys(ConclusionAuditoria::opciones()))],
+            'comentarioDecision' => ['nullable', 'string', 'max:1000'],
+        ], ['conclusion.required' => 'Elige una conclusión.', 'conclusion.in' => 'Elige una conclusión de la lista.']);
+
+        $conclusion = ConclusionAuditoria::from($this->conclusion);
+        $hallazgos = $this->hallazgosCorregibles();
+        $correcciones = collect($this->correccionesElegidas)
+            ->filter(fn (string $llave): bool => $hallazgos->has($llave))
+            ->map(fn (string $llave): array => ['regla' => $hallazgos[$llave]['regla'] ?? null, 'mensaje' => $hallazgos[$llave]['mensaje']])
+            ->values()->all();
+
+        try {
+            $registrador->registrar($this->registro, $conclusion, $correcciones, $this->comentarioDecision, auth()->id());
+        } catch (ValidationException $e) {
+            $this->setErrorBag(new MessageBag(collect($e->errors())->mapWithKeys(fn (array $m, string $campo): array => [
+                ['correcciones' => 'correccionesElegidas', 'comentario' => 'comentarioDecision'][$campo] ?? $campo => $m,
+            ])->all()));
+
+            return;
+        }
+
+        $this->reset('conclusion', 'comentarioDecision');
+        $this->resetErrorBag();
+        $this->registro->unsetRelation('decisiones');
+        $this->correccionesElegidas = $this->hallazgosCorregibles()->where('severidad', '!=', 'error')->keys()->values()->all();
+
+        Flux::toast(text: 'Decisión registrada.', variant: 'success');
+    }
+
+    /**
+     * Hallazgos del registro con una llave estable (no cambia al reordenarlos), para elegir cuáles se piden corregir.
+     *
+     * @return Collection<string, array<string, string>>
+     */
+    private function hallazgosCorregibles(): Collection
+    {
+        return collect($this->registro->hallazgos ?? [])
+            ->mapWithKeys(fn (array $h): array => [md5(($h['regla'] ?? '').'|'.($h['campo'] ?? '').'|'.($h['mensaje'] ?? '')) => $h]);
     }
 
     /** Pide a la IA una revisión de las fotos y la guarda como sugerencia; no cambia la auditoría. */
@@ -125,6 +184,10 @@ class SurveyRegistroShow extends Component
             'listaFotos' => $this->listaDeVerificacion($registro),
             'grupos' => $this->gruposDeFotos($registro),
             'revisionIA' => $registro->revisionesIA()->with(['usuario.personal', 'evaluador.personal'])->latest()->first(),
+            'decisiones' => $registro->decisiones()->with('usuario')->get(),
+            'opcionesDeConclusion' => app(RegistradorDeDecision::class)->opcionesPara($registro),
+            'correccionesPosibles' => $this->hallazgosCorregibles(),
+            'puedeDecidir' => auth()->user()?->can('ordenes.revisar') ?? false,
             'puedeEliminar' => auth()->user()?->can('survey.eliminar') ?? false,
             'puedeRevisarConIA' => auth()->user()?->can('ordenes.revisar') ?? false,
             'orden' => $registro->ordenes->sortByDesc('created_at')->first(),

@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services\survey123;
+
+use App\Enums\ConclusionAuditoria;
+use App\Models\DecisionAuditoria;
+use App\Models\SurveyRegistro;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Registra la decisión de quien revisa un registro como una ronda nueva del historial.
+ * «Se aprueba tras la corrección» solo se puede después de haber pedido correcciones.
+ */
+class RegistradorDeDecision
+{
+    /**
+     * @param  array<int, array{regla?: string|null, mensaje: string}>  $correcciones  lo que se pidió corregir
+     */
+    public function registrar(SurveyRegistro $registro, ConclusionAuditoria $conclusion, array $correcciones, ?string $comentario, ?string $usuarioId): DecisionAuditoria
+    {
+        $correcciones = array_values(array_filter($correcciones, fn (array $c): bool => filled($c['mensaje'] ?? null)));
+
+        $this->validar($registro, $conclusion, $correcciones, $comentario);
+
+        return DB::transaction(function () use ($registro, $conclusion, $correcciones, $comentario, $usuarioId): DecisionAuditoria {
+            $ultima = DecisionAuditoria::query()->where('survey_registro_id', $registro->id)->lockForUpdate()->max('ronda');
+
+            return DecisionAuditoria::query()->create([
+                'survey_registro_id' => $registro->id,
+                'company_id' => $registro->company_id,
+                'ronda' => ((int) $ultima) + 1,
+                'conclusion' => $conclusion,
+                'correcciones' => $conclusion === ConclusionAuditoria::AprobadaConCorrecciones ? $correcciones : null,
+                'comentario' => filled($comentario) ? trim($comentario) : null,
+                'user_id' => $usuarioId,
+            ]);
+        });
+    }
+
+    /** Las conclusiones que se pueden elegir ahora para este registro. */
+    public function opcionesPara(SurveyRegistro $registro): array
+    {
+        $opciones = ConclusionAuditoria::opciones();
+
+        if (! $this->tieneCorreccionesPendientes($registro)) {
+            unset($opciones[ConclusionAuditoria::AprobadaTrasCorreccion->value]);
+        }
+
+        return $opciones;
+    }
+
+    /** La última decisión pidió correcciones y todavía no se cerró con otra. */
+    public function tieneCorreccionesPendientes(SurveyRegistro $registro): bool
+    {
+        return DecisionAuditoria::query()
+            ->where('survey_registro_id', $registro->id)
+            ->orderByDesc('ronda')
+            ->value('conclusion') === ConclusionAuditoria::AprobadaConCorrecciones;
+    }
+
+    /** @param  array<int, array<string, mixed>>  $correcciones */
+    private function validar(SurveyRegistro $registro, ConclusionAuditoria $conclusion, array $correcciones, ?string $comentario): void
+    {
+        $error = match (true) {
+            $conclusion === ConclusionAuditoria::AprobadaConCorrecciones && $correcciones === [] => ['correcciones', 'Elige al menos una corrección para pedir.'],
+            $conclusion === ConclusionAuditoria::AprobadaTrasCorreccion && ! $this->tieneCorreccionesPendientes($registro) => ['conclusion', 'Solo se puede aprobar tras la corrección cuando antes se pidieron correcciones.'],
+            $conclusion === ConclusionAuditoria::NoAprobada && blank($comentario) => ['comentario', 'Escribe el motivo por el que no se aprueba.'],
+            mb_strlen((string) $comentario) > 1000 => ['comentario', 'El comentario no puede pasar de 1000 caracteres.'],
+            default => null,
+        };
+
+        if ($error !== null) {
+            throw ValidationException::withMessages([$error[0] => $error[1]]);
+        }
+    }
+}

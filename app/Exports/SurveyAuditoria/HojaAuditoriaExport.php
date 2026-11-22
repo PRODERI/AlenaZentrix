@@ -44,7 +44,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
     public const ESTADO_SIN_AUDITAR = 'Sin auditar';
 
     /** Opciones de la columna «Conclusión», que quien revisa elige dentro del Excel. */
-    public const CONCLUSIONES = ['Se aprueba', 'Se aprueba solicitando correcciones', 'No se aprueba'];
+    public const CONCLUSIONES = ['Se aprueba', 'Se aprueba solicitando correcciones', 'No se aprueba', 'Se aprueba tras la corrección'];
 
     public const IA_SIN_REVISAR = 'Sin revisar';
 
@@ -71,7 +71,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
         return $this->registros->clone()
             ->reorder()
             ->setEagerLoads([])
-            ->with('ultimaRevisionIA')
+            ->with(['ultimaRevisionIA', 'ultimaDecision'])
             ->select([
                 'survey_registros.id', 'object_id', 'global_id', 'fecha_registro', 'tecnico', 'contrato', 'orden_trabajo',
                 'categoria', 'serie_medidor', 'lectura_medidor', 'actividad', 'suspension_ejecutada', 'metodo_suspension',
@@ -126,8 +126,9 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
         };
         $fila[] = $revision?->veredicto['resumen'] ?? null;
 
-        // Propuesta según los hallazgos; quien revisa puede cambiarla con la lista desplegable de la columna.
-        $fila[] = $this->conclusionSugerida($registro);
+        // La decisión registrada en la plataforma manda; si todavía no hay, se propone según los hallazgos y quien revisa
+        // puede cambiarla con la lista desplegable de la columna.
+        $fila[] = $registro->ultimaDecision?->conclusion->label() ?? $this->conclusionSugerida($registro);
 
         return $fila;
     }
@@ -290,7 +291,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
     }
 
     /**
-     * Lista desplegable de la columna «Conclusión»: solo admite las tres opciones (o vacío), con un aviso al elegir otra cosa.
+     * Lista desplegable de la columna «Conclusión»: solo admite las opciones de la lista (o vacío), con un aviso al elegir otra cosa.
      */
     private function listaDeConclusiones(mixed $hoja, string $columna, int $ultimaFila): void
     {
@@ -302,7 +303,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             ->setShowInputMessage(true)
             ->setShowErrorMessage(true)
             ->setPromptTitle('Conclusión')
-            ->setPrompt('Elige una de las tres opciones de la lista.')
+            ->setPrompt('Elige una de las opciones de la lista.')
             ->setErrorTitle('Opción no válida')
             ->setError('Elige una de las opciones de la lista.')
             ->setFormula1('"'.implode(',', self::CONCLUSIONES).'"');
