@@ -11,6 +11,7 @@ use App\Models\SurveyRegistro;
 use App\Services\coordinador\AsignarAuditoriaSurveyService;
 use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\EstadoSincronizacion;
+use App\Services\survey123\SaludDeSincronizacion;
 use App\Services\TenantService;
 use DomainException;
 use Filament\Actions\Action;
@@ -566,6 +567,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
             'sincronizacion' => $estado,
             'sincronizando' => $this->sincronizacionEnCurso(),
             'esperaSegundos' => $this->segundosDeEsperaParaSincronizar(),
+            'avisoDeSincronizacion' => $this->puedeAsignar() ? app(SaludDeSincronizacion::class)->aviso($empresa) : null,
         ]);
     }
 }

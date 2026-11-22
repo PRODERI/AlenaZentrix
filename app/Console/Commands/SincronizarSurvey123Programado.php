@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\SincronizarSurvey123Job;
 use App\Models\Company;
 use App\Services\survey123\EstadoSincronizacion;
+use App\Services\survey123\SaludDeSincronizacion;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
@@ -20,14 +21,17 @@ class SincronizarSurvey123Programado extends Command
 
     private const INTERVALO_MINIMO_MINUTOS = 5;
 
-    public function handle(EstadoSincronizacion $estado): int
+    public function handle(EstadoSincronizacion $estado, SaludDeSincronizacion $salud): int
     {
         if (! config('services.survey123.sincronizacion_automatica')) {
+            $salud->limpiarOmision();
+
             return self::SUCCESS;
         }
 
         if (blank(config('services.survey123.usuario')) || blank(config('services.survey123.password'))) {
             $this->warn('Sincronización automática omitida: faltan las credenciales.');
+            $salud->registrarOmision(SaludDeSincronizacion::SIN_CREDENCIALES);
 
             return self::SUCCESS;
         }
@@ -36,9 +40,12 @@ class SincronizarSurvey123Programado extends Command
 
         if ($empresa === null) {
             $this->warn('Sincronización automática omitida: hay varias empresas y no se indicó cuál (SURVEY123_EMPRESA_ID).');
+            $salud->registrarOmision(SaludDeSincronizacion::EMPRESA_AMBIGUA);
 
             return self::SUCCESS;
         }
+
+        $salud->limpiarOmision();
 
         $intervalo = max(self::INTERVALO_MINIMO_MINUTOS, (int) config('services.survey123.sincronizacion_cada_minutos'));
         $fin = $estado->estado($empresa)['fin'] ?? null;
