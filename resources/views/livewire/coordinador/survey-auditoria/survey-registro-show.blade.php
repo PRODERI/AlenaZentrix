@@ -39,6 +39,36 @@
             @endif
         </div>
 
+        @if ($seguimiento)
+            @php $resueltas = collect($seguimiento['correcciones'])->where('resuelta', true)->count(); @endphp
+            <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+                <div class="font-medium text-amber-900 dark:text-amber-200">
+                    Correcciones pedidas en la ronda {{ $seguimiento['decision']->ronda }}
+                    <span class="font-normal">· {{ $resueltas }} de {{ count($seguimiento['correcciones']) }} ya corregidas</span>
+                </div>
+                <flux:text class="mt-1 text-xs">
+                    @if ($seguimiento['recibida_en'])
+                        <span class="font-semibold text-blue-700 dark:text-blue-300">Corrección recibida:</span>
+                        el técnico envió cambios desde Survey123 el {{ $seguimiento['recibida_en']->format('d/m/Y h:i a') }}. Verifica y registra la decisión.
+                    @else
+                        Todavía no ha llegado ningún cambio del técnico desde que se pidieron. Las correcciones se hacen en Survey123 y llegan con la sincronización.
+                    @endif
+                </flux:text>
+                <ul class="mt-2 space-y-1">
+                    @foreach ($seguimiento['correcciones'] as $correccion)
+                        <li class="flex items-start gap-2 text-xs">
+                            @if ($correccion['resuelta'])
+                                <span class="rounded-full bg-green-100 px-2 py-0.5 font-semibold text-green-800">Corregida</span>
+                            @else
+                                <span class="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Pendiente</span>
+                            @endif
+                            <span>{{ $correccion['mensaje'] }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         @if ($puedeDecidir)
             <form wire:submit="registrarDecision" class="mt-4 space-y-4">
                 <flux:select wire:model.live="conclusion" label="Conclusión" placeholder="Elige una conclusión…">

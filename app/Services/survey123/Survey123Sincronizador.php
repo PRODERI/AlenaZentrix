@@ -97,6 +97,8 @@ class Survey123Sincronizador
                 ->where('global_id', $datos['global_id'])
                 ->first();
 
+            $esNuevo = $registro === null;
+
             $cambio = $registro === null
                 || $registro->editado_en_origen === null
                 || ($datos['editado_en_origen'] !== null && $datos['editado_en_origen']->getTimestamp() > $registro->editado_en_origen->getTimestamp());
@@ -120,6 +122,10 @@ class Survey123Sincronizador
 
             if ($cambio || $fotosNuevas > 0 || $registro->auditado_en === null) {
                 (new AuditoriaSurveyRegistro)->auditarYGuardar($registro->unsetRelation('adjuntos'));
+            }
+
+            if (! $esNuevo && ($cambio || $fotosNuevas > 0)) {
+                app(ControlDeCorrecciones::class)->registrarCambio($registro);
             }
 
             if ($fotosNuevas > 0 && $this->revisarConIA) {

@@ -26,6 +26,9 @@ class RegistradorDeDecision
         return DB::transaction(function () use ($registro, $conclusion, $correcciones, $comentario, $usuarioId): DecisionAuditoria {
             $ultima = DecisionAuditoria::query()->where('survey_registro_id', $registro->id)->lockForUpdate()->max('ronda');
 
+            // Con una decisión nueva, lo que el técnico envió antes ya quedó revisado.
+            $registro->forceFill(['correccion_recibida_en' => null])->saveQuietly();
+
             return DecisionAuditoria::query()->create([
                 'survey_registro_id' => $registro->id,
                 'company_id' => $registro->company_id,

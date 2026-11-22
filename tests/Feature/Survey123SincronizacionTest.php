@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\ConclusionAuditoria;
 use App\Jobs\RevisarFotosIAJob;
 use App\Models\AjusteRevisionIA;
 use App\Models\Company;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
 use App\Services\survey123\EliminadorDeRegistros;
+use App\Services\survey123\RegistradorDeDecision;
 use App\Services\survey123\Survey123Client;
 use App\Services\survey123\Survey123Mapeador;
 use App\Services\survey123\Survey123Sincronizador;
@@ -343,4 +345,49 @@ test('un registro eliminado a propósito no vuelve con la siguiente sincronizaci
     expect($resumen)->toMatchArray(['nuevos' => 0, 'fotos' => 0])
         ->and(SurveyRegistro::query()->withoutGlobalScopes()->count())->toBe(0)
         ->and(SurveyAdjunto::query()->count())->toBe(0);
+});
+
+test('si el técnico corrige en Survey123 después de pedir correcciones, la sincronización marca la corrección como recibida', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+
+    simularArcGis([featureSurvey(2, 1_763_600_000_000)]);
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+    $registro = SurveyRegistro::query()->withoutGlobalScopes()->firstOrFail();
+
+    app(RegistradorDeDecision::class)->registrar(
+        $registro, ConclusionAuditoria::AprobadaConCorrecciones, [['regla' => 'lectura', 'mensaje' => 'Revisar la lectura']], null, null,
+    );
+
+    // Sin cambios en el origen, no hay corrección recibida.
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+    expect($registro->fresh()->correccion_recibida_en)->toBeNull();
+
+    $editado = featureSurvey(2, 1_763_700_000_000);
+    $editado['attributes']['lectura'] = 7000.0;
+    Http::swap(new Factory);
+    simularArcGis([$editado]);
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+
+    expect($registro->fresh()->correccion_recibida_en)->not->toBeNull();
+});
+
+test('un cambio en el origen no marca corrección recibida si no se habían pedido correcciones ni cuando el registro es nuevo', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+
+    simularArcGis([featureSurvey(2, 1_763_600_000_000)]);
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+    expect(SurveyRegistro::query()->withoutGlobalScopes()->firstOrFail()->correccion_recibida_en)->toBeNull();
+
+    $registro = SurveyRegistro::query()->withoutGlobalScopes()->firstOrFail();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, null);
+
+    $editado = featureSurvey(2, 1_763_700_000_000);
+    $editado['attributes']['lectura'] = 7000.0;
+    Http::swap(new Factory);
+    simularArcGis([$editado]);
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+
+    expect($registro->fresh()->correccion_recibida_en)->toBeNull();
 });
