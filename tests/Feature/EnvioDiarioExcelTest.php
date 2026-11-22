@@ -9,10 +9,13 @@ use App\Models\SurveyRegistro;
 use App\Models\User;
 use App\Services\survey123\EnvioDiarioDeExcel;
 use Database\Seeders\PermissionsSeeder;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -21,6 +24,8 @@ uses(RefreshDatabase::class);
 
 // Lunes 23/11/2026, 6:05 p. m. en Colombia.
 const LUNES_6_05_PM = '2026-11-23 18:05:00';
+
+beforeEach(fn () => Storage::fake('s3'));
 
 afterEach(fn () => Carbon::setTestNow());
 
@@ -484,4 +489,205 @@ test('la pestaña aparece en Configuración y el nombre del componente coincide 
 
     $this->actingAs(administradorDeEnvio())->get(route('admin.configuracion'))
         ->assertOk()->assertSee('Envío diario del Excel')->assertSeeLivewire('admin.configuracion-envio-diario-excel');
+});
+
+// ── Respaldo del Excel enviado y reenvíos ────────────────────────────────────
+
+test('cada envío con registros guarda una copia del Excel, el asunto y el mensaje', function () {
+    Mail::fake();
+    $a = ajusteDeEnvio(datos: ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($a->empresa, '300000001', '2026-11-23 10:00:00');
+
+    $envio = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+
+    expect($envio->tieneCopia())->toBeTrue()
+        ->and($envio->llevaAdjunto())->toBeTrue()
+        ->and($envio->asunto)->toBe('Auditoría — 23/11/2026 (1)')
+        ->and($envio->mensaje)->toContain('Adjunto el Excel del día')
+        ->and($envio->archivo_nombre)->toEndWith('.xlsx')
+        ->and($envio->archivo_ruta)->toStartWith("envios-excel/{$a->company_id}/")
+        ->and($envio->archivo_tamano)->toBeGreaterThan(1000);
+
+    Mail::assertSent(ExcelDiarioDeAuditoria::class, fn ($m) => strlen($m->contenidoExcel) === $envio->archivo_tamano);
+});
+
+test('sin registros el envío queda sin copia y sin adjunto, con su mensaje', function () {
+    Mail::fake();
+    $a = ajusteDeEnvio(datos: ['activo_desde' => '2026-11-23 00:00:00']);
+
+    $envio = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+
+    expect($envio->archivo_ruta)->toBeNull()->and($envio->llevaAdjunto())->toBeFalse()->and($envio->asunto)->not->toBeNull();
+});
+
+test('si no se puede guardar la copia el correo sale igual', function () {
+    Mail::fake();
+    Storage::shouldReceive('disk')->andThrow(new RuntimeException('almacenamiento caído'));
+    $a = ajusteDeEnvio(datos: ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($a->empresa, '300000001', '2026-11-23 10:00:00');
+
+    $envio = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+
+    expect($envio->estado)->toBe(EnvioExcel::ENVIADO)->and($envio->archivo_ruta)->toBeNull();
+    Mail::assertSent(ExcelDiarioDeAuditoria::class, fn ($m) => $m->registros === 1 && $m->contenidoExcel !== null);
+});
+
+test('el administrador descarga la copia del Excel enviado y no la de otra empresa', function () {
+    Mail::fake();
+    $admin = administradorDeEnvio();
+    $a = ajusteDeEnvio($admin->company, []);
+    registroLlegado($admin->company, '300000001', '2026-11-23 10:00:00');
+    $propio = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::PRUEBA, ['x@empresa.com'], Carbon::parse('2026-11-23 18:05:00'), Carbon::parse('2026-11-23 00:00:00'));
+
+    $ajena = ajusteDeEnvio(null, ['activo_desde' => '2026-11-01 00:00:00']);
+    registroLlegado($ajena->empresa, '300000009', '2026-11-23 10:00:00');
+    $deOtra = app(EnvioDiarioDeExcel::class)->enviar($ajena, EnvioExcel::PRUEBA, ['x@empresa.com'], Carbon::parse('2026-11-23 18:05:00'), Carbon::parse('2026-11-23 00:00:00'));
+
+    Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class)
+        ->call('descargar', $propio->id)->assertFileDownloaded($propio->archivo_nombre);
+
+    expect(fn () => Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class)->call('descargar', $deOtra->id))
+        ->toThrow(ModelNotFoundException::class);
+});
+
+test('quien no tiene el permiso no entra a la pantalla de envíos', function () {
+    test()->seed(PermissionsSeeder::class);
+    $coordinador = User::factory()->create();
+    $coordinador->assignRole('Coordinador');
+
+    Livewire::actingAs($coordinador)->test(ConfiguracionEnvioDiarioExcel::class)->assertForbidden();
+});
+
+test('«Ver mensaje» muestra el asunto, el mensaje y el adjunto tal como salieron', function () {
+    Mail::fake();
+    $admin = administradorDeEnvio();
+    $a = ajusteDeEnvio($admin->company, ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($admin->company, '300000001', '2026-11-23 10:00:00');
+    $envio = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+
+    Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class)
+        ->call('verMensaje', $envio->id)
+        ->assertSee('Auditoría — 23/11/2026 (1)')->assertSee('Adjunto el Excel del día')->assertSee($envio->archivo_nombre)
+        ->assertSee('Con Excel adjunto')->assertSee('Descargar Excel');
+});
+
+test('enviar de nuevo repite el período y manda el mismo archivo guardado, sin mover el corte', function () {
+    Mail::fake();
+    $a = ajusteDeEnvio(datos: ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($a->empresa, '300000001', '2026-11-23 10:00:00');
+    $servicio = app(EnvioDiarioDeExcel::class);
+    $original = $servicio->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+    registroLlegado($a->empresa, '300000002', '2026-11-23 20:00:00'); // llega después: no debe entrar al reenvío
+
+    $copia = Storage::disk('s3')->get($original->archivo_ruta);
+    $reenvio = $servicio->enviar($a, EnvioExcel::REENVIO, ['otro@empresa.com'], Carbon::parse('2026-11-24 09:00:00'), reenvioDe: $original);
+
+    expect($reenvio->origen)->toBe(EnvioExcel::REENVIO)->and($reenvio->registros)->toBe(1)
+        ->and($reenvio->desde->equalTo($original->desde))->toBeTrue()->and($reenvio->hasta->equalTo($original->hasta))->toBeTrue()
+        ->and($reenvio->archivo_ruta)->not->toBe($original->archivo_ruta);
+    Mail::assertSent(ExcelDiarioDeAuditoria::class, fn ($m) => $m->hasTo('otro@empresa.com') && $m->contenidoExcel === $copia);
+
+    // El siguiente automático sigue empezando donde terminó el automático, no el reenvío.
+    expect($servicio->desdeDelEnvio($a, Carbon::parse('2026-11-24 18:05:00'))->equalTo($original->hasta))->toBeTrue();
+});
+
+test('si la copia ya no existe, enviar de nuevo vuelve a generar el Excel de ese período', function () {
+    Mail::fake();
+    $a = ajusteDeEnvio(datos: ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($a->empresa, '300000001', '2026-11-23 10:00:00');
+    $servicio = app(EnvioDiarioDeExcel::class);
+    $original = $servicio->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+    Storage::disk('s3')->delete($original->archivo_ruta);
+
+    $servicio->enviar($a, EnvioExcel::REENVIO, ['otro@empresa.com'], Carbon::parse('2026-11-24 09:00:00'), reenvioDe: $original);
+
+    Mail::assertSent(ExcelDiarioDeAuditoria::class, fn ($m) => $m->hasTo('otro@empresa.com') && otsDelCorreo($m) === [300000001]);
+});
+
+test('desde la pantalla se puede enviar de nuevo a otros correos', function () {
+    Mail::fake();
+    Carbon::setTestNow(LUNES_6_05_PM);
+    $admin = administradorDeEnvio();
+    $a = ajusteDeEnvio($admin->company, ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($admin->company, '300000001', '2026-11-23 10:00:00');
+    $original = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:00:00'));
+
+    Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class)
+        ->call('prepararReenvio', $original->id)->assertSet('reenvioDestinatarios', "jefe@empresa.com\ncontrol@empresa.com")
+        ->set('reenvioDestinatarios', 'nuevo@empresa.com')->call('reenviar')->assertHasNoErrors();
+
+    Mail::assertSent(ExcelDiarioDeAuditoria::class, fn ($m) => $m->hasTo('nuevo@empresa.com') && $m->registros === 1);
+    expect(EnvioExcel::query()->where('origen', 'reenvio')->count())->toBe(1);
+});
+
+test('el reenvío valida los correos', function () {
+    Mail::fake();
+    $admin = administradorDeEnvio();
+    $a = ajusteDeEnvio($admin->company, ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($admin->company, '300000001', '2026-11-23 10:00:00');
+    $original = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:00:00'));
+
+    Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class)
+        ->call('prepararReenvio', $original->id)->set('reenvioDestinatarios', 'no-es-un-correo')
+        ->call('reenviar')->assertHasErrors(['reenvioDestinatarios']);
+
+    Mail::assertNotSent(ExcelDiarioDeAuditoria::class, fn ($m) => $m->hasTo('no-es-un-correo'));
+});
+
+test('el envío manual cubre el período elegido y no mueve el corte del automático', function () {
+    Mail::fake();
+    Carbon::setTestNow(LUNES_6_05_PM);
+    $admin = administradorDeEnvio();
+    $a = ajusteDeEnvio($admin->company, ['activo_desde' => '2026-11-23 00:00:00']);
+    registroLlegado($admin->company, '300000001', '2026-11-20 10:00:00');
+    registroLlegado($admin->company, '300000002', '2026-11-22 10:00:00');
+    registroLlegado($admin->company, '300000003', '2026-11-23 10:00:00');
+    $antes = app(EnvioDiarioDeExcel::class)->desdeDelEnvio($a, now())->toIso8601String();
+
+    Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class)
+        ->set('manualDesde', '2026-11-19T00:00')->set('manualHasta', '2026-11-22T23:59')->set('manualDestinatarios', 'jefe@empresa.com')
+        ->call('enviarManual')->assertHasNoErrors();
+
+    Mail::assertSent(ExcelDiarioDeAuditoria::class, fn ($m) => otsDelCorreo($m) === [300000001, 300000002]);
+    expect(EnvioExcel::query()->where('origen', 'manual')->count())->toBe(1)
+        ->and(app(EnvioDiarioDeExcel::class)->desdeDelEnvio($a, now())->toIso8601String())->toBe($antes);
+});
+
+test('el envío manual se valida: fechas en orden, máximo 31 días y correos válidos', function () {
+    Mail::fake();
+    Carbon::setTestNow(LUNES_6_05_PM);
+    $admin = administradorDeEnvio();
+    $pantalla = Livewire::actingAs($admin)->test(ConfiguracionEnvioDiarioExcel::class);
+
+    $pantalla->set('manualDesde', '2026-11-22T10:00')->set('manualHasta', '2026-11-21T10:00')->set('manualDestinatarios', 'jefe@empresa.com')
+        ->call('enviarManual')->assertHasErrors(['manualHasta']);
+    $pantalla->set('manualDesde', '2026-09-01T00:00')->set('manualHasta', '2026-11-22T10:00')
+        ->call('enviarManual')->assertHasErrors(['manualHasta']);
+    $pantalla->set('manualDesde', '2026-11-20T00:00')->set('manualHasta', '2026-11-22T10:00')->set('manualDestinatarios', 'malo')
+        ->call('enviarManual')->assertHasErrors(['manualDestinatarios']);
+
+    Mail::assertNothingSent();
+});
+
+test('el comando de limpieza borra las copias viejas y conserva el registro del envío', function () {
+    Mail::fake();
+    $a = ajusteDeEnvio(datos: ['activo_desde' => '2026-11-01 00:00:00']);
+    registroLlegado($a->empresa, '300000001', '2026-11-23 10:00:00');
+    $servicio = app(EnvioDiarioDeExcel::class);
+    $viejo = $servicio->enviar($a, EnvioExcel::PRUEBA, ['x@empresa.com'], Carbon::parse('2026-11-23 18:05:00'), Carbon::parse('2026-11-23 00:00:00'));
+    $reciente = $servicio->enviar($a, EnvioExcel::PRUEBA, ['x@empresa.com'], Carbon::parse('2026-11-23 18:06:00'), Carbon::parse('2026-11-23 00:00:00'));
+    EnvioExcel::query()->whereKey($viejo->id)->update(['created_at' => now()->subDays(91)]);
+    $rutaVieja = $viejo->archivo_ruta;
+
+    $this->artisan('survey123:limpiar-envios-excel')->assertSuccessful();
+
+    Storage::disk('s3')->assertMissing($rutaVieja);
+    Storage::disk('s3')->assertExists($reciente->archivo_ruta);
+    expect($viejo->fresh()->archivo_ruta)->toBeNull()->and($viejo->fresh()->registros)->toBe(1)->and($reciente->fresh()->tieneCopia())->toBeTrue();
+});
+
+test('la limpieza de copias está programada cada día', function () {
+    $evento = collect(app(Schedule::class)->events())->first(fn ($e) => str_contains($e->command, 'survey123:limpiar-envios-excel'));
+
+    expect($evento)->not->toBeNull()->and($evento->expression)->toBe('0 3 * * *');
 });

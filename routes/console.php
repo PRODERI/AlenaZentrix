@@ -9,3 +9,6 @@ Schedule::command('survey123:sincronizar-programado')->everyTenMinutes()->withou
 
 // Cada minuto revisa si a alguna empresa le toca el envío diario del Excel (hora, días y destinatarios de Configuración).
 Schedule::command('survey123:enviar-excel-diario')->everyMinute()->withoutOverlapping();
+
+// Cada madrugada borra las copias de los Excel enviados que ya pasaron el plazo de conservación (SURVEY123_ENVIOS_EXCEL_DIAS).
+Schedule::command('survey123:limpiar-envios-excel')->dailyAt('03:00');
