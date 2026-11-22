@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel as TipoExcel;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
@@ -53,20 +55,27 @@ class EnvioDiarioDeExcel
      * Arma y envía el correo. $origen es «automatico» o «prueba»; en una prueba se pasan los destinatarios (por ejemplo, solo
      * quien la pide). Siempre deja constancia, también cuando falla, y nunca lanza una excepción.
      *
+     * Con $desde y $hasta se cubre un período a elección (envío manual); con $reenvioDe se repite el período de un envío
+     * anterior y, si su copia del Excel sigue guardada, se manda ese mismo archivo. Los envíos de prueba, manuales y
+     * reenvíos nunca mueven el punto desde el cual empieza el siguiente automático.
+     *
      * @param  array<int, string>|null  $destinatarios
      */
-    public function enviar(AjusteEnvioExcel $ajuste, string $origen = EnvioExcel::AUTOMATICO, ?array $destinatarios = null, ?CarbonInterface $ahora = null): EnvioExcel
+    public function enviar(AjusteEnvioExcel $ajuste, string $origen = EnvioExcel::AUTOMATICO, ?array $destinatarios = null, ?CarbonInterface $ahora = null, ?CarbonInterface $desde = null, ?CarbonInterface $hasta = null, ?EnvioExcel $reenvioDe = null): EnvioExcel
     {
         $ahora ??= now();
         $destinatarios ??= $ajuste->correos();
-        $desde = $this->desdeDelEnvio($ajuste, $ahora);
+        $desde ??= $reenvioDe?->desde ?? $this->desdeDelEnvio($ajuste, $ahora);
+        $hasta ??= $reenvioDe?->hasta ?? $ahora;
         $registros = SurveyRegistro::query()
             ->withoutGlobalScopes()
             ->where('company_id', $ajuste->company_id)
             ->where('created_at', '>', $desde)
-            ->where('created_at', '<=', $ahora);
+            ->where('created_at', '<=', $hasta);
 
         $total = 0;
+        $asunto = $ajuste->asunto;
+        $archivo = null;
 
         try {
             $total = (clone $registros)->count();
@@ -79,32 +88,88 @@ class EnvioDiarioDeExcel
             $contenido = null;
 
             if ($total > 0) {
-                SurveyAuditoriaExport::ampliarRecursos();
-                $contenido = Excel::raw(new SurveyAuditoriaExport($registros, [
-                    'empresa' => $empresa,
-                    'generado_por' => $origen === EnvioExcel::PRUEBA ? 'Envío de prueba' : 'Envío automático',
-                    'filtros' => ["Registros recibidos entre {$desde->format($formato)} y {$ahora->format($formato)}"],
-                ]), TipoExcel::XLSX);
+                $contenido = $this->copiaGuardada($reenvioDe);
+
+                if ($contenido === null) {
+                    SurveyAuditoriaExport::ampliarRecursos();
+                    $contenido = Excel::raw(new SurveyAuditoriaExport($registros, [
+                        'empresa' => $empresa,
+                        'generado_por' => match ($origen) {
+                            EnvioExcel::PRUEBA => 'Envío de prueba',
+                            EnvioExcel::AUTOMATICO => 'Envío automático',
+                            default => 'Envío manual',
+                        },
+                        'filtros' => ["Registros recibidos entre {$desde->format($formato)} y {$hasta->format($formato)}"],
+                    ]), TipoExcel::XLSX);
+                }
             }
 
+            $asunto = str_replace(['{fecha}', '{registros}'], [$fecha, (string) $total], $ajuste->asunto);
+            $nombre = 'auditoria-suspensiones-'.$ahora->format('Ymd-Hi').'.xlsx';
+
             Mail::to($destinatarios)->send(new ExcelDiarioDeAuditoria(
-                asunto: str_replace(['{fecha}', '{registros}'], [$fecha, (string) $total], $ajuste->asunto),
+                asunto: $asunto,
                 mensaje: $ajuste->mensaje,
                 empresa: $empresa,
                 desde: $desde->format($formato),
-                hasta: $ahora->format($formato),
+                hasta: $hasta->format($formato),
                 registros: $total,
                 conErrores: $conErrores,
                 conAlertas: $conAlertas,
                 contenidoExcel: $contenido,
-                nombreDelArchivo: 'auditoria-suspensiones-'.$ahora->format('Ymd-Hi').'.xlsx',
+                nombreDelArchivo: $nombre,
             ));
 
-            return $this->constancia($ajuste, $origen, EnvioExcel::ENVIADO, $destinatarios, $total, $desde, $ahora);
+            if ($contenido !== null) {
+                $archivo = $this->guardarCopia($contenido, $ajuste->company_id, $nombre);
+            }
+
+            return $this->constancia($ajuste, $origen, EnvioExcel::ENVIADO, $destinatarios, $total, $desde, $hasta, null, [
+                'asunto' => $asunto,
+                'mensaje' => $ajuste->mensaje,
+                'archivo_nombre' => $archivo === null ? null : $nombre,
+                'archivo_ruta' => $archivo,
+                'archivo_tamano' => $archivo === null ? null : strlen((string) $contenido),
+            ]);
         } catch (Throwable $e) {
             Log::error('No se pudo enviar el Excel diario por correo.', ['empresa' => $ajuste->company_id, 'error' => $e->getMessage()]);
 
-            return $this->constancia($ajuste, $origen, EnvioExcel::FALLIDO, $destinatarios, $total, $desde, $ahora, mb_substr($e->getMessage(), 0, 500));
+            return $this->constancia($ajuste, $origen, EnvioExcel::FALLIDO, $destinatarios, $total, $desde, $hasta, mb_substr($e->getMessage(), 0, 500), ['asunto' => $asunto, 'mensaje' => $ajuste->mensaje]);
+        }
+    }
+
+    /** Disco donde se guardan las copias de los Excel enviados (el mismo de las fotos de Survey123). */
+    public static function disco(): string
+    {
+        return (string) config('services.survey123.disco_fotos');
+    }
+
+    /** Guarda una copia del Excel enviado como respaldo. Si no se puede guardar, el envío no se afecta: solo queda sin copia. */
+    private function guardarCopia(string $contenido, string $companyId, string $nombre): ?string
+    {
+        try {
+            $ruta = "envios-excel/{$companyId}/".Str::uuid().'-'.$nombre;
+
+            // Los discos del proyecto no lanzan excepción al fallar: hay que revisar el resultado.
+            return Storage::disk(self::disco())->put($ruta, $contenido) === false ? null : $ruta;
+        } catch (Throwable $e) {
+            Log::warning('No se pudo guardar la copia del Excel enviado.', ['empresa' => $companyId, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /** El Excel de un envío anterior, si su copia sigue guardada. */
+    private function copiaGuardada(?EnvioExcel $envio): ?string
+    {
+        if ($envio?->archivo_ruta === null) {
+            return null;
+        }
+
+        try {
+            return Storage::disk(self::disco())->get($envio->archivo_ruta);
+        } catch (Throwable) {
+            return null;
         }
     }
 
@@ -134,9 +199,10 @@ class EnvioDiarioDeExcel
     }
 
     /** @param  array<int, string>  $destinatarios */
-    private function constancia(AjusteEnvioExcel $ajuste, string $origen, string $estado, array $destinatarios, int $registros, CarbonInterface $desde, CarbonInterface $hasta, ?string $error = null): EnvioExcel
+    /** @param  array<string, mixed>  $respaldo */
+    private function constancia(AjusteEnvioExcel $ajuste, string $origen, string $estado, array $destinatarios, int $registros, CarbonInterface $desde, CarbonInterface $hasta, ?string $error = null, array $respaldo = []): EnvioExcel
     {
-        return EnvioExcel::query()->create([
+        return EnvioExcel::query()->create($respaldo + [
             'company_id' => $ajuste->company_id,
             'origen' => $origen,
             'estado' => $estado,

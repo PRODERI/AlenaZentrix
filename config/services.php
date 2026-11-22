@@ -57,6 +57,9 @@ return [
         'sincronizacion_automatica' => filter_var(env('SURVEY123_SYNC_AUTOMATICA', true), FILTER_VALIDATE_BOOLEAN),
         'sincronizacion_cada_minutos' => (int) env('SURVEY123_SYNC_CADA_MINUTOS', 60),
 
+        // Días que se conserva la copia del Excel de cada envío por correo antes de borrarla.
+        'envios_excel_dias' => (int) env('SURVEY123_ENVIOS_EXCEL_DIAS', 90),
+
         // Empresa dueña de los registros. Si hay una sola empresa en el sistema no hace falta indicarla.
         'empresa_id' => env('SURVEY123_EMPRESA_ID'),
 

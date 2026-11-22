@@ -6,9 +6,13 @@ use App\Models\AjusteEnvioExcel;
 use App\Models\EnvioExcel;
 use App\Services\survey123\EnvioDiarioDeExcel;
 use App\Services\TenantService;
+use Closure;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Pestaña de Configuración del envío diario del Excel por correo: hora, días, destinatarios, asunto y mensaje.
@@ -30,6 +34,18 @@ class ConfiguracionEnvioDiarioExcel extends Component
 
     public string $mensaje = '';
 
+    public ?string $envioAbierto = null;
+
+    public ?string $envioAReenviar = null;
+
+    public string $reenvioDestinatarios = '';
+
+    public string $manualDesde = '';
+
+    public string $manualHasta = '';
+
+    public string $manualDestinatarios = '';
+
     public function mount(): void
     {
         abort_unless(auth()->user()?->can('admin.configuracion'), 403);
@@ -42,6 +58,9 @@ class ConfiguracionEnvioDiarioExcel extends Component
         $this->destinatarios = $ajuste->destinatarios;
         $this->asunto = $ajuste->asunto;
         $this->mensaje = $ajuste->mensaje;
+        $this->manualDestinatarios = $ajuste->destinatarios;
+        $this->manualHasta = now()->format('Y-m-d\TH:i');
+        $this->manualDesde = now()->subDay()->format('Y-m-d\TH:i');
     }
 
     /** @return array<string, array<int, mixed>> */
@@ -52,21 +71,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
             'hora' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'dias' => [$this->activo ? 'required' : 'nullable', 'array'],
             'dias.*' => ['in:1,2,3,4,5,6,7'],
-            'destinatarios' => [$this->activo ? 'required' : 'nullable', 'string', 'max:2000', function (string $atributo, mixed $valor, \Closure $fallo): void {
-                $correos = (new AjusteEnvioExcel(['destinatarios' => (string) $valor]))->correos();
-
-                if (count($correos) > 10) {
-                    $fallo('Máximo 10 correos.');
-                }
-
-                foreach ($correos as $correo) {
-                    if (filter_var($correo, FILTER_VALIDATE_EMAIL) === false) {
-                        $fallo("«{$correo}» no es un correo válido.");
-
-                        return;
-                    }
-                }
-            }],
+            'destinatarios' => [$this->activo ? 'required' : 'nullable', 'string', 'max:2000', $this->reglaDeCorreos()],
             'asunto' => ['required', 'string', 'max:150'],
             'mensaje' => ['required', 'string', 'max:2000'],
         ];
@@ -141,6 +146,93 @@ class ConfiguracionEnvioDiarioExcel extends Component
             : Flux::toast(heading: 'No se pudo enviar la prueba', text: (string) $envio->error, variant: 'danger');
     }
 
+    /** Descarga la copia del Excel que se envió. */
+    public function descargar(string $id): StreamedResponse
+    {
+        abort_unless(auth()->user()?->can('admin.configuracion'), 403);
+
+        $envio = $this->envioDeLaEmpresa($id);
+
+        abort_unless($envio->tieneCopia(), 404);
+
+        return Storage::disk(EnvioDiarioDeExcel::disco())->download($envio->archivo_ruta, $envio->archivo_nombre);
+    }
+
+    /** Abre la ventana con el mensaje tal como se envió. */
+    public function verMensaje(string $id): void
+    {
+        abort_unless(auth()->user()?->can('admin.configuracion'), 403);
+
+        $this->envioAbierto = $this->envioDeLaEmpresa($id)->id;
+        Flux::modal('ver-mensaje')->show();
+    }
+
+    /** Abre la ventana para repetir un envío, con los mismos destinatarios para cambiarlos si hace falta. */
+    public function prepararReenvio(string $id): void
+    {
+        abort_unless(auth()->user()?->can('admin.configuracion'), 403);
+
+        $envio = $this->envioDeLaEmpresa($id);
+
+        $this->envioAReenviar = $envio->id;
+        $this->reenvioDestinatarios = implode("\n", $envio->destinatarios);
+        $this->resetErrorBag();
+        Flux::modal('reenviar-excel')->show();
+    }
+
+    /** Repite el período de un envío anterior; manda el mismo archivo si su copia sigue guardada. No mueve el corte del próximo envío automático. */
+    public function reenviar(EnvioDiarioDeExcel $envios): void
+    {
+        abort_unless(auth()->user()?->can('admin.configuracion'), 403);
+
+        $this->validate(['reenvioDestinatarios' => ['required', 'string', 'max:2000', $this->reglaDeCorreos()]], [], ['reenvioDestinatarios' => 'destinatarios']);
+
+        $original = $this->envioDeLaEmpresa((string) $this->envioAReenviar);
+        $correos = (new AjusteEnvioExcel(['destinatarios' => $this->reenvioDestinatarios]))->correos();
+
+        $envio = $envios->enviar(AjusteEnvioExcel::de($this->empresaId()), EnvioExcel::REENVIO, $correos, reenvioDe: $original);
+
+        Flux::modal('reenviar-excel')->close();
+        $this->avisarEnvio($envio);
+    }
+
+    /** Envía el Excel de un período a elección (por el momento en que llegaron los registros), sin mover el corte del envío automático. */
+    public function enviarManual(EnvioDiarioDeExcel $envios): void
+    {
+        abort_unless(auth()->user()?->can('admin.configuracion'), 403);
+
+        $this->validate([
+            'manualDesde' => ['required', 'date'],
+            'manualHasta' => ['required', 'date', 'after:manualDesde'],
+            'manualDestinatarios' => ['required', 'string', 'max:2000', $this->reglaDeCorreos()],
+        ], [
+            'manualDesde.required' => 'Elige desde cuándo.',
+            'manualHasta.required' => 'Elige hasta cuándo.',
+            'manualHasta.after' => 'La fecha final debe ser posterior a la inicial.',
+            'manualDestinatarios.required' => 'Escribe al menos un correo.',
+        ]);
+
+        $zona = config('app.timezone');
+        $desde = Carbon::parse($this->manualDesde, $zona);
+        $hasta = Carbon::parse($this->manualHasta, $zona);
+
+        if ($hasta->isFuture()) {
+            $hasta = now();
+        }
+
+        if ($desde->diffInDays($hasta) > 31) {
+            $this->addError('manualHasta', 'El período no puede pasar de 31 días.');
+
+            return;
+        }
+
+        $correos = (new AjusteEnvioExcel(['destinatarios' => $this->manualDestinatarios]))->correos();
+
+        $envio = $envios->enviar(AjusteEnvioExcel::de($this->empresaId()), EnvioExcel::MANUAL, $correos, desde: $desde, hasta: $hasta);
+
+        $this->avisarEnvio($envio);
+    }
+
     public function render(): View
     {
         $empresa = $this->empresaId();
@@ -149,7 +241,40 @@ class ConfiguracionEnvioDiarioExcel extends Component
             // No se llama «dias»: Livewire ya entrega a la vista la propiedad pública $dias (los días elegidos) y la pisaría.
             'nombresDeDias' => self::DIAS,
             'envios' => $empresa === null ? collect() : EnvioExcel::query()->where('company_id', $empresa)->latest()->limit(10)->get(),
+            'envioParaVer' => $this->envioAbierto === null || $empresa === null ? null : EnvioExcel::query()->where('company_id', $empresa)->find($this->envioAbierto),
+            'origenes' => EnvioExcel::ORIGENES,
         ]);
+    }
+
+    private function envioDeLaEmpresa(string $id): EnvioExcel
+    {
+        return EnvioExcel::query()->where('company_id', $this->empresaId())->findOrFail($id);
+    }
+
+    private function avisarEnvio(EnvioExcel $envio): void
+    {
+        $envio->estado === EnvioExcel::ENVIADO
+            ? Flux::toast(text: $envio->registros > 0 ? "Enviado con el Excel de {$envio->registros} registro(s)." : 'Enviado, pero en ese período no hay registros: el correo no lleva Excel.', variant: $envio->registros > 0 ? 'success' : 'warning')
+            : Flux::toast(heading: 'No se pudo enviar', text: (string) $envio->error, variant: 'danger');
+    }
+
+    private function reglaDeCorreos(): Closure
+    {
+        return function (string $atributo, mixed $valor, Closure $fallo): void {
+            $correos = (new AjusteEnvioExcel(['destinatarios' => (string) $valor]))->correos();
+
+            if (count($correos) > 10) {
+                $fallo('Máximo 10 correos.');
+            }
+
+            foreach ($correos as $correo) {
+                if (filter_var($correo, FILTER_VALIDATE_EMAIL) === false) {
+                    $fallo("«{$correo}» no es un correo válido.");
+
+                    return;
+                }
+            }
+        };
     }
 
     /** @return array<string, mixed> */

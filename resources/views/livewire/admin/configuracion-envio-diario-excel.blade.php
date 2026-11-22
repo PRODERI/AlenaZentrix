@@ -65,6 +65,27 @@
 
     <flux:separator />
 
+    <form wire:submit="enviarManual" class="space-y-4">
+        <div>
+            <flux:heading>Enviar el Excel de un período</flux:heading>
+            <flux:text class="mt-1 text-sm">
+                Elige desde y hasta cuándo llegaron los registros (hora de Colombia, máximo 31 días) y a quién enviarlo.
+                No cambia el punto desde el cual empieza el próximo envío automático.
+            </flux:text>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+            <flux:input type="datetime-local" wire:model="manualDesde" label="Desde" />
+            <flux:input type="datetime-local" wire:model="manualHasta" label="Hasta" />
+        </div>
+        <flux:textarea wire:model="manualDestinatarios" label="Correos" rows="2" description="Uno por línea o separados por coma." />
+        <flux:button type="submit" icon="paper-airplane" wire:loading.attr="disabled" wire:target="enviarManual">
+            <span wire:loading.remove wire:target="enviarManual">Enviar este período</span>
+            <span wire:loading wire:target="enviarManual">Enviando…</span>
+        </flux:button>
+    </form>
+
+    <flux:separator />
+
     <div class="space-y-3">
         <flux:heading>Últimos envíos</flux:heading>
 
@@ -73,12 +94,30 @@
                 <div>
                     <div class="font-medium">
                         {{ $envio->created_at->format('d/m/Y h:i a') }}
-                        <span class="text-xs font-normal text-zinc-500">· {{ $envio->origen === 'prueba' ? 'prueba' : 'automático' }}</span>
+                        <span class="text-xs font-normal text-zinc-500">· {{ $origenes[$envio->origen] ?? $envio->origen }}</span>
                     </div>
                     <div class="text-xs text-zinc-500">{{ implode(', ', $envio->destinatarios) }} · {{ $envio->registros }} registro(s)@if ($envio->desde && $envio->hasta) · llegados del {{ $envio->desde->format('d/m h:i a') }} al {{ $envio->hasta->format('d/m h:i a') }}@endif</div>
                     @if ($envio->error)
                         <div class="mt-1 text-xs text-red-600">{{ $envio->error }}</div>
                     @endif
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                        @if ($envio->estado === 'enviado')
+                            @if ($envio->llevaAdjunto())
+                                <span class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">Con Excel adjunto</span>
+                            @else
+                                <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold text-zinc-700">Sin adjunto (0 registros)</span>
+                            @endif
+                        @endif
+                        @if ($envio->tieneCopia())
+                            <flux:button size="xs" icon="arrow-down-tray" wire:click="descargar('{{ $envio->id }}')">Descargar Excel</flux:button>
+                        @endif
+                        @if ($envio->asunto !== null)
+                            <flux:button size="xs" icon="envelope-open" wire:click="verMensaje('{{ $envio->id }}')">Ver mensaje</flux:button>
+                        @endif
+                        @if ($envio->desde && $envio->hasta && ($envio->llevaAdjunto() || $envio->estado === 'fallido'))
+                            <flux:button size="xs" icon="arrow-path" wire:click="prepararReenvio('{{ $envio->id }}')">Enviar de nuevo</flux:button>
+                        @endif
+                    </div>
                 </div>
                 <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $envio->estado === 'enviado' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
                     {{ $envio->estado === 'enviado' ? 'Enviado' : 'Falló' }}
@@ -88,4 +127,44 @@
             <flux:text class="text-sm">Todavía no se ha enviado nada.</flux:text>
         @endforelse
     </div>
+    <flux:modal name="ver-mensaje" class="w-full max-w-lg">
+        @if ($envioParaVer)
+            <div class="space-y-3">
+                <flux:heading size="lg">Mensaje enviado</flux:heading>
+                <dl class="space-y-2 text-sm">
+                    <div><dt class="text-xs text-zinc-500">Fecha</dt><dd>{{ $envioParaVer->created_at->format('d/m/Y h:i a') }} · {{ $origenes[$envioParaVer->origen] ?? $envioParaVer->origen }}</dd></div>
+                    <div><dt class="text-xs text-zinc-500">Para</dt><dd>{{ implode(', ', $envioParaVer->destinatarios) }}</dd></div>
+                    <div><dt class="text-xs text-zinc-500">Asunto</dt><dd class="font-medium">{{ $envioParaVer->asunto }}</dd></div>
+                    <div><dt class="text-xs text-zinc-500">Mensaje</dt><dd class="whitespace-pre-line">{{ $envioParaVer->mensaje }}</dd></div>
+                    <div><dt class="text-xs text-zinc-500">Registros</dt><dd>{{ $envioParaVer->registros }}@if ($envioParaVer->desde && $envioParaVer->hasta) · llegados del {{ $envioParaVer->desde->format('d/m h:i a') }} al {{ $envioParaVer->hasta->format('d/m h:i a') }}@endif</dd></div>
+                    <div>
+                        <dt class="text-xs text-zinc-500">Adjunto</dt>
+                        <dd>
+                            @if ($envioParaVer->llevaAdjunto())
+                                {{ $envioParaVer->archivo_nombre ?? 'Excel de la auditoría' }}@if ($envioParaVer->archivo_tamano) ({{ number_format($envioParaVer->archivo_tamano / 1024, 0) }} KB)@endif
+                                @unless ($envioParaVer->tieneCopia())
+                                    <span class="text-xs text-zinc-500">· la copia ya no está guardada</span>
+                                @endunless
+                            @else
+                                Sin adjunto
+                            @endif
+                        </dd>
+                    </div>
+                </dl>
+                <div class="flex justify-end"><flux:modal.close><flux:button variant="ghost">Cerrar</flux:button></flux:modal.close></div>
+            </div>
+        @endif
+    </flux:modal>
+
+    <flux:modal name="reenviar-excel" class="w-full max-w-md">
+        <form wire:submit="reenviar" class="space-y-4">
+            <flux:heading size="lg">Enviar de nuevo</flux:heading>
+            <flux:text class="text-sm">Se manda otra vez el Excel de ese mismo período (el mismo archivo, si su copia sigue guardada). Puedes cambiar los destinatarios.</flux:text>
+            <flux:textarea wire:model="reenvioDestinatarios" label="Correos" rows="3" description="Uno por línea o separados por coma." />
+            <div class="flex justify-end gap-2">
+                <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
+                <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled" wire:target="reenviar">Enviar</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 </div>
