@@ -40,9 +40,11 @@ function vigilanciaRechazada(bool $conTurno = true, bool $turnoMarcado = false):
     $orden = OrdenJob::factory()->create(['tipo_servicio' => TipoServicio::Vigilancia->value]);
     // Una orden de Vigilancia nace En Progreso: el estado rechazado viene de datos del flujo anterior.
     $orden->update(['estado' => EstadoOrden::Rechazada->value]);
+    $user->forceFill(['company_id' => $orden->company_id])->save();
 
     if ($conTurno) {
         reportes::create([
+            'company_id' => $orden->company_id,
             'orden_job_id' => $orden->id,
             'numero_orden' => $orden->numero_orden,
             'personals_id' => $personal->id,

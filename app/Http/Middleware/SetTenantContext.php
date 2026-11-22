@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Services\TenantService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class SetTenantContext
@@ -50,11 +51,26 @@ class SetTenantContext
             return $next($request);
         }
 
-        // Fail-closed en la API: sin empresa activa el CompanyScope no filtraría y se verían datos de todas las empresas.
+        // Sin empresa activa el CompanyScope no filtra y se verían datos de todas las empresas: se cierra el paso.
+        $mensaje = 'Tu empresa no está activa o no tienes una empresa asignada.';
+
         if ($esApi) {
-            return response()->json(['message' => 'Tu empresa no está activa o no tienes una empresa asignada.'], 403);
+            return response()->json(['message' => $mensaje], 403);
         }
 
-        return $next($request);
+        // Cerrar sesión debe seguir funcionando para quien quedó sin empresa activa.
+        if ($request->routeIs('logout')) {
+            return $next($request);
+        }
+
+        if ($request->hasHeader('X-Livewire')) {
+            return response($mensaje, 403);
+        }
+
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->withErrors(['email' => $mensaje]);
     }
 }
