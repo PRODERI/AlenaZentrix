@@ -962,7 +962,7 @@ test('Exportar Excel respeta el filtro de estado y entrega un xlsx con nombre y 
 
     $componente->assertFileDownloaded();
 
-    expect($componente->effects['download']['name'])->toMatch('/^auditoria-suspensiones-\d{8}-\d{6}\.xlsx$/')
+    expect($componente->effects['download']['name'])->toMatch('/^auditoria-suspensiones-\d{4}-\d{2}-\d{2}-\d{6}\.xlsx$/')
         ->and($componente->effects['download']['contentType'])->toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
     $ots = collect(filasDeHoja(libroDeDescarga($componente)->getSheetByName('Auditoría')))->pluck('Orden de Trabajo')->all();
