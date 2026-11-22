@@ -105,7 +105,7 @@ class EnvioDiarioDeExcel
             }
 
             $asunto = str_replace(['{fecha}', '{registros}'], [$fecha, (string) $total], $ajuste->asunto);
-            $nombre = 'auditoria-suspensiones-'.$ahora->format('Ymd-Hi').'.xlsx';
+            $nombre = 'auditoria-suspensiones-'.$ahora->format('Y-m-d-Hi').'.xlsx';
 
             Mail::to($destinatarios)->send(new ExcelDiarioDeAuditoria(
                 asunto: $asunto,

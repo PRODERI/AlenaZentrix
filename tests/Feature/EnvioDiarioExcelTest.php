@@ -164,7 +164,7 @@ test('cada correo trae lo que llegó desde el anterior: nada se repite y nada se
 
     Mail::assertSent(ExcelDiarioDeAuditoria::class, fn (ExcelDiarioDeAuditoria $m) => $m->hasTo('jefe@empresa.com') && $m->hasTo('control@empresa.com')
         && $m->asunto === 'Auditoría — 23/11/2026 (3)' && $m->registros === 3 && $m->conErrores === 1 && $m->conAlertas === 1
-        && count($m->attachments()) === 1 && str_starts_with($m->nombreDelArchivo, 'auditoria-suspensiones-20261123-1805'));
+        && count($m->attachments()) === 1 && str_starts_with($m->nombreDelArchivo, 'auditoria-suspensiones-2026-11-23-1805'));
 
     expect(otsDelCorreo(Mail::sent(ExcelDiarioDeAuditoria::class)->first()))->toBe([300000002, 300000003, 300000004])
         ->and($primero->estado)->toBe('enviado')

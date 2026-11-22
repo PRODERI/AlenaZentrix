@@ -48,7 +48,7 @@ class SurveyAuditoriaExport implements WithMultipleSheets
 
     public static function nombreDeArchivo(): string
     {
-        return 'auditoria-suspensiones-'.now()->format('Ymd-His').'.xlsx';
+        return 'auditoria-suspensiones-'.now()->format('Y-m-d-His').'.xlsx';
     }
 
     /** @return array<int, object> */
