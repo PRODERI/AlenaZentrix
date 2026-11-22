@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Coordinador\SurveyAuditoria;
 
+use App\Enums\ConclusionAuditoria;
 use App\Enums\EstadoSurveyRegistro;
 use App\Exports\SurveyAuditoria\SurveyAuditoriaExport;
 use App\Jobs\SincronizarSurvey123Job;
@@ -53,7 +54,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     public function table(Table $table): Table
     {
         return $table
-            ->query(SurveyRegistro::query()->with(['ordenes', 'ultimaRevisionIA']))
+            ->query(SurveyRegistro::query()->with(['ordenes', 'ultimaRevisionIA', 'ultimaDecision']))
             ->columns([
                 Tables\Columns\TextColumn::make('orden_trabajo')
                     ->label('OT')
@@ -110,6 +111,11 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         'Sin observaciones' => 'success',
                         default => 'gray',
                     }),
+                Tables\Columns\TextColumn::make('decision')
+                    ->label('Decisión')
+                    ->badge()
+                    ->state(fn (SurveyRegistro $record): string => $record->ultimaDecision === null ? 'Sin decisión' : $record->ultimaDecision->conclusion->label())
+                    ->color(fn (SurveyRegistro $record): string => $record->ultimaDecision?->conclusion->color() ?? 'gray'),
                 Tables\Columns\TextColumn::make('total_errores')
                     ->label('Errores ✖')
                     ->badge()
@@ -140,6 +146,14 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         'con_observaciones' => $query->whereHas('ultimaRevisionIA', fn (Builder $q) => $q->where('con_observaciones', true)),
                         'sin_observaciones' => $query->whereHas('ultimaRevisionIA', fn (Builder $q) => $q->where('con_observaciones', false)),
                         default => $query,
+                    }),
+                Tables\Filters\SelectFilter::make('decision')
+                    ->label('Decisión')
+                    ->options(['sin_decision' => 'Sin decisión'] + ConclusionAuditoria::opciones())
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        null, '' => $query,
+                        'sin_decision' => $query->whereDoesntHave('decisiones'),
+                        default => $query->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', $data['value'])),
                     }),
                 Tables\Filters\Filter::make('fecha_registro')
                     ->label('Fecha de registro')

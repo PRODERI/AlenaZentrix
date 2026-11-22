@@ -1,0 +1,206 @@
+<?php
+
+use App\Enums\ConclusionAuditoria;
+use App\Exports\SurveyAuditoria\HojaAuditoriaExport;
+use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistroShow;
+use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
+use App\Models\DecisionAuditoria;
+use App\Models\SurveyRegistro;
+use App\Models\User;
+use App\Services\survey123\AuditoriaSurveyRegistro;
+use App\Services\survey123\EliminadorDeRegistros;
+use App\Services\survey123\RegistradorDeDecision;
+use Database\Seeders\PermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+/** @return array{0: User, 1: SurveyRegistro} un revisor y un registro auditado con hallazgos (le faltan las fotos) */
+function revisorConRegistroAuditado(string $rol = 'Coordinador'): array
+{
+    test()->seed(PermissionsSeeder::class);
+    Storage::fake('s3');
+
+    $usuario = User::factory()->create();
+    $usuario->assignRole($rol);
+
+    $registro = SurveyRegistro::factory()->create(['company_id' => $usuario->company_id, 'orden_trabajo' => '700']);
+    (new AuditoriaSurveyRegistro)->auditarYGuardar($registro);
+
+    return [$usuario, $registro->fresh()];
+}
+
+function llavesDeCorrecciones(SurveyRegistro $registro): array
+{
+    return collect($registro->hallazgos)
+        ->mapWithKeys(fn (array $h): array => [md5(($h['regla'] ?? '').'|'.($h['campo'] ?? '').'|'.($h['mensaje'] ?? '')) => $h])
+        ->keys()->values()->all();
+}
+
+function conclusionDeLaFila(SurveyRegistro $registro): ?string
+{
+    $hoja = new HojaAuditoriaExport(SurveyRegistro::query());
+    $fila = $hoja->map($registro->load(['ultimaRevisionIA', 'ultimaDecision']));
+
+    return $fila[array_key_last($fila)];
+}
+
+test('se registra la primera ronda pidiendo correcciones, con la lista, el comentario y quién la pidió', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $llaves = llavesDeCorrecciones($registro);
+    expect($llaves)->not->toBeEmpty();
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->set('conclusion', 'aprobada_con_correcciones')->set('correccionesElegidas', [$llaves[0]])->set('comentarioDecision', 'Subir la foto del medidor')
+        ->call('registrarDecision')->assertHasNoErrors();
+
+    $decision = DecisionAuditoria::query()->firstOrFail();
+
+    expect($decision->ronda)->toBe(1)
+        ->and($decision->conclusion)->toBe(ConclusionAuditoria::AprobadaConCorrecciones)
+        ->and($decision->correcciones)->toHaveCount(1)
+        ->and($decision->correcciones[0]['mensaje'])->toBe(collect($registro->hallazgos)->first()['mensaje'])
+        ->and($decision->comentario)->toBe('Subir la foto del medidor')
+        ->and($decision->user_id)->toBe($revisor->id)
+        ->and($decision->company_id)->toBe($revisor->company_id);
+});
+
+test('la segunda ronda cierra con «Se aprueba tras la corrección» y la primera queda en el historial', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['regla' => 'fotos_minimas', 'mensaje' => 'Falta la foto del medidor']], null, $revisor->id);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaTrasCorreccion, [], 'Ya quedó corregida', $revisor->id);
+
+    $rondas = $registro->decisiones()->get();
+
+    expect($rondas->pluck('ronda')->all())->toBe([1, 2])
+        ->and($rondas->pluck('conclusion')->all())->toBe([ConclusionAuditoria::AprobadaConCorrecciones, ConclusionAuditoria::AprobadaTrasCorreccion])
+        ->and($registro->fresh()->ultimaDecision->ronda)->toBe(2);
+});
+
+test('«Se aprueba tras la corrección» solo se ofrece y se acepta si antes se pidieron correcciones', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+
+    expect($servicio->opcionesPara($registro))->not->toHaveKey('aprobada_tras_correccion');
+    expect(fn () => $servicio->registrar($registro, ConclusionAuditoria::AprobadaTrasCorreccion, [], null, $revisor->id))->toThrow(ValidationException::class);
+
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Corregir algo']], null, $revisor->id);
+    expect($servicio->opcionesPara($registro))->toHaveKey('aprobada_tras_correccion');
+
+    // Una vez cerrada con otra decisión, ya no hay correcciones pendientes.
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaTrasCorreccion, [], null, $revisor->id);
+    expect($servicio->opcionesPara($registro))->not->toHaveKey('aprobada_tras_correccion');
+});
+
+test('pedir correcciones exige elegir al menos una y no aprobar exige el motivo', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $pantalla = Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro]);
+
+    $pantalla->set('conclusion', 'aprobada_con_correcciones')->set('correccionesElegidas', [])->call('registrarDecision')
+        ->assertHasErrors(['correccionesElegidas']);
+    $pantalla->set('conclusion', 'no_aprobada')->set('comentarioDecision', '')->call('registrarDecision')
+        ->assertHasErrors(['comentarioDecision']);
+    $pantalla->set('conclusion', 'no_aprobada')->set('comentarioDecision', 'La suspensión no se ejecutó')->call('registrarDecision')
+        ->assertHasNoErrors();
+
+    expect(DecisionAuditoria::query()->count())->toBe(1);
+});
+
+test('no se acepta una conclusión inventada ni se deja vacía', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->set('conclusion', 'muy_bien')->call('registrarDecision')->assertHasErrors(['conclusion'])
+        ->set('conclusion', '')->call('registrarDecision')->assertHasErrors(['conclusion']);
+
+    expect(DecisionAuditoria::query()->count())->toBe(0);
+});
+
+test('quien no puede revisar no registra decisiones ni ve el formulario', function () {
+    [$lector, $registro] = revisorConRegistroAuditado('Lector');
+
+    Livewire::actingAs($lector)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->assertDontSee('Registrar decisión')
+        ->set('conclusion', 'aprobada')->call('registrarDecision')->assertForbidden();
+
+    expect(DecisionAuditoria::query()->count())->toBe(0);
+});
+
+test('el detalle muestra la decisión vigente y el historial de rondas con sus correcciones', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Falta la foto de la fachada']], 'Revisar fachada', $revisor->id);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaTrasCorreccion, [], 'Quedó corregida', $revisor->id);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Ronda 2: Se aprueba tras la corrección')
+        ->assertSee('Historial de rondas')->assertSee('Ronda 1 · Se aprueba solicitando correcciones')
+        ->assertSee('Falta la foto de la fachada')->assertSee('Revisar fachada')->assertSee('Quedó corregida');
+});
+
+test('el detalle de un registro sin decisión lo indica', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->assertSee('Sin decisión')->assertDontSee('Historial de rondas');
+});
+
+test('la lista muestra la decisión de cada registro y se puede filtrar por ella', function () {
+    [$revisor, $conCorrecciones] = revisorConRegistroAuditado();
+    $aprobado = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id]);
+    $sinDecision = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id]);
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($conCorrecciones, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Corregir']], null, $revisor->id);
+    $servicio->registrar($aprobado, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+
+    $lista = Livewire::actingAs($revisor)->test(SurveyRegistrosIndex::class);
+    $lista->assertSee('Se aprueba solicitando correcciones')->assertSee('Sin decisión');
+
+    $lista->filterTable('decision', 'aprobada_con_correcciones')
+        ->assertCanSeeTableRecords([$conCorrecciones])->assertCanNotSeeTableRecords([$aprobado, $sinDecision]);
+    $lista->filterTable('decision', 'sin_decision')
+        ->assertCanSeeTableRecords([$sinDecision])->assertCanNotSeeTableRecords([$conCorrecciones, $aprobado]);
+});
+
+test('el filtro usa la decisión vigente: tras cerrarla con la corrección, ya no cuenta como pendiente de corrección', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Corregir']], null, $revisor->id);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaTrasCorreccion, [], null, $revisor->id);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistrosIndex::class)
+        ->filterTable('decision', 'aprobada_con_correcciones')->assertCanNotSeeTableRecords([$registro])
+        ->filterTable('decision', 'aprobada_tras_correccion')->assertCanSeeTableRecords([$registro]);
+});
+
+test('el Excel usa la decisión registrada y, si no hay, la propuesta por los hallazgos', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+
+    $propuesta = conclusionDeLaFila($registro);
+    expect($propuesta)->toBeIn(['Se aprueba', 'Se aprueba solicitando correcciones', 'No se aprueba']);
+
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::NoAprobada, [], 'No cumple', $revisor->id);
+    expect(conclusionDeLaFila($registro->fresh()))->toBe('No se aprueba');
+
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+    expect(conclusionDeLaFila($registro->fresh()))->toBe('Se aprueba');
+});
+
+test('la lista desplegable del Excel trae las cuatro opciones y coincide con las etiquetas de la plataforma', function () {
+    expect(HojaAuditoriaExport::CONCLUSIONES)->toContain('Se aprueba tras la corrección')
+        ->and(collect(ConclusionAuditoria::cases())->map->label()->all())->each->toBeIn(HojaAuditoriaExport::CONCLUSIONES);
+});
+
+test('al eliminar un registro se eliminan también sus decisiones', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+
+    app(EliminadorDeRegistros::class)->eliminar(collect([$registro]), $revisor->id);
+
+    expect(DecisionAuditoria::query()->count())->toBe(0);
+});

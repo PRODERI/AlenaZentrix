@@ -105,6 +105,18 @@ class SurveyRegistro extends Model
         return $this->hasOne(RevisionFotosIA::class, 'survey_registro_id')->latestOfMany();
     }
 
+    /** @return HasMany<DecisionAuditoria, $this> */
+    public function decisiones(): HasMany
+    {
+        return $this->hasMany(DecisionAuditoria::class, 'survey_registro_id')->orderBy('ronda');
+    }
+
+    /** @return HasOne<DecisionAuditoria, $this> */
+    public function ultimaDecision(): HasOne
+    {
+        return $this->hasOne(DecisionAuditoria::class, 'survey_registro_id')->ofMany('ronda', 'max');
+    }
+
     /** @return HasMany<OrdenJob, $this> */
     public function ordenes(): HasMany
     {
