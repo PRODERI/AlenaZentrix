@@ -27,71 +27,6 @@
         </div>
     </div>
 
-    {{-- Decisión de la auditoría, con historial de rondas --}}
-    @php $vigente = $decisiones->last(); @endphp
-    <div class="{{ $tarjeta }}">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Decisión de la auditoría</h3>
-            @if ($vigente)
-                <flux:badge :color="$vigente->conclusion->color()" size="sm">Ronda {{ $vigente->ronda }}: {{ $vigente->conclusion->label() }}</flux:badge>
-            @else
-                <flux:badge color="zinc" size="sm">Sin decisión</flux:badge>
-            @endif
-        </div>
-
-        @if ($puedeDecidir)
-            <form wire:submit="registrarDecision" class="mt-4 space-y-4">
-                <flux:select wire:model.live="conclusion" label="Conclusión" placeholder="Elige una conclusión…">
-                    @foreach ($opcionesDeConclusion as $valor => $etiqueta)
-                        <flux:select.option value="{{ $valor }}">{{ $etiqueta }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-
-                @if ($conclusion === 'aprobada_con_correcciones')
-                    <div class="space-y-2">
-                        <flux:label>Qué hay que corregir</flux:label>
-                        @forelse ($correccionesPosibles as $llave => $hallazgo)
-                            <flux:checkbox wire:model="correccionesElegidas" value="{{ $llave }}" label="{{ ($hallazgo['severidad'] ?? '') === 'error' ? '✖' : '⚠' }} {{ $hallazgo['mensaje'] }}" wire:key="correccion-{{ $llave }}" />
-                        @empty
-                            <flux:text class="text-sm">El registro no tiene hallazgos. Escribe lo que se debe corregir en el comentario.</flux:text>
-                        @endforelse
-                        @error('correccionesElegidas') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
-                    </div>
-                @endif
-
-                <flux:textarea wire:model="comentarioDecision" label="Comentario" rows="2" placeholder="Opcional; obligatorio si no se aprueba." />
-                @error('conclusion') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
-                @error('comentarioDecision') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
-
-                <flux:button type="submit" variant="primary" icon="check" wire:loading.attr="disabled" wire:target="registrarDecision">Registrar decisión</flux:button>
-            </form>
-        @endif
-
-        @if ($decisiones->isNotEmpty())
-            <div class="mt-5 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
-                <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Historial de rondas</div>
-                @foreach ($decisiones->reverse() as $decision)
-                    <div class="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700" wire:key="decision-{{ $decision->id }}">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="font-medium">Ronda {{ $decision->ronda }} · {{ $decision->conclusion->label() }}</span>
-                            <span class="text-xs text-zinc-500">{{ $decision->created_at->format('d/m/Y h:i a') }} · {{ $decision->usuario?->name ?? 'Usuario eliminado' }}</span>
-                        </div>
-                        @if (! empty($decision->correcciones))
-                            <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-zinc-600 dark:text-zinc-300">
-                                @foreach ($decision->correcciones as $correccion)
-                                    <li>{{ $correccion['mensaje'] }}</li>
-                                @endforeach
-                            </ul>
-                        @endif
-                        @if ($decision->comentario)
-                            <p class="mt-2 whitespace-pre-line text-xs text-zinc-600 dark:text-zinc-300">{{ $decision->comentario }}</p>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        @endif
-    </div>
-
     <div class="grid items-stretch gap-5 lg:grid-cols-3">
         {{-- Datos reportados por el técnico --}}
         <div class="{{ $tarjeta }} lg:col-span-2">
@@ -325,6 +260,101 @@
             </div>
         @else
             <flux:text class="text-sm">Todavía no se ha revisado con IA.</flux:text>
+        @endif
+    </div>
+
+    {{-- Decisión de la auditoría, con historial de rondas --}}
+    @php $vigente = $decisiones->last(); @endphp
+    <div class="{{ $tarjeta }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Decisión de la auditoría</h3>
+            @if ($vigente)
+                <flux:badge :color="$vigente->conclusion->color()" size="sm">Ronda {{ $vigente->ronda }}: {{ $vigente->conclusion->label() }}</flux:badge>
+            @else
+                <flux:badge color="zinc" size="sm">Sin decisión</flux:badge>
+            @endif
+        </div>
+
+        @if ($seguimiento)
+            @php $resueltas = collect($seguimiento['correcciones'])->where('resuelta', true)->count(); @endphp
+            <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+                <div class="font-medium text-amber-900 dark:text-amber-200">
+                    Correcciones pedidas en la ronda {{ $seguimiento['decision']->ronda }}
+                    <span class="font-normal">· {{ $resueltas }} de {{ count($seguimiento['correcciones']) }} ya corregidas</span>
+                </div>
+                <flux:text class="mt-1 text-xs">
+                    @if ($seguimiento['recibida_en'])
+                        <span class="font-semibold text-blue-700 dark:text-blue-300">Corrección recibida:</span>
+                        el técnico envió cambios desde Survey123 el {{ $seguimiento['recibida_en']->format('d/m/Y h:i a') }}. Verifica y registra la decisión.
+                    @else
+                        Todavía no ha llegado ningún cambio del técnico desde que se pidieron. Las correcciones se hacen en Survey123 y llegan con la sincronización.
+                    @endif
+                </flux:text>
+                <ul class="mt-2 space-y-1">
+                    @foreach ($seguimiento['correcciones'] as $correccion)
+                        <li class="flex items-start gap-2 text-xs">
+                            @if ($correccion['resuelta'])
+                                <span class="rounded-full bg-green-100 px-2 py-0.5 font-semibold text-green-800">Corregida</span>
+                            @else
+                                <span class="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Pendiente</span>
+                            @endif
+                            <span>{{ $correccion['mensaje'] }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        @if ($puedeDecidir)
+            <form wire:submit="registrarDecision" class="mt-4 space-y-4">
+                <flux:select wire:model.live="conclusion" label="Conclusión" placeholder="Elige una conclusión…">
+                    @foreach ($opcionesDeConclusion as $valor => $etiqueta)
+                        <flux:select.option value="{{ $valor }}">{{ $etiqueta }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                @if ($conclusion === 'aprobada_con_correcciones')
+                    <div class="space-y-2">
+                        <flux:label>Qué hay que corregir</flux:label>
+                        @forelse ($correccionesPosibles as $llave => $hallazgo)
+                            <flux:checkbox wire:model="correccionesElegidas" value="{{ $llave }}" label="{{ ($hallazgo['severidad'] ?? '') === 'error' ? '✖' : '⚠' }} {{ $hallazgo['mensaje'] }}" wire:key="correccion-{{ $llave }}" />
+                        @empty
+                            <flux:text class="text-sm">El registro no tiene hallazgos. Escribe lo que se debe corregir en el comentario.</flux:text>
+                        @endforelse
+                        @error('correccionesElegidas') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
+                    </div>
+                @endif
+
+                <flux:textarea wire:model="comentarioDecision" label="Comentario" rows="2" placeholder="Opcional; obligatorio si no se aprueba." />
+                @error('conclusion') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
+                @error('comentarioDecision') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
+
+                <flux:button type="submit" variant="primary" icon="check" wire:loading.attr="disabled" wire:target="registrarDecision">Registrar decisión</flux:button>
+            </form>
+        @endif
+
+        @if ($decisiones->isNotEmpty())
+            <div class="mt-5 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+                <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Historial de rondas</div>
+                @foreach ($decisiones->reverse() as $decision)
+                    <div class="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700" wire:key="decision-{{ $decision->id }}">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-medium">Ronda {{ $decision->ronda }} · {{ $decision->conclusion->label() }}</span>
+                            <span class="text-xs text-zinc-500">{{ $decision->created_at->format('d/m/Y h:i a') }} · {{ $decision->usuario?->name ?? 'Usuario eliminado' }}</span>
+                        </div>
+                        @if (! empty($decision->correcciones))
+                            <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-zinc-600 dark:text-zinc-300">
+                                @foreach ($decision->correcciones as $correccion)
+                                    <li>{{ $correccion['mensaje'] }}</li>
+                                @endforeach
+                            </ul>
+                        @endif
+                        @if ($decision->comentario)
+                            <p class="mt-2 whitespace-pre-line text-xs text-zinc-600 dark:text-zinc-300">{{ $decision->comentario }}</p>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
         @endif
     </div>
 

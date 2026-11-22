@@ -3,9 +3,11 @@
 namespace App\Livewire\Coordinador\SurveyAuditoria;
 
 use App\Enums\ConclusionAuditoria;
+use App\Models\DecisionAuditoria;
 use App\Models\RevisionFotosIA;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Services\survey123\ControlDeCorrecciones;
 use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\RegistradorDeDecision;
 use App\Services\survey123\RequisitosDeFotos;
@@ -13,6 +15,7 @@ use App\Services\survey123\RevisorFotosIA;
 use Filament\Notifications\Notification;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\ValidationException;
@@ -107,6 +110,28 @@ class SurveyRegistroShow extends Component
     }
 
     /**
+     * Si la última decisión pidió correcciones: cada una con si ya quedó resuelta en los hallazgos actuales y cuándo llegó
+     * el último cambio del técnico (las correcciones se hacen en Survey123 y llegan con la sincronización).
+     *
+     * @return array{decision: DecisionAuditoria, correcciones: array<int, array{mensaje: string, regla: ?string, resuelta: bool}>, recibida_en: ?Carbon}|null
+     */
+    private function seguimientoDeCorrecciones(SurveyRegistro $registro): ?array
+    {
+        $control = app(ControlDeCorrecciones::class);
+        $decision = $control->decisionVigente($registro);
+
+        if ($decision?->conclusion !== ConclusionAuditoria::AprobadaConCorrecciones) {
+            return null;
+        }
+
+        return [
+            'decision' => $decision,
+            'correcciones' => $control->estadoDeCorrecciones($registro, $decision),
+            'recibida_en' => $registro->correccion_recibida_en,
+        ];
+    }
+
+    /**
      * Hallazgos del registro con una llave estable (no cambia al reordenarlos), para elegir cuáles se piden corregir.
      *
      * @return Collection<string, array<string, string>>
@@ -185,6 +210,7 @@ class SurveyRegistroShow extends Component
             'grupos' => $this->gruposDeFotos($registro),
             'revisionIA' => $registro->revisionesIA()->with(['usuario.personal', 'evaluador.personal'])->latest()->first(),
             'decisiones' => $registro->decisiones()->with('usuario')->get(),
+            'seguimiento' => $this->seguimientoDeCorrecciones($registro),
             'opcionesDeConclusion' => app(RegistradorDeDecision::class)->opcionesPara($registro),
             'correccionesPosibles' => $this->hallazgosCorregibles(),
             'puedeDecidir' => auth()->user()?->can('ordenes.revisar') ?? false,

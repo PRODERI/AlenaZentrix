@@ -114,8 +114,15 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                 Tables\Columns\TextColumn::make('decision')
                     ->label('Decisión')
                     ->badge()
-                    ->state(fn (SurveyRegistro $record): string => $record->ultimaDecision === null ? 'Sin decisión' : $record->ultimaDecision->conclusion->label())
-                    ->color(fn (SurveyRegistro $record): string => $record->ultimaDecision?->conclusion->color() ?? 'gray'),
+                    ->state(fn (SurveyRegistro $record): string => match (true) {
+                        $this->correccionRecibida($record) => 'Corrección recibida',
+                        $record->ultimaDecision === null => 'Sin decisión',
+                        default => $record->ultimaDecision->conclusion->label(),
+                    })
+                    ->color(fn (SurveyRegistro $record): string => match (true) {
+                        $this->correccionRecibida($record) => 'info',
+                        default => $record->ultimaDecision?->conclusion->color() ?? 'gray',
+                    }),
                 Tables\Columns\TextColumn::make('total_errores')
                     ->label('Errores ✖')
                     ->badge()
@@ -149,10 +156,14 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     }),
                 Tables\Filters\SelectFilter::make('decision')
                     ->label('Decisión')
-                    ->options(['sin_decision' => 'Sin decisión'] + ConclusionAuditoria::opciones())
+                    ->options(['sin_decision' => 'Sin decisión', 'correccion_recibida' => 'Corrección recibida (por verificar)', 'esperando_correccion' => 'Esperando la corrección'] + ConclusionAuditoria::opciones())
                     ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
                         null, '' => $query,
                         'sin_decision' => $query->whereDoesntHave('decisiones'),
+                        'correccion_recibida' => $query->whereNotNull('correccion_recibida_en')
+                            ->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', ConclusionAuditoria::AprobadaConCorrecciones->value)),
+                        'esperando_correccion' => $query->whereNull('correccion_recibida_en')
+                            ->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', ConclusionAuditoria::AprobadaConCorrecciones->value)),
                         default => $query->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', $data['value'])),
                     }),
                 Tables\Filters\Filter::make('fecha_registro')
@@ -325,6 +336,13 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         'taponamiento_acometida' => 'Taponamiento de acometida',
         'taponamiento_multifamiliar' => 'Taponamiento Multifamiliar',
     ];
+
+    /** Se pidieron correcciones y el técnico ya envió cambios desde Survey123: falta verificarlos. */
+    private function correccionRecibida(SurveyRegistro $registro): bool
+    {
+        return $registro->correccion_recibida_en !== null
+            && $registro->ultimaDecision?->conclusion === ConclusionAuditoria::AprobadaConCorrecciones;
+    }
 
     private function puedeAsignar(): bool
     {
