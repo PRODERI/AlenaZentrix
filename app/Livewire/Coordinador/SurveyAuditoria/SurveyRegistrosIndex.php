@@ -136,6 +136,15 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->sortable(),
             ])
             ->filters([
+                Tables\Filters\TernaryFilter::make('suspension_ejecutada')
+                    ->label('Suspensión ejecutada')
+                    ->placeholder('Todas')
+                    ->trueLabel('Ejecutadas')
+                    ->falseLabel('No ejecutadas')
+                    ->queries(
+                        true: fn (Builder $query) => $query->where('suspension_ejecutada', true),
+                        false: fn (Builder $query) => $query->where('suspension_ejecutada', false),
+                    ),
                 Tables\Filters\TernaryFilter::make('con_errores')
                     ->label('Con errores')
                     ->queries(
@@ -401,6 +410,12 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
 
         if (filled($estado = $this->tableFilters['estado']['value'] ?? null)) {
             $lineas[] = 'Estado: '.(EstadoSurveyRegistro::tryFrom((string) $estado)?->label() ?? $estado);
+        }
+
+        $ejecutada = $this->tableFilters['suspension_ejecutada']['value'] ?? null;
+
+        if (filled($ejecutada)) {
+            $lineas[] = filter_var($ejecutada, FILTER_VALIDATE_BOOLEAN) ? 'Solo suspensiones ejecutadas' : 'Solo suspensiones no ejecutadas';
         }
 
         $conErrores = $this->tableFilters['con_errores']['value'] ?? null;
