@@ -161,6 +161,8 @@
         </table>
     @endif
 
+    {{-- El título y su tabla van juntos: en el PDF el título no debe quedar solo al final de una página. --}}
+    <div style="page-break-inside:avoid;">
     <h3 style="{{ $titulo }} margin-top:16px;border-bottom:2px solid #95C11F;padding-bottom:3px;">Hallazgos por regla</h3>
     @if (count($d['reglas']) === 0)
         <p style="font-size:12px;color:#5B6573;">Ningún registro tiene hallazgos con estos filtros.</p>
@@ -185,4 +187,5 @@
             </tbody>
         </table>
     @endif
+    </div>
 </div>
