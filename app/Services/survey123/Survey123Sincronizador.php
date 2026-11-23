@@ -2,8 +2,10 @@
 
 namespace App\Services\survey123;
 
+use App\Jobs\ConsultarUbicacionDelContratoJob;
 use App\Jobs\RevisarFotosIAJob;
 use App\Models\AjusteRevisionIA;
+use App\Models\Company;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
 use App\Models\SurveyRegistroDescartado;
@@ -21,6 +23,9 @@ class Survey123Sincronizador
 {
     /** Si la empresa tiene encendida la revisión automática de fotos con IA (se consulta una vez por corrida). */
     private bool $revisarConIA = false;
+
+    /** @var array<string, bool> si cada empresa tiene el GIS habilitado (se consulta una vez por empresa) */
+    private array $gisPorEmpresa = [];
 
     public function __construct(private readonly Survey123Client $cliente) {}
 
@@ -128,9 +133,27 @@ class Survey123Sincronizador
                 app(ControlDeCorrecciones::class)->registrarCambio($registro);
             }
 
+            $this->pedirUbicacionDelContrato($registro);
+
             if ($fotosNuevas > 0 && $this->revisarConIA) {
                 RevisarFotosIAJob::dispatch($registro->id);
             }
+        }
+    }
+
+    /** Si la empresa tiene el GIS y todavía no tenemos el punto del contrato, lo pide en segundo plano. */
+    private function pedirUbicacionDelContrato(SurveyRegistro $registro): void
+    {
+        $contrato = (string) $registro->contrato;
+
+        if (! UbicacionDelContrato::contratoValido($contrato)) {
+            return;
+        }
+
+        $this->gisPorEmpresa[$registro->company_id] ??= Company::query()->withoutGlobalScopes()->whereKey($registro->company_id)->where('gis_habilitado', true)->exists();
+
+        if ($this->gisPorEmpresa[$registro->company_id] && app(UbicacionDelContrato::class)->vigente($registro->company_id, $contrato) === null) {
+            ConsultarUbicacionDelContratoJob::dispatch($registro->company_id, $contrato);
         }
     }
 

@@ -50,6 +50,7 @@ class AjusteAuditoria extends Model
         'fotos_repetidas' => ['nombre' => 'Fotos repetidas', 'detalle' => 'Que no haya la misma foto repetida en el registro o usada en otras visitas.'],
         'ubicacion' => ['nombre' => 'Ubicación', 'detalle' => 'Que las coordenadas existan y sean posibles en Colombia.'],
         'punto_repetido' => ['nombre' => 'Mismo punto en contratos distintos', 'detalle' => 'Que no coincida con la ubicación de otro contrato.'],
+        'ubicacion_contrato' => ['nombre' => 'Ubicación del contrato', 'detalle' => 'Que la visita esté cerca del punto que el GIS de Surtigas tiene para el contrato (solo empresas con el GIS habilitado).'],
         'fotos_parecidas' => ['nombre' => 'Fotos muy parecidas', 'detalle' => 'Que no haya fotos casi idénticas en el registro: misma escena y mismo ángulo, aunque sean archivos distintos.'],
     ];
 

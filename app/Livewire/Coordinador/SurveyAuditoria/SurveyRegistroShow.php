@@ -9,9 +9,11 @@ use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
 use App\Services\survey123\ControlDeCorrecciones;
 use App\Services\survey123\EliminadorDeRegistros;
+use App\Services\survey123\Geografia;
 use App\Services\survey123\RegistradorDeDecision;
 use App\Services\survey123\RequisitosDeFotos;
 use App\Services\survey123\RevisorFotosIA;
+use App\Services\survey123\UbicacionDelContrato;
 use Filament\Notifications\Notification;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
@@ -107,6 +109,32 @@ class SurveyRegistroShow extends Component
         $this->correccionesElegidas = $this->hallazgosCorregibles()->where('severidad', '!=', 'error')->keys()->values()->all();
 
         Flux::toast(text: 'Decisión registrada.', variant: 'success');
+    }
+
+    /**
+     * A qué distancia de la visita está el punto del contrato según el GIS, si ya lo tenemos guardado.
+     *
+     * @return array{distancia: string, lejos: bool, url: string}|null
+     */
+    private function distanciaAlContrato(SurveyRegistro $registro): ?array
+    {
+        if ($registro->latitud === null || $registro->longitud === null) {
+            return null;
+        }
+
+        $punto = app(UbicacionDelContrato::class)->registrada($registro->company_id, (string) $registro->contrato);
+
+        if ($punto === null || ! $punto->encontrada) {
+            return null;
+        }
+
+        $metros = Geografia::distanciaMetros((float) $registro->latitud, (float) $registro->longitud, $punto->latitud, $punto->longitud);
+
+        return [
+            'distancia' => Geografia::legible($metros),
+            'lejos' => $metros > (float) config('survey_auditoria.parametros.distancia_contrato_max_m'),
+            'url' => "https://www.google.com/maps/place/{$punto->latitud},{$punto->longitud}",
+        ];
     }
 
     /**
@@ -214,6 +242,7 @@ class SurveyRegistroShow extends Component
             'opcionesDeConclusion' => app(RegistradorDeDecision::class)->opcionesPara($registro),
             'correccionesPosibles' => $this->hallazgosCorregibles(),
             'puedeDecidir' => auth()->user()?->can('ordenes.revisar') ?? false,
+            'ubicacionContrato' => $this->distanciaAlContrato($registro),
             'puedeEliminar' => auth()->user()?->can('survey.eliminar') ?? false,
             'puedeRevisarConIA' => auth()->user()?->can('ordenes.revisar') ?? false,
             'orden' => $registro->ordenes->sortByDesc('created_at')->first(),

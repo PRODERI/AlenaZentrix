@@ -154,7 +154,7 @@ test('la pantalla muestra todas las reglas con su nivel y marca las sugeridas', 
     }
 
     $pantalla->assertSee('sugerido: Corregible');
-    expect(AjusteAuditoria::REGLAS)->toHaveCount(16);
+    expect(AjusteAuditoria::REGLAS)->toHaveCount(17);
 });
 
 test('guardar deja los niveles de la empresa y vuelve a auditar sus registros', function () {
