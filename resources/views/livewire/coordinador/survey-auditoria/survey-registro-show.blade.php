@@ -61,7 +61,7 @@
                             @if ($ubicacionContrato)
                                 <span class="block text-xs font-normal {{ $ubicacionContrato['lejos'] ? 'text-red-600' : 'text-green-700' }}">
                                     A {{ $ubicacionContrato['distancia'] }} del punto del contrato
-                                    · <a href="{{ $ubicacionContrato['url'] }}" target="_blank" rel="noopener noreferrer" class="underline">ver punto</a>
+                                    · <a href="{{ $ubicacionContrato['url'] }}" target="_blank" rel="noopener noreferrer" class="underline" style="white-space:nowrap">ver punto</a>
                                 </span>
                             @endif
                         @else
