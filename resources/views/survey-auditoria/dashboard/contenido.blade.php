@@ -59,7 +59,7 @@
 @if (empty($pdf))
     <style>
         .da-tarjeta { display: inline-block; width: 23.5%; margin: 0 0.5% 8px 0; vertical-align: top; box-sizing: border-box; }
-        @media (max-width: 900px) { .da-tarjeta { width: 48%; } .da-col { display: block !important; width: 100% !important; } }
+        @media (max-width: 900px) { .da-tarjeta { width: 48%; } .da-col { display: block !important; width: 100% !important; margin-bottom: 10px; } .da-sep { display: none !important; } }
     </style>
 @else
     <style>
@@ -90,33 +90,28 @@
         @include('survey-auditoria.dashboard.serie-dias', ['serie' => $d['por_dia']])
     </div>
 
+    {{-- Cada tarjeta es la propia celda: las dos de una fila quedan con la misma altura (también en el PDF). --}}
     <table style="width:100%;border-collapse:separate;border-spacing:0 10px;margin-top:6px;">
         <tr>
-            <td class="da-col" style="width:50%;vertical-align:top;padding-right:6px;">
-                <div style="{{ $caja }}">
-                    <h4 style="{{ $titulo }}">Decisión de auditoría</h4>
-                    @include('survey-auditoria.dashboard.barras', ['filas' => $filasDecision])
-                </div>
+            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
+                <h4 style="{{ $titulo }}">Decisión de auditoría</h4>
+                @include('survey-auditoria.dashboard.barras', ['filas' => $filasDecision])
             </td>
-            <td class="da-col" style="width:50%;vertical-align:top;padding-left:6px;">
-                <div style="{{ $caja }}">
-                    <h4 style="{{ $titulo }}">Estado del registro</h4>
-                    @include('survey-auditoria.dashboard.barras', ['filas' => $filasEstado])
-                </div>
+            <td class="da-sep" style="width:2%;padding:0;border:0;"></td>
+            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
+                <h4 style="{{ $titulo }}">Estado del registro</h4>
+                @include('survey-auditoria.dashboard.barras', ['filas' => $filasEstado])
             </td>
         </tr>
         <tr>
-            <td class="da-col" style="width:50%;vertical-align:top;padding-right:6px;">
-                <div style="{{ $caja }}">
-                    <h4 style="{{ $titulo }}">Método de suspensión</h4>
-                    @include('survey-auditoria.dashboard.barras', ['filas' => $filasMetodo])
-                </div>
+            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
+                <h4 style="{{ $titulo }}">Método de suspensión</h4>
+                @include('survey-auditoria.dashboard.barras', ['filas' => $filasMetodo])
             </td>
-            <td class="da-col" style="width:50%;vertical-align:top;padding-left:6px;">
-                <div style="{{ $caja }}">
-                    <h4 style="{{ $titulo }}">Motivos de no ejecución</h4>
-                    @include('survey-auditoria.dashboard.barras', ['filas' => $filasMotivo])
-                </div>
+            <td class="da-sep" style="width:2%;padding:0;border:0;"></td>
+            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
+                <h4 style="{{ $titulo }}">Motivos de no ejecución</h4>
+                @include('survey-auditoria.dashboard.barras', ['filas' => $filasMotivo])
             </td>
         </tr>
     </table>
