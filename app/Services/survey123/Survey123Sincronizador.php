@@ -173,6 +173,7 @@ class Survey123Sincronizador
                     'tamano' => $info['size'] ?? strlen($contenido),
                     'ruta' => $ruta,
                     'hash' => sha1($contenido),
+                    'huella' => HuellaDeFoto::calcular($contenido),
                 ]);
 
                 $guardados++;

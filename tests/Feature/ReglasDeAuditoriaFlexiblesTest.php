@@ -144,7 +144,7 @@ test('el trabajo de re-auditar actualiza los hallazgos de la empresa y deja inta
 
 // ── Pantalla de Configuración ────────────────────────────────────────────────
 
-test('la pantalla muestra las 15 reglas con su nivel y marca las sugeridas', function () {
+test('la pantalla muestra todas las reglas con su nivel y marca las sugeridas', function () {
     $admin = administradorDeReglas();
 
     $pantalla = Livewire::actingAs($admin)->test(ConfiguracionReglasAuditoria::class);
@@ -154,7 +154,7 @@ test('la pantalla muestra las 15 reglas con su nivel y marca las sugeridas', fun
     }
 
     $pantalla->assertSee('sugerido: Corregible');
-    expect(AjusteAuditoria::REGLAS)->toHaveCount(15);
+    expect(AjusteAuditoria::REGLAS)->toHaveCount(16);
 });
 
 test('guardar deja los niveles de la empresa y vuelve a auditar sus registros', function () {

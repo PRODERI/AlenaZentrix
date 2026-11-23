@@ -25,6 +25,7 @@ class SurveyAdjunto extends Model
         'tamano',
         'ruta',
         'hash',
+        'huella',
     ];
 
     /** @return BelongsTo<SurveyRegistro, $this> */

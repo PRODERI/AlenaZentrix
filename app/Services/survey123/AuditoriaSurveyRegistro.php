@@ -269,6 +269,55 @@ class AuditoriaSurveyRegistro
             }
         }
 
+        return array_merge($h, $this->fotosParecidas($r));
+    }
+
+    /**
+     * Fotos casi idénticas dentro del registro (misma escena y ángulo, aunque sean archivos distintos), por su huella visual.
+     * Las idénticas ya las reporta la regla de fotos repetidas. Si la suspensión no se ejecutó solo se comparan las de fachada.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function fotosParecidas(SurveyRegistro $r): array
+    {
+        $fotos = $r->adjuntos
+            ->filter(fn (SurveyAdjunto $a): bool => HuellaDeFoto::esValida($a->huella))
+            ->when($r->suspension_ejecutada !== true, fn ($fotos) => $fotos->where('campo', 'foto_fachada'))
+            ->sortBy('nombre')
+            ->values();
+
+        $total = $fotos->count();
+
+        if ($total < 2) {
+            return [];
+        }
+
+        $grupo = range(0, $total - 1);
+        $raiz = function (int $i) use (&$grupo, &$raiz): int {
+            return $grupo[$i] === $i ? $i : $grupo[$i] = $raiz($grupo[$i]);
+        };
+
+        for ($i = 0; $i < $total; $i++) {
+            for ($j = $i + 1; $j < $total; $j++) {
+                if ($fotos[$i]->hash !== null && $fotos[$i]->hash === $fotos[$j]->hash) {
+                    continue;
+                }
+
+                if (HuellaDeFoto::parecidas($fotos[$i]->huella, $fotos[$i]->nombre, $fotos[$j]->huella, $fotos[$j]->nombre)) {
+                    $grupo[$raiz($j)] = $raiz($i);
+                }
+            }
+        }
+
+        $h = [];
+
+        foreach (collect(range(0, $total - 1))->groupBy(fn (int $i): int => $raiz($i)) as $indices) {
+            if ($indices->count() > 1) {
+                $nombres = $indices->map(fn (int $i): string => (string) $fotos[$i]->nombre)->implode(', ');
+                $h[] = $this->hallazgo('fotos_parecidas', self::ALERTA, 'fotos', "Hay fotos muy parecidas (casi idénticas): {$nombres}.");
+            }
+        }
+
         return $h;
     }
 
