@@ -33,6 +33,7 @@ return [
         'ubicacion' => true,
         'punto_repetido' => true,
         'fotos_parecidas' => true,
+        'ubicacion_contrato' => true,
     ],
 
     /**
@@ -81,6 +82,11 @@ return [
 
         // Distancia (m) por debajo de la cual dos contratos distintos se consideran en el mismo punto.
         'distancia_punto_repetido_m' => 30,
+
+        // La visita debe estar cerca del punto que el GIS de Surtigas tiene para el contrato: más lejos que el primer valor (m) es alerta y
+        // más lejos que el segundo es error. Cada empresa puede cambiar la gravedad en Configuración → Reglas de la auditoría.
+        'distancia_contrato_max_m' => 200,
+        'distancia_contrato_error_m' => 1000,
 
         // Distancia máxima (m) entre el punto del técnico y el del auditor para considerarlos el mismo sitio.
         'distancia_auditor_max_m' => 200,

@@ -58,6 +58,12 @@
                         @if ($registro->latitud !== null && $registro->longitud !== null)
                             <a href="https://www.google.com/maps/place/{{ $registro->latitud }},{{ $registro->longitud }}" target="_blank" rel="noopener noreferrer" class="text-orange-600 hover:underline">Ver en el mapa</a>
                             <span class="block text-xs font-normal text-zinc-500">{{ round((float) $registro->latitud, 5) }}, {{ round((float) $registro->longitud, 5) }}</span>
+                            @if ($ubicacionContrato)
+                                <span class="block text-xs font-normal {{ $ubicacionContrato['lejos'] ? 'text-red-600' : 'text-green-700' }}">
+                                    A {{ $ubicacionContrato['distancia'] }} del punto del contrato
+                                    · <a href="{{ $ubicacionContrato['url'] }}" target="_blank" rel="noopener noreferrer" class="underline" style="white-space:nowrap">ver punto</a>
+                                </span>
+                            @endif
                         @else
                             —
                         @endif

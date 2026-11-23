@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\ConclusionAuditoria;
+use App\Jobs\ConsultarUbicacionDelContratoJob;
 use App\Jobs\RevisarFotosIAJob;
 use App\Models\AjusteRevisionIA;
 use App\Models\Company;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Models\UbicacionContrato;
 use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\HuellaDeFoto;
 use App\Services\survey123\RegistradorDeDecision;
@@ -424,4 +426,27 @@ test('al copiar una foto se guarda su huella visual, y si no es una imagen se gu
     (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
 
     expect(SurveyAdjunto::query()->count())->toBe(1)->and(SurveyAdjunto::query()->first()->huella)->toBeNull();
+});
+
+test('con el GIS habilitado, sincronizar pide el punto del contrato de cada registro, salvo que ya lo tenga', function () {
+    Storage::fake('s3');
+    Queue::fake();
+    $conGis = Company::factory()->create(['gis_habilitado' => true]);
+    $sinGis = Company::factory()->create(['gis_habilitado' => false]);
+    simularArcGis([featureSurvey()]);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($sinGis->id, conFotos: false);
+    Queue::assertNotPushed(ConsultarUbicacionDelContratoJob::class);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($conGis->id, conFotos: false);
+    Queue::assertPushed(ConsultarUbicacionDelContratoJob::class, fn ($job) => $job->companyId === $conGis->id && $job->contrato === '296192');
+
+    // Con el punto ya guardado y vigente no se vuelve a pedir.
+    Queue::fake();
+    UbicacionContrato::query()->create(['company_id' => $conGis->id, 'contrato' => '296192', 'encontrada' => true, 'latitud' => 10.37, 'longitud' => -75.47, 'consultada_en' => now()]);
+    Http::swap(new Factory);
+    simularArcGis([featureSurvey(2, 1_763_700_000_000)]);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($conGis->id, conFotos: false);
+    Queue::assertNotPushed(ConsultarUbicacionDelContratoJob::class);
 });

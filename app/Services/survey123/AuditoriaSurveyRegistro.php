@@ -340,7 +340,7 @@ class AuditoriaSurveyRegistro
 
         $limite = $this->param('distancia_punto_repetido_m');
         $delta = 0.001;
-        $h = [];
+        $h = $this->distanciaAlContrato($r, $lat, $lon);
 
         $vecinos = $this->otros($r)
             ->whereBetween('latitud', [$lat - $delta, $lat + $delta])
@@ -357,6 +357,32 @@ class AuditoriaSurveyRegistro
         }
 
         return $h;
+    }
+
+    /**
+     * La visita debe estar cerca del punto que el GIS de Surtigas tiene para el contrato. Usa lo que ya está guardado: sin punto
+     * (empresa sin GIS, contrato que el GIS no tiene o consulta pendiente) no hay hallazgo. Lejos es alerta, muy lejos es error.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function distanciaAlContrato(SurveyRegistro $r, float $lat, float $lon): array
+    {
+        $punto = app(UbicacionDelContrato::class)->registrada($r->company_id, (string) $r->contrato);
+
+        if ($punto === null || ! $punto->encontrada) {
+            return [];
+        }
+
+        $metros = Geografia::distanciaMetros($lat, $lon, $punto->latitud, $punto->longitud);
+        $limite = (float) $this->param('distancia_contrato_max_m');
+
+        if ($metros <= $limite) {
+            return [];
+        }
+
+        $severidad = $metros > (float) $this->param('distancia_contrato_error_m') ? self::ERROR : self::ALERTA;
+
+        return [$this->hallazgo('ubicacion_contrato', $severidad, 'ubicacion', 'La visita está a '.Geografia::legible($metros).' del punto del contrato (se esperan '.Geografia::legible($limite).' o menos).')];
     }
 
     /** @return Builder<SurveyRegistro> */

@@ -14,4 +14,10 @@ class Geografia
 
         return 2 * $radioTierra * asin(sqrt($a));
     }
+
+    /** «850 m» o «1,3 km». */
+    public static function legible(float $metros): string
+    {
+        return $metros >= 1000 ? number_format($metros / 1000, 1, ',', '.').' km' : round($metros).' m';
+    }
 }
