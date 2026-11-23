@@ -1,0 +1,435 @@
+<?php
+
+use App\Enums\ConclusionAuditoria;
+use App\Enums\EstadoSurveyRegistro;
+use App\Exports\SurveyAuditoria\FiltrosSurveyExportacion;
+use App\Livewire\Coordinador\SurveyAuditoria\DashboardAuditoria;
+use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
+use App\Models\AjusteModulos;
+use App\Models\Company;
+use App\Models\DecisionAuditoria;
+use App\Models\SurveyRegistro;
+use App\Models\User;
+use App\Services\survey123\EstadisticasAuditoria;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Database\Seeders\PermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    AjusteModulos::olvidar();
+    Carbon::setTestNow(Carbon::parse('2026-11-15 14:35:00', 'America/Bogota'));
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+function dashAudUsuario(?Company $empresa = null, string $rol = 'Coordinador'): User
+{
+    if (! Role::query()->exists()) {
+        test()->seed(PermissionsSeeder::class);
+    }
+
+    $usuario = User::factory()->create(['company_id' => ($empresa ?? Company::factory()->create())->id]);
+    $usuario->assignRole($rol);
+
+    return $usuario;
+}
+
+/** @param array<int, array{0: string, 1: string}> $hallazgos [regla, severidad] */
+function dashAudRegistro(Company $empresa, array $atributos, array $hallazgos = []): SurveyRegistro
+{
+    $lista = array_map(fn (array $h): array => ['regla' => $h[0], 'severidad' => $h[1], 'campo' => $h[0], 'mensaje' => "Problema en {$h[0]}"], $hallazgos);
+
+    return SurveyRegistro::factory()->create($atributos + [
+        'company_id' => $empresa->id,
+        'hallazgos' => $lista,
+        'total_errores' => count(array_filter($hallazgos, fn ($h) => $h[1] === 'error')),
+        'total_alertas' => count(array_filter($hallazgos, fn ($h) => $h[1] === 'alerta')),
+        'auditado_en' => now(),
+    ]);
+}
+
+function dashAudDecision(SurveyRegistro $registro, ConclusionAuditoria $conclusion): void
+{
+    DecisionAuditoria::query()->create([
+        'survey_registro_id' => $registro->id, 'company_id' => $registro->company_id, 'ronda' => 1, 'conclusion' => $conclusion->value,
+    ]);
+}
+
+function dashAudRevision(SurveyRegistro $registro, bool $conObservaciones, ?string $evaluacion = null): void
+{
+    $registro->revisionesIA()->create([
+        'modelo' => 'gpt-4o', 'detalle_imagen' => 'high', 'instrucciones_hash' => sha1('x'),
+        'veredicto' => $conObservaciones ? ['fotos_repetidas' => true] : [],
+        'fotos' => 1, 'tokens_entrada' => 1, 'tokens_salida' => 1, 'evaluacion' => $evaluacion,
+    ]);
+}
+
+/**
+ * Datos conocidos de la empresa del usuario (R1..R4 caen en los últimos 30 días y R5 no) y tres registros de otra empresa.
+ *
+ * @return array<string, SurveyRegistro>
+ */
+function dashAudSembrar(User $usuario): array
+{
+    $empresa = $usuario->company;
+    $dia = fn (string $f): Carbon => Carbon::parse("{$f} 12:00:00", 'America/Bogota');
+
+    $r1 = dashAudRegistro($empresa, ['tecnico' => 'Ana Gómez', 'fecha_registro' => $dia('2026-11-10'), 'estado' => EstadoSurveyRegistro::Pendiente,
+        'suspension_ejecutada' => true, 'metodo_suspension' => 'sonda_ips', 'categoria' => 'residencial'], [['contrato', 'error']]);
+    $r2 = dashAudRegistro($empresa, ['tecnico' => 'Ana Gómez', 'fecha_registro' => $dia('2026-11-10'), 'estado' => EstadoSurveyRegistro::Asignado,
+        'suspension_ejecutada' => false, 'metodo_suspension' => null, 'motivo_no_ejecucion' => 'predio_cerrado', 'categoria' => 'comercial'], [['lectura', 'alerta']]);
+    $r3 = dashAudRegistro($empresa, ['tecnico' => 'Luis Quiroga', 'fecha_registro' => $dia('2026-11-11'), 'estado' => EstadoSurveyRegistro::Pendiente,
+        'suspension_ejecutada' => true, 'metodo_suspension' => 'taponamiento_acometida', 'categoria' => 'residencial']);
+    $r4 = dashAudRegistro($empresa, ['tecnico' => 'Luis Quiroga', 'fecha_registro' => $dia('2026-11-12'), 'estado' => EstadoSurveyRegistro::Asignado,
+        'suspension_ejecutada' => true, 'metodo_suspension' => 'sonda_cts', 'categoria' => 'residencial', 'correccion_recibida_en' => $dia('2026-11-13')],
+        [['contrato', 'error'], ['fotos_minimas', 'error'], ['lectura', 'alerta']]);
+    $r5 = dashAudRegistro($empresa, ['tecnico' => 'Luis Quiroga', 'fecha_registro' => $dia('2026-10-01'), 'estado' => EstadoSurveyRegistro::Pendiente,
+        'suspension_ejecutada' => true, 'metodo_suspension' => 'sonda_ips', 'categoria' => 'residencial', 'auditado_en' => null]);
+
+    dashAudDecision($r1, ConclusionAuditoria::NoAprobada);
+    dashAudDecision($r2, ConclusionAuditoria::AprobadaConCorrecciones);
+    dashAudDecision($r3, ConclusionAuditoria::Aprobada);
+    dashAudDecision($r4, ConclusionAuditoria::AprobadaConCorrecciones);
+
+    dashAudRevision($r1, true, 'de_acuerdo');
+    dashAudRevision($r3, false, 'en_desacuerdo');
+    dashAudRevision($r4, true);
+
+    $otra = Company::factory()->create();
+
+    foreach (range(1, 3) as $i) {
+        dashAudRegistro($otra, ['tecnico' => 'Ana Gómez', 'fecha_registro' => $dia('2026-11-10'), 'suspension_ejecutada' => false, 'motivo_no_ejecucion' => 'redes_terraza'], [['contrato', 'error']]);
+    }
+
+    return compact('r1', 'r2', 'r3', 'r4', 'r5');
+}
+
+function dashAudTablero(User $usuario)
+{
+    return Livewire::actingAs($usuario)->test(DashboardAuditoria::class);
+}
+
+// ---------------------------------------------------------------- acceso
+
+test('la ruta exige estar autenticado y tener el permiso de ver órdenes', function () {
+    $this->get(route('operaciones.survey-auditoria.dashboard'))->assertRedirect();
+
+    $sinPermiso = User::factory()->create();
+    $this->actingAs($sinPermiso)->get(route('operaciones.survey-auditoria.dashboard'))->assertForbidden();
+    $this->actingAs($sinPermiso)->get(route('operaciones.survey-auditoria.dashboard.pdf'))->assertForbidden();
+
+    $coordinador = dashAudUsuario();
+    $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard'))->assertOk()->assertSee('Dashboard de Auditoría de Suspensiones');
+});
+
+test('la dirección del dashboard no la captura la ruta del detalle de un registro', function () {
+    expect(route('operaciones.survey-auditoria.dashboard', absolute: false))->toBe('/operaciones/auditoria-suspensiones/dashboard');
+
+    $coordinador = dashAudUsuario();
+    $this->actingAs($coordinador)->get('/operaciones/auditoria-suspensiones/dashboard')->assertOk()->assertSee('Exportar PDF');
+});
+
+test('si la empresa desactivó el módulo, el dashboard y su PDF responden 404', function () {
+    $coordinador = dashAudUsuario();
+    AjusteModulos::query()->create(['company_id' => $coordinador->company_id, 'ocultos' => ['survey-auditoria']]);
+    AjusteModulos::olvidar();
+
+    $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard'))->assertNotFound();
+    $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard.pdf'))->assertNotFound();
+});
+
+test('la lista tiene el botón Dashboard que lleva a la página y el dashboard vuelve a la lista', function () {
+    $coordinador = dashAudUsuario();
+
+    Livewire::actingAs($coordinador)->test(SurveyRegistrosIndex::class)
+        ->assertSee('Dashboard')->assertSee(route('operaciones.survey-auditoria.dashboard'), false);
+
+    dashAudTablero($coordinador)->assertSee('Volver a la lista')->assertSee(route('operaciones.survey-auditoria.index'), false);
+});
+
+// ---------------------------------------------------------------- cifras
+
+test('los indicadores, gráficos y tablas muestran las cifras exactas de los últimos 30 días', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    dashAudTablero($coordinador)->assertViewHas('datos', function (array $d): bool {
+        expect($d['total'])->toBe(4)
+            ->and([$d['con_errores'], $d['con_alertas'], $d['limpios'], $d['sin_auditar']])->toBe([2, 2, 1, 0])
+            ->and([$d['pct_errores'], $d['pct_alertas'], $d['pct_limpios']])->toBe([50.0, 50.0, 25.0])
+            ->and([$d['pendientes'], $d['asignados'], $d['ejecutadas'], $d['no_ejecutadas']])->toBe([2, 2, 3, 1])
+            ->and($d['decisiones'])->toBe(['aprobada' => 1, 'aprobada_con_correcciones' => 2, 'aprobada_tras_correccion' => 0, 'no_aprobada' => 1, 'sin_decision' => 0])
+            ->and([$d['correcciones_pendientes'], $d['correcciones_recibidas']])->toBe([1, 1])
+            ->and($d['ia'])->toBe(['sin_revisar' => 1, 'con_observaciones' => 2, 'sin_observaciones' => 1, 'de_acuerdo' => 1, 'en_desacuerdo' => 1])
+            ->and($d['por_estado'])->toBe(['pendiente' => 2, 'asignado' => 2])
+            ->and($d['por_metodo'])->toBe(['sonda_cts' => 1, 'sonda_ips' => 1, 'taponamiento_acometida' => 1])
+            ->and($d['motivos'])->toBe(['predio_cerrado' => 1]);
+
+        $dias = collect($d['por_dia'])->pluck('total', 'fecha');
+        expect($d['por_dia'])->toHaveCount(30)
+            ->and($dias['2026-11-10'])->toBe(2)->and($dias['2026-11-11'])->toBe(1)->and($dias['2026-11-12'])->toBe(1)
+            ->and($dias->sum())->toBe(4)
+            ->and($d['por_dia'][0]['fecha'])->toBe('2026-10-17')->and($d['por_dia'][29]['fecha'])->toBe('2026-11-15');
+
+        $reglas = collect($d['reglas'])->keyBy('regla');
+        expect($reglas['contrato'])->toMatchArray(['nombre' => 'Contrato', 'errores' => 2, 'alertas' => 0, 'total' => 2])
+            ->and($reglas['lectura'])->toMatchArray(['errores' => 0, 'alertas' => 2, 'total' => 2])
+            ->and($reglas['fotos_minimas'])->toMatchArray(['errores' => 1, 'alertas' => 0, 'total' => 1])
+            ->and($d['reglas'])->toHaveCount(3);
+
+        $tecnicos = collect($d['tecnicos'])->keyBy('tecnico');
+        expect($tecnicos['Ana Gómez'])->toMatchArray(['registros' => 2, 'con_errores' => 1, 'con_alertas' => 1, 'no_ejecutadas' => 1, 'pct_errores' => 50.0, 'pct_alertas' => 50.0])
+            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['registros' => 2, 'con_errores' => 1, 'con_alertas' => 1, 'no_ejecutadas' => 0]);
+
+        return true;
+    })
+        ->assertSee('Registros por día')->assertSee('Hallazgos más frecuentes por regla')->assertSee('Motivos de no ejecución')
+        ->assertSeeInOrder(['Con errores', '50,0 %'])->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
+        ->assertDontSee('No hay registros con estos filtros');
+});
+
+test('no cuenta los registros de otra empresa', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+    $ajeno = dashAudUsuario();
+    dashAudRegistro($ajeno->company, ['fecha_registro' => Carbon::parse('2026-11-11 10:00:00', 'America/Bogota'), 'tecnico' => 'Solo Ajeno']);
+
+    dashAudTablero($coordinador)
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 4 && ! isset($d['motivos']['redes_terraza']))
+        ->assertViewHas('listaDeTecnicos', fn ($lista) => $lista->all() === ['Ana Gómez', 'Luis Quiroga'])
+        ->assertDontSee('Solo Ajeno');
+
+    dashAudTablero($ajeno)->assertViewHas('datos', fn (array $d) => $d['total'] === 1);
+});
+
+// ---------------------------------------------------------------- filtros
+
+test('cada filtro cambia las cifras con valores exactos', function (string $propiedad, string|bool $valor, int $esperado) {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    dashAudTablero($coordinador)->set($propiedad, $valor)
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === $esperado);
+})->with([
+    'estado pendiente' => ['estado', 'pendiente', 2],
+    'estado asignado' => ['estado', 'asignado', 2],
+    'decisión aprobada' => ['decision', 'aprobada', 1],
+    'decisión no aprobada' => ['decision', 'no_aprobada', 1],
+    'decisión con correcciones' => ['decision', 'aprobada_con_correcciones', 2],
+    'decisión tras la corrección' => ['decision', 'aprobada_tras_correccion', 0],
+    'sin decisión (el R5 queda fuera por fecha)' => ['decision', 'sin_decision', 0],
+    'corrección recibida' => ['decision', 'correccion_recibida', 1],
+    'esperando la corrección' => ['decision', 'esperando_correccion', 1],
+    'IA sin revisar' => ['revisionIa', 'sin_revisar', 1],
+    'IA con observaciones' => ['revisionIa', 'con_observaciones', 2],
+    'IA sin observaciones' => ['revisionIa', 'sin_observaciones', 1],
+    'técnico Ana' => ['tecnico', 'Ana Gómez', 2],
+    'técnico Luis' => ['tecnico', 'Luis Quiroga', 2],
+    'categoría comercial' => ['categoria', 'comercial', 1],
+    'categoría residencial' => ['categoria', 'residencial', 3],
+    'método sonda IPS' => ['metodo', 'sonda_ips', 1],
+    'método taponamiento' => ['metodo', 'taponamiento_acometida', 1],
+    'ejecutada sí' => ['ejecutada', '1', 3],
+    'ejecutada no' => ['ejecutada', '0', 1],
+    'con errores' => ['conErrores', true, 2],
+    'con alertas' => ['conAlertas', true, 2],
+    'un solo día' => ['desde', '2026-11-11', 2],
+]);
+
+test('el rango de fechas incluye el día completo en hora de Colombia', function () {
+    $coordinador = dashAudUsuario();
+    $registros = dashAudSembrar($coordinador);
+    $registros['r3']->forceFill(['fecha_registro' => Carbon::parse('2026-11-11 23:59:30', 'America/Bogota')])->save();
+
+    dashAudTablero($coordinador)->set('desde', '2026-11-11')->set('hasta', '2026-11-11')
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 1 && $d['por_dia'] === [['fecha' => '2026-11-11', 'total' => 1]]);
+
+    dashAudTablero($coordinador)->set('desde', '')->set('hasta', '')
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 5 && $d['sin_auditar'] === 1 && $d['decisiones']['sin_decision'] === 1)
+        ->assertViewHas('datos', fn (array $d) => array_column($d['por_dia'], 'fecha') === ['2026-10-01', '2026-11-10', '2026-11-11', '2026-11-12']);
+});
+
+test('los filtros se combinan y Limpiar vuelve a los últimos 30 días', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    $tablero = dashAudTablero($coordinador)->set('tecnico', 'Luis Quiroga')->set('conErrores', true)
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 1 && $d['decisiones']['aprobada_con_correcciones'] === 1);
+
+    $tablero->set('estado', 'pendiente')->assertViewHas('datos', fn (array $d) => $d['total'] === 0);
+
+    $tablero->call('limpiarFiltros')
+        ->assertSet('tecnico', '')->assertSet('estado', '')->assertSet('conErrores', false)
+        ->assertSet('desde', '2026-10-17')->assertSet('hasta', '2026-11-15')
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 4);
+});
+
+test('sin datos en el filtro se ve un estado vacío claro y las tablas lo dicen', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    dashAudTablero($coordinador)->set('categoria', 'industrial')
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 0 && $d['por_dia'] !== [] && $d['tecnicos'] === [] && $d['reglas'] === [])
+        ->assertSee('No hay registros con estos filtros')->assertSee('Sin técnicos para estos filtros.')
+        ->assertSee('Ningún registro tiene hallazgos con estos filtros.')->assertSee('Sin datos para estos filtros.');
+
+    $vacia = dashAudUsuario();
+    dashAudTablero($vacia)->assertSee('No hay registros con estos filtros')
+        ->assertViewHas('datos', fn (array $d) => $d['pct_errores'] === 0.0 && $d['pct_limpios'] === 0.0);
+});
+
+test('la tabla de técnicos se ordena por la columna elegida', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    $nombres = fn (array $tecnicos): array => array_column($tecnicos, 'tecnico');
+
+    dashAudTablero($coordinador)
+        ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
+        ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
+        ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
+        ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
+        ->call('ordenarTecnicos', 'columna_falsa')->assertSet('ordenTecnicos', 'no_ejecutadas');
+});
+
+test('los filtros del dashboard y de la exportación comparten la misma lógica y descartan valores inválidos', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    $filtros = FiltrosSurveyExportacion::desdeArreglo($coordinador->company_id, [
+        'estado' => 'inventado', 'decision' => 'inventada', 'revision_ia' => 'x', 'metodo' => 'y', 'desde' => 'no es fecha', 'ejecutada' => '', 'con_errores' => 'false',
+    ]);
+
+    expect($filtros->estado)->toBeNull()->and($filtros->decision)->toBeNull()->and($filtros->desde)->toBeNull()->and($filtros->ejecutada)->toBeNull()
+        ->and($filtros->soloConErrores)->toBeFalse()->and($filtros->query()->count())->toBe(5);
+
+    $conTodo = FiltrosSurveyExportacion::desdeArreglo($coordinador->company_id, ['tecnico' => 'Ana Gómez', 'ejecutada' => '0', 'decision' => 'correccion_recibida']);
+    expect($conTodo->descripcion())->toBe(['Técnico: Ana Gómez', 'Decisión: Corrección recibida (por verificar)', 'Solo suspensiones no ejecutadas']);
+});
+
+// ---------------------------------------------------------------- PDF
+
+test('el PDF se descarga con el nombre correcto, el tipo application/pdf y empieza con la firma de un PDF', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    $respuesta = $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard.pdf'));
+
+    $respuesta->assertOk()->assertHeader('content-type', 'application/pdf');
+    expect($respuesta->headers->get('content-disposition'))->toContain('attachment')->toContain('dashboard-auditoria-suspensiones-2026-11-15-1435.pdf')
+        ->and(str_starts_with($respuesta->getContent(), '%PDF'))->toBeTrue();
+});
+
+test('el PDF respeta los filtros activos y no cuenta otras empresas', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+    $captura = null;
+    $real = app('dompdf.wrapper');
+
+    Pdf::shouldReceive('loadView')->once()->andReturnUsing(function (string $vista, array $datos) use (&$captura, $real) {
+        $captura = [$vista, $datos];
+
+        return $real->loadView($vista, $datos);
+    });
+
+    $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard.pdf', [
+        'desde' => '2026-11-01', 'hasta' => '2026-11-30', 'tecnico' => 'Ana Gómez', 'ejecutada' => '0',
+    ]))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+    [$vista, $datos] = $captura;
+
+    expect($vista)->toBe('pdf.dashboard-auditoria')
+        ->and($datos['datos']['total'])->toBe(1)
+        ->and($datos['datos']['motivos'])->toBe(['predio_cerrado' => 1])
+        ->and($datos['filtros'])->toBe(['Fecha de registro: del 01/11/2026 al 30/11/2026', 'Técnico: Ana Gómez', 'Solo suspensiones no ejecutadas'])
+        ->and($datos['generado'])->toBe('15/11/2026 02:35 pm');
+});
+
+test('la vista del PDF lista los filtros, los indicadores, los gráficos y las tablas', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+    $filtros = FiltrosSurveyExportacion::desdeArreglo($coordinador->company_id, ['desde' => '2026-10-17', 'hasta' => '2026-11-15', 'estado' => 'pendiente']);
+    $datos = app(EstadisticasAuditoria::class)->calcular($filtros);
+
+    $html = view('pdf.dashboard-auditoria', [
+        'datos' => $datos, 'tecnicos' => $datos['tecnicos'], 'filtros' => $filtros->descripcion(), 'empresa' => 'Empresa Demo', 'generadoPor' => 'Ana', 'generado' => '15/11/2026 02:35 pm',
+    ])->render();
+
+    expect($html)->toContain('Filtros aplicados')->toContain('Estado: Pendiente por asignar')->toContain('Fecha de registro: del 17/10/2026 al 15/11/2026')
+        ->toContain('Resultado de las reglas de auditoría')->toContain('Registros por día')->toContain('Decisión de auditoría')
+        ->toContain('Hallazgos más frecuentes por regla')->toContain('data-test="tabla-tecnicos"')->toContain('data-test="tabla-reglas"')
+        ->not->toContain('wire:click');
+});
+
+test('el enlace Exportar PDF de la pantalla lleva los filtros activos', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    $enlace = null;
+    dashAudTablero($coordinador)->set('tecnico', 'Luis Quiroga')->set('conErrores', true)
+        ->assertViewHas('enlacePdf', function (string $url) use (&$enlace): bool {
+            $enlace = $url;
+
+            return true;
+        });
+
+    parse_str((string) parse_url($enlace, PHP_URL_QUERY), $consulta);
+
+    expect($consulta)->toMatchArray(['tecnico' => 'Luis Quiroga', 'con_errores' => '1', 'desde' => '2026-10-17', 'hasta' => '2026-11-15'])
+        ->and($consulta)->not->toHaveKey('estado');
+});
+
+// ---------------------------------------------------------------- volumen
+
+test('con 2.000 registros el dashboard y el PDF responden sin una consulta por registro', function () {
+    $coordinador = dashAudUsuario();
+    $tecnicos = ['Ana Gómez', 'Luis Quiroga', 'Marta Ríos', 'Pedro Soto', 'Elena Paz'];
+    $filas = [];
+
+    foreach (range(1, 2000) as $i) {
+        $base = SurveyRegistro::factory()->raw(['company_id' => $coordinador->company_id]);
+        $filas[] = array_merge($base, [
+            'id' => (string) Str::uuid(),
+            'object_id' => $i,
+            'tecnico' => $tecnicos[$i % 5],
+            'fecha_registro' => Carbon::parse('2026-11-14 10:00:00')->subDays($i % 20)->format('Y-m-d H:i:s'),
+            'estado' => ($i % 2 === 0 ? EstadoSurveyRegistro::Pendiente : EstadoSurveyRegistro::Asignado)->value,
+            'suspension_ejecutada' => $i % 7 !== 0,
+            'motivo_no_ejecucion' => $i % 7 === 0 ? 'predio_cerrado' : null,
+            'hallazgos' => json_encode($i % 3 === 0 ? [['regla' => 'contrato', 'severidad' => 'error', 'campo' => 'contrato', 'mensaje' => 'x'], ['regla' => 'lectura', 'severidad' => 'alerta', 'campo' => 'lectura', 'mensaje' => 'y']] : []),
+            'total_errores' => $i % 3 === 0 ? 1 : 0,
+            'total_alertas' => $i % 3 === 0 ? 1 : 0,
+            'auditado_en' => '2026-11-14 11:00:00',
+            'created_at' => '2026-11-14 11:00:00',
+            'updated_at' => '2026-11-14 11:00:00',
+        ]);
+    }
+
+    foreach (array_chunk($filas, 250) as $lote) {
+        DB::table('survey_registros')->insert($lote);
+    }
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $datos = app(EstadisticasAuditoria::class)->calcular(FiltrosSurveyExportacion::desdeArreglo($coordinador->company_id, []));
+    $consultas = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($datos['total'])->toBe(2000)
+        ->and($datos['con_errores'])->toBe(666)
+        ->and($datos['no_ejecutadas'])->toBe(285)
+        ->and($datos['tecnicos'])->toHaveCount(5)
+        ->and(collect($datos['reglas'])->firstWhere('regla', 'contrato')['errores'])->toBe(666)
+        ->and(collect($datos['por_dia'])->sum('total'))->toBe(2000)
+        ->and($consultas)->toBeLessThan(40);
+
+    $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard.pdf'))
+        ->assertOk()->assertHeader('content-type', 'application/pdf');
+});

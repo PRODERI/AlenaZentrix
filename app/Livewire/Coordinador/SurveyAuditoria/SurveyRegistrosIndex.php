@@ -209,6 +209,12 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->visible(fn (): bool => $this->puedeAsignar())
                     ->disabled(fn (): bool => $this->sincronizacionEnCurso() || $this->segundosDeEsperaParaSincronizar() > 0)
                     ->action(fn () => $this->iniciarSincronizacion()),
+                Action::make('dashboard')
+                    ->label('Dashboard')
+                    ->icon('heroicon-o-chart-bar')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->puedeExportar())
+                    ->url(fn (): string => route('operaciones.survey-auditoria.dashboard')),
                 Action::make('exportar_excel')
                     ->label('Exportar Excel')
                     ->icon('heroicon-o-arrow-down-tray')
