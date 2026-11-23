@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
 use App\Services\survey123\EliminadorDeRegistros;
+use App\Services\survey123\HuellaDeFoto;
 use App\Services\survey123\RegistradorDeDecision;
 use App\Services\survey123\Survey123Client;
 use App\Services\survey123\Survey123Mapeador;
@@ -390,4 +391,37 @@ test('un cambio en el origen no marca corrección recibida si no se habían pedi
     (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
 
     expect($registro->fresh()->correccion_recibida_en)->toBeNull();
+});
+
+test('al copiar una foto se guarda su huella visual, y si no es una imagen se guarda igual, sin huella', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+    $imagen = imagecreatetruecolor(200, 150);
+    imagefill($imagen, 0, 0, imagecolorallocate($imagen, 30, 120, 200));
+    imagefilledrectangle($imagen, 20, 20, 120, 90, imagecolorallocate($imagen, 240, 240, 240));
+    ob_start();
+    imagejpeg($imagen);
+    $jpeg = (string) ob_get_clean();
+
+    $adjuntos = [['parentObjectId' => 2, 'attachmentInfos' => [['id' => 10, 'name' => 'foto_fachada-1.jpg', 'keywords' => 'foto_fachada']]]];
+    Http::fake([
+        '*/sharing/rest/generateToken' => Http::response(['token' => 'tok-prueba']),
+        SERVICIO => Http::response(metadatosSurvey()),
+        SERVICIO.'/query' => Http::response(['features' => [featureSurvey()]]),
+        SERVICIO.'/queryAttachments' => Http::response(['attachmentGroups' => $adjuntos]),
+        SERVICIO.'/*/attachments/*' => Http::response($jpeg),
+    ]);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
+
+    expect(SurveyAdjunto::query()->firstOrFail()->huella)->toBe(HuellaDeFoto::calcular($jpeg))->not->toBeNull();
+
+    // Algo que no es una imagen se copia igual; solo queda sin huella.
+    Http::swap(new Factory);
+    SurveyAdjunto::query()->delete();
+    simularArcGis([featureSurvey()], $adjuntos);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
+
+    expect(SurveyAdjunto::query()->count())->toBe(1)->and(SurveyAdjunto::query()->first()->huella)->toBeNull();
 });

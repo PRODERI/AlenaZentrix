@@ -50,6 +50,7 @@ class AjusteAuditoria extends Model
         'fotos_repetidas' => ['nombre' => 'Fotos repetidas', 'detalle' => 'Que no haya la misma foto repetida en el registro o usada en otras visitas.'],
         'ubicacion' => ['nombre' => 'Ubicación', 'detalle' => 'Que las coordenadas existan y sean posibles en Colombia.'],
         'punto_repetido' => ['nombre' => 'Mismo punto en contratos distintos', 'detalle' => 'Que no coincida con la ubicación de otro contrato.'],
+        'fotos_parecidas' => ['nombre' => 'Fotos muy parecidas', 'detalle' => 'Que no haya fotos casi idénticas en el registro: misma escena y mismo ángulo, aunque sean archivos distintos.'],
     ];
 
     protected $table = 'ajustes_auditoria';

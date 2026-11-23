@@ -32,6 +32,7 @@ return [
         'fotos_repetidas' => true,
         'ubicacion' => true,
         'punto_repetido' => true,
+        'fotos_parecidas' => true,
     ],
 
     /**
@@ -89,6 +90,22 @@ return [
 
         // Límites de Colombia para descartar coordenadas imposibles.
         'limites' => ['lat_min' => -4.3, 'lat_max' => 13.5, 'lon_min' => -79.1, 'lon_max' => -66.8],
+
+        // Fotos muy parecidas: se comparan las huellas visuales (64 bits). Con esta cantidad de bits distintos o menos son casi idénticas;
+        // con hasta la segunda cantidad también, pero solo si se tomaron con pocos segundos de diferencia (la hora sale del nombre del archivo).
+        'huella' => [
+            'distancia_maxima' => 6,
+            'distancia_maxima_cercanas' => 12,
+            'segundos_cercanas' => 30,
+        ],
+
+        // Fotos que se envían a la IA: lado mayor máximo en píxeles. Las fotos de las que hay que leer números (medidor e IVT)
+        // van con más resolución y siempre con detalle alto.
+        'ia' => [
+            'lado_maximo' => 1024,
+            'lado_maximo_lectura' => 2048,
+            'campos_de_lectura' => ['foto_medidor', 'foto_ivt'],
+        ],
     ],
 
 ];
