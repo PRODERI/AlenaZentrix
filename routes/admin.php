@@ -4,6 +4,7 @@ use App\Livewire\Admin\Configuracion;
 use App\Livewire\Admin\EditRolePermisos;
 use App\Livewire\Admin\ManageRoles;
 use App\Livewire\Admin\ManageUsers;
+use App\Livewire\Admin\PanelDeCola;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'permission:usuarios.ver'])
@@ -32,4 +33,5 @@ Route::middleware(['auth', 'verified', 'permission:admin.configuracion'])
     ->name('admin.')
     ->group(function () {
         Route::get('configuracion', Configuracion::class)->name('configuracion');
+        Route::get('cola-de-trabajos', PanelDeCola::class)->name('cola');
     });

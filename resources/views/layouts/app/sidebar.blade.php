@@ -127,6 +127,10 @@
                     :current="request()->routeIs('admin.configuracion')" wire:navigate>
                     {{ __('Configuración') }}
                 </flux:sidebar.item>
+                <flux:sidebar.item icon="queue-list" :href="route('admin.cola')"
+                    :current="request()->routeIs('admin.cola')" wire:navigate>
+                    {{ __('Cola de trabajos') }}
+                </flux:sidebar.item>
                 @endcan
             </flux:sidebar.group>
             @endcanany
