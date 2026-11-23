@@ -288,3 +288,16 @@ test('en el detalle la decisión va después de la revisión de las fotos con IA
     Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
         ->assertSeeInOrder(['Revisión de fotos con IA', 'Decisión de la auditoría', 'Registrar decisión']);
 });
+
+test('la lista se puede filtrar por suspensiones ejecutadas y no ejecutadas', function () {
+    [$revisor] = revisorConRegistroAuditado();
+    $ejecutada = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'suspension_ejecutada' => true]);
+    $noEjecutada = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'suspension_ejecutada' => false]);
+
+    $lista = Livewire::actingAs($revisor)->test(SurveyRegistrosIndex::class);
+
+    $lista->filterTable('suspension_ejecutada', true)
+        ->assertCanSeeTableRecords([$ejecutada])->assertCanNotSeeTableRecords([$noEjecutada]);
+    $lista->filterTable('suspension_ejecutada', false)
+        ->assertCanSeeTableRecords([$noEjecutada])->assertCanNotSeeTableRecords([$ejecutada]);
+});
