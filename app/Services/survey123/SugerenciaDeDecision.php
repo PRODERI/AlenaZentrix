@@ -47,6 +47,20 @@ class SugerenciaDeDecision
             };
         }
 
+        if ($errores === []) {
+            $leidos = (array) ($veredicto['datos_leidos'] ?? []);
+
+            foreach (['contrato_coincide' => 'el contrato', 'serie_coincide' => 'la serie del medidor', 'lectura_coincide' => 'la lectura del medidor'] as $campo => $dato) {
+                if (($leidos[$campo] ?? null) === false) {
+                    $errores[] = "IA: {$dato} que se lee en las fotos no coincide con lo reportado.";
+                }
+            }
+
+            if ($registro->suspension_ejecutada === true && ($veredicto['suspension_visible'] ?? null) === false) {
+                $errores[] = 'IA: la suspensión se reportó como ejecutada y no se ve en ninguna foto.';
+            }
+        }
+
         if ($revision !== null && $revision->con_observaciones && $errores === [] && $alertas === []) {
             $alertas[] = 'IA: la revisión de las fotos señala observaciones.';
         }
