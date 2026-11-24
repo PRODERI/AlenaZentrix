@@ -151,7 +151,7 @@ test('la hoja Auditoría replica el formato del libro: variables con su Validar 
         'ObjectID', 'GlobalID', 'Fecha de registro', 'Nombre del Técnico', 'Contrato', 'Orden de Trabajo',
         'Categoría en campo', 'Serie de medidor instalado', 'Lectura del medidor instalado', '¿Qué actividad va a ejecutar?',
         '¿Se pudo ejecutar la suspensión?', '¿Método de suspensión instalado?', 'Serie de la sonda utilizada', 'Serie del Caps',
-        'Motivo por el cual no se pudo ejecutar la suspensión', 'Fotografías de la fachada (3 fotos)', 'Fotografías del medidor', 'Fotografía del IVT',
+        'Motivo por el cual no se pudo ejecutar la suspensión', 'Fotografías de la fachada', 'Fotografías del medidor', 'Fotografía del IVT',
         'Fotografías de la suspensión, reconexión ejecutada o novedad encontrada', 'JUSTIFICACIÓN', 'CreationDate', 'Creator', 'EditDate', 'Editor', 'x', 'y',
     ];
 
@@ -224,7 +224,7 @@ test('los hallazgos de ubicación y de fotos van en sus columnas, las fotos se c
     $empresa = Company::factory()->create();
     $registro = auditadoCon(registroExportable($empresa), [
         ['ubicacion', 'error', 'ubicacion', 'Falta la ubicación de la visita.'],
-        ['fotos_minimas', 'error', 'foto_fachada', 'Hay 2 foto(s) de fachada y se requieren al menos 3.'],
+        ['fotos_minimas', 'error', 'foto_fachada', 'Hay 2 foto(s) de fachada y se requieren al menos 1.'],
         ['fotos_repetidas', 'error', 'fotos', 'Hay fotos repetidas dentro del mismo registro: a.jpg, b.jpg.'],
     ]);
 
@@ -241,10 +241,10 @@ test('los hallazgos de ubicación y de fotos van en sus columnas, las fotos se c
 
     $fila = filasDeHoja(libroDe(exportacionDe($empresa))->getSheetByName('Auditoría'))[0];
 
-    expect($fila['Fotografías de la fachada (3 fotos)'])->toBe(2)
+    expect($fila['Fotografías de la fachada'])->toBe(2)
         ->and($fila['Fotografías del medidor'])->toBe(1)
         ->and($fila['Fotografías de la suspensión, reconexión ejecutada o novedad encontrada'])->toBe(3)
-        ->and($fila['Validar ▸ Fotografías de la fachada (3 fotos)'])->toContain('✖ Hay 2 foto(s) de fachada')->toContain('fotos repetidas')
+        ->and($fila['Validar ▸ Fotografías de la fachada'])->toContain('✖ Hay 2 foto(s) de fachada')->toContain('fotos repetidas')
         ->and($fila['Validar ▸ Fotografías del medidor'])->toBe('OK')
         ->and($fila['Validar ▸ x'])->toBe('✖ Falta la ubicación de la visita.')
         ->and($fila['Validar ▸ y'])->toBe('✖ Falta la ubicación de la visita.');
@@ -673,8 +673,8 @@ function columnasPorCampo(): array
         'serie_caps' => ['Serie del Caps'],
         'motivo_no_ejecucion' => ['Motivo por el cual no se pudo ejecutar la suspensión'],
         'justificacion' => ['JUSTIFICACIÓN'],
-        'foto_fachada' => ['Fotografías de la fachada (3 fotos)'],
-        'fotos' => ['Fotografías de la fachada (3 fotos)'],
+        'foto_fachada' => ['Fotografías de la fachada'],
+        'fotos' => ['Fotografías de la fachada'],
         'foto_medidor' => ['Fotografías del medidor'],
         'foto_ivt' => ['Fotografía del IVT'],
         'foto_actividad' => [$actividad],

@@ -52,6 +52,14 @@ test('un registro del formulario nuevo con todas las fotos no tiene hallazgos de
     expect(hallazgosDeFotos(registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto)))->toBe([]);
 });
 
+test('de la fachada se pide una sola foto', function () use ($nuevoCompleto) {
+    $nuevoCompleto['foto_fachada'] = 1;
+
+    expect(mensajesDeFotos(registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto)))->toBe([])
+        ->and(mensajesDeFotos(registroConFotos(DESPUES_DEL_CAMBIO, array_diff_key($nuevoCompleto, ['foto_fachada' => 1]))))
+        ->toBe(['Hay 0 foto(s) de fachada y se requieren al menos 1.']);
+});
+
 test('al formulario nuevo le exige el IVT', function () use ($nuevoCompleto) {
     unset($nuevoCompleto['foto_ivt']);
 

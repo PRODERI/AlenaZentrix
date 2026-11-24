@@ -385,7 +385,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             ['titulo' => 'Serie de la sonda utilizada', 'valor' => fn ($r) => $this->numeroOTexto($r->serie_sonda), 'campos' => ['serie_sonda'], 'ancho' => 16],
             ['titulo' => 'Serie del Caps', 'valor' => fn ($r) => $this->numeroOTexto($r->serie_caps), 'campos' => ['serie_caps'], 'ancho' => 16],
             ['titulo' => 'Motivo por el cual no se pudo ejecutar la suspensión', 'valor' => fn ($r) => $r->motivo_no_ejecucion, 'campos' => ['motivo_no_ejecucion'], 'ancho' => 26],
-            ['titulo' => 'Fotografías de la fachada (3 fotos)', 'valor' => fn ($r) => (int) $r->fotos_fachada, 'campos' => ['foto_fachada', 'fotos'], 'ancho' => 14],
+            ['titulo' => 'Fotografías de la fachada', 'valor' => fn ($r) => (int) $r->fotos_fachada, 'campos' => ['foto_fachada', 'fotos'], 'ancho' => 14],
             ['titulo' => 'Fotografías del medidor', 'valor' => fn ($r) => (int) $r->fotos_medidor, 'campos' => ['foto_medidor'], 'ancho' => 14],
             ['titulo' => 'Fotografía del IVT', 'valor' => fn ($r) => (int) $r->fotos_ivt, 'campos' => ['foto_ivt'], 'ancho' => 14],
             ['titulo' => 'Fotografías de la suspensión, reconexión ejecutada o novedad encontrada', 'valor' => fn ($r) => (int) $r->fotos_actividad, 'campos' => [...RequisitosDeFotos::CAMPOS_ACTIVIDAD, ...array_keys(RequisitosDeFotos::FOTOS_SONDA)], 'ancho' => 18],
