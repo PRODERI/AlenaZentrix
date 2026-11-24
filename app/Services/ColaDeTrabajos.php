@@ -124,6 +124,22 @@ class ColaDeTrabajos
         return (bool) app('queue.failer')->forget($uuid);
     }
 
+    /**
+     * Quita de la lista de fallidos los trabajos indicados que sean de la empresa (null = todos los de la empresa) y devuelve cuántos.
+     *
+     * @param  array<int, string>|null  $uuids
+     */
+    public function olvidarVarios(?array $uuids, string $empresaId): int
+    {
+        $propios = $this->fallidos($empresaId)->pluck('uuid');
+
+        if ($uuids !== null) {
+            $propios = $propios->intersect($uuids);
+        }
+
+        return $propios->filter(fn (string $uuid): bool => (bool) app('queue.failer')->forget($uuid))->count();
+    }
+
     private function esDeLaEmpresa(string $uuid, string $empresaId): bool
     {
         return $this->fallidos($empresaId)->contains('uuid', $uuid);

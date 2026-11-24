@@ -6,9 +6,12 @@ use App\Services\ColaDeTrabajos;
 use App\Services\TenantService;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
 #[Title('Cola de trabajos')]
@@ -24,9 +27,116 @@ class PanelDeCola extends Component
     /** Filas que se dibujan de la lista de pendientes. */
     private const FILAS_VISIBLES = 100;
 
+    /** Fallidos por página. */
+    private const FALLIDOS_POR_PAGINA = 10;
+
+    /** Acciones que piden confirmación en el modal. */
+    private const ACCIONES = [
+        'olvidar' => [
+            'titulo' => 'Quitar de la lista de fallidos',
+            'texto' => 'Este trabajo se quita de la lista y no se vuelve a ejecutar.',
+            'boton' => 'Sí, olvidar',
+            'peligro' => true,
+        ],
+        'olvidar-seleccion' => [
+            'titulo' => 'Olvidar los trabajos seleccionados',
+            'texto' => 'Los trabajos seleccionados se quitan de la lista de fallidos y no se vuelven a ejecutar.',
+            'boton' => 'Sí, olvidar seleccionados',
+            'peligro' => true,
+        ],
+        'olvidar-todos' => [
+            'titulo' => 'Olvidar todos los fallidos',
+            'texto' => 'Se quitan todos los trabajos fallidos de tu empresa, en todas las páginas, y no se vuelven a ejecutar.',
+            'boton' => 'Sí, olvidar todos',
+            'peligro' => true,
+        ],
+        'reintentar-todos' => [
+            'titulo' => 'Reintentar todos los fallidos',
+            'texto' => 'Todos los trabajos fallidos de tu empresa vuelven a ponerse en cola.',
+            'boton' => 'Sí, reintentar todos',
+            'peligro' => false,
+        ],
+    ];
+
+    use WithPagination;
+
+    /** @var array<int, string> uuid de los fallidos marcados */
+    public array $seleccion = [];
+
+    public ?string $accionPendiente = null;
+
+    public ?string $uuidPendiente = null;
+
     public function mount(): void
     {
         $this->autorizar();
+    }
+
+    public function pedirConfirmacion(string $accion, ?string $uuid = null): void
+    {
+        $this->autorizar();
+
+        if (! isset(self::ACCIONES[$accion])) {
+            return;
+        }
+
+        if ($accion === 'olvidar-seleccion' && $this->seleccion === []) {
+            return;
+        }
+
+        $this->accionPendiente = $accion;
+        $this->uuidPendiente = $uuid;
+
+        Flux::modal('confirmar-cola')->show();
+    }
+
+    public function confirmar(ColaDeTrabajos $cola): void
+    {
+        $accion = $this->accionPendiente;
+        $uuid = $this->uuidPendiente;
+
+        $this->accionPendiente = null;
+        $this->uuidPendiente = null;
+        Flux::modal('confirmar-cola')->close();
+
+        match ($accion) {
+            'olvidar' => $uuid === null ?: $this->olvidar($uuid, $cola),
+            'olvidar-seleccion' => $this->olvidarSeleccion($cola),
+            'olvidar-todos' => $this->olvidarTodos($cola),
+            'reintentar-todos' => $this->reintentarTodos($cola),
+            default => null,
+        };
+    }
+
+    /** Marca o desmarca todos los fallidos de la página que se está viendo. */
+    public function alternarPagina(ColaDeTrabajos $cola): void
+    {
+        $pagina = max(1, min($this->getPage(), (int) ceil($cola->fallidos($this->autorizar())->count() / self::FALLIDOS_POR_PAGINA)));
+        $uuids = $cola->fallidos($this->autorizar())->forPage($pagina, self::FALLIDOS_POR_PAGINA)->pluck('uuid')->all();
+
+        $this->seleccion = array_diff($uuids, $this->seleccion) === []
+            ? array_values(array_diff($this->seleccion, $uuids))
+            : array_values(array_unique([...$this->seleccion, ...$uuids]));
+    }
+
+    public function olvidarSeleccion(ColaDeTrabajos $cola): void
+    {
+        $this->avisarOlvidados($cola->olvidarVarios($this->seleccion, $this->autorizar()));
+        $this->seleccion = [];
+    }
+
+    public function olvidarTodos(ColaDeTrabajos $cola): void
+    {
+        $this->avisarOlvidados($cola->olvidarVarios(null, $this->autorizar()));
+        $this->seleccion = [];
+        $this->resetPage();
+    }
+
+    private function avisarOlvidados(int $cantidad): void
+    {
+        $cantidad === 0
+            ? Flux::toast(text: 'No había trabajos fallidos que quitar.', variant: 'warning')
+            : Flux::toast(text: "{$cantidad} trabajo(s) se quitaron de la lista de fallidos.", variant: 'success');
     }
 
     public function reintentar(string $uuid, ColaDeTrabajos $cola): void
@@ -61,6 +171,14 @@ class PanelDeCola extends Component
         $masAntiguo = $trabajos->where('estado', ColaDeTrabajos::ESPERANDO)->sortBy(fn (array $t): int => $t['disponible']->getTimestamp())->first();
         $minutosEsperando = $masAntiguo === null ? 0 : intdiv(now()->getTimestamp() - $masAntiguo['disponible']->getTimestamp(), 60);
         $fallidos = $cola->fallidos($empresa);
+        $pagina = max(1, min($this->getPage(), (int) ceil($fallidos->count() / self::FALLIDOS_POR_PAGINA)));
+        $fallidosPaginados = new LengthAwarePaginator(
+            $fallidos->forPage($pagina, self::FALLIDOS_POR_PAGINA)->values(),
+            $fallidos->count(),
+            self::FALLIDOS_POR_PAGINA,
+            $pagina,
+            ['path' => Paginator::resolveCurrentPath()],
+        );
 
         return view('livewire.admin.panel-de-cola', [
             'cuenta' => [
@@ -69,6 +187,8 @@ class PanelDeCola extends Component
                 ColaDeTrabajos::EN_PROCESO => $trabajos->where('estado', ColaDeTrabajos::EN_PROCESO)->count(),
                 'fallidos' => $fallidos->count(),
             ],
+            'accion' => self::ACCIONES[$this->accionPendiente] ?? null,
+            'fallidosPaginados' => $fallidosPaginados,
             'trabajos' => $trabajos->take(self::FILAS_VISIBLES),
             'totalPendientes' => $trabajos->count(),
             'delSistema' => $pendientes['del_sistema'],

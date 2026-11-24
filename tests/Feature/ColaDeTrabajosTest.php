@@ -223,7 +223,7 @@ test('los botones reintentar, olvidar y reintentar todos actúan solo sobre los 
     $pantalla->call('reintentar', $ajeno)->call('olvidar', $ajeno);
     expect(DB::table('failed_jobs')->where('uuid', $ajeno)->exists())->toBeTrue();
 
-    $pantalla->call('reintentarTodos');
+    $pantalla->call('pedirConfirmacion', 'reintentar-todos')->call('confirmar');
     expect(DB::table('failed_jobs')->where('uuid', $tres)->exists())->toBeFalse()
         ->and(DB::table('failed_jobs')->where('uuid', $ajeno)->exists())->toBeTrue()
         ->and(DB::table('jobs')->count())->toBe(2);
@@ -260,4 +260,89 @@ test('con la cola vacía la pantalla lo dice y los trabajos del sistema se cuent
 test('el nombre del componente coincide con su archivo para que funcione en Linux', function () {
     expect(scandir(app_path('Livewire/Admin')))->toContain('PanelDeCola.php');
     $this->actingAs(administradorDeLaCola())->get(route('admin.cola'))->assertOk()->assertSeeLivewire('admin.panel-de-cola');
+});
+
+// ── Paginación, selección y confirmación ─────────────────────────────────────
+
+test('los fallidos se paginan de 10 en 10', function () {
+    config(['queue.default' => 'database']);
+    $admin = administradorDeLaCola();
+
+    foreach (range(1, 12) as $_) {
+        ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+    }
+
+    $pantalla = Livewire::actingAs($admin)->test(PanelDeCola::class);
+
+    expect($pantalla->viewData('fallidosPaginados'))->toHaveCount(10)
+        ->and($pantalla->viewData('fallidosPaginados')->total())->toBe(12);
+
+    $pantalla->call('gotoPage', 2);
+    expect($pantalla->viewData('fallidosPaginados'))->toHaveCount(2);
+});
+
+test('olvidar seleccionados quita solo los marcados de la empresa', function () {
+    config(['queue.default' => 'database']);
+    $admin = administradorDeLaCola();
+    $otra = Company::factory()->create();
+    $uno = ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+    $dos = ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+    $tres = ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+    $ajeno = ponerFallido(new SincronizarSurvey123Job($otra->id));
+
+    Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->set('seleccion', [$uno, $dos, $ajeno])
+        ->call('pedirConfirmacion', 'olvidar-seleccion')
+        ->assertSet('accionPendiente', 'olvidar-seleccion')
+        ->call('confirmar')
+        ->assertSet('seleccion', [])
+        ->assertSet('accionPendiente', null);
+
+    expect(DB::table('failed_jobs')->pluck('uuid')->all())->toEqualCanonicalizing([$tres, $ajeno]);
+});
+
+test('olvidar todos quita todos los fallidos de la empresa en todas las páginas y respeta los ajenos', function () {
+    config(['queue.default' => 'database']);
+    $admin = administradorDeLaCola();
+    $otra = Company::factory()->create();
+
+    foreach (range(1, 12) as $_) {
+        ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+    }
+    $ajeno = ponerFallido(new SincronizarSurvey123Job($otra->id));
+
+    Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->call('pedirConfirmacion', 'olvidar-todos')
+        ->call('confirmar');
+
+    expect(DB::table('failed_jobs')->pluck('uuid')->all())->toBe([$ajeno]);
+});
+
+test('sin confirmar no se olvida nada y una acción desconocida se ignora', function () {
+    config(['queue.default' => 'database']);
+    $admin = administradorDeLaCola();
+    $uno = ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+
+    Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->call('pedirConfirmacion', 'olvidar', $uno)
+        ->assertSee('Quitar de la lista de fallidos')
+        ->call('pedirConfirmacion', 'borrar-todo')
+        ->assertSet('accionPendiente', 'olvidar')
+        ->set('accionPendiente', null)
+        ->call('confirmar');
+
+    expect(DB::table('failed_jobs')->where('uuid', $uno)->exists())->toBeTrue();
+});
+
+test('el botón Olvidar pide confirmación y la confirmación olvida solo ese trabajo', function () {
+    config(['queue.default' => 'database']);
+    $admin = administradorDeLaCola();
+    $uno = ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+    $dos = ponerFallido(new SincronizarSurvey123Job($admin->company_id));
+
+    Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->call('pedirConfirmacion', 'olvidar', $uno)
+        ->call('confirmar');
+
+    expect(DB::table('failed_jobs')->pluck('uuid')->all())->toBe([$dos]);
 });
