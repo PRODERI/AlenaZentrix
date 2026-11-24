@@ -87,16 +87,28 @@
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Fallidos</h3>
             @if ($fallidos->isNotEmpty())
-                <flux:button size="sm" icon="arrow-path" wire:click="reintentarTodos" wire:confirm="¿Volver a poner en cola todos los trabajos fallidos?">Reintentar todos</flux:button>
+                <div class="flex flex-wrap gap-2">
+                    @if (count($seleccion) > 0)
+                        <flux:button size="sm" variant="danger" icon="trash" wire:click="pedirConfirmacion('olvidar-seleccion')">Olvidar seleccionados ({{ count($seleccion) }})</flux:button>
+                    @endif
+                    <flux:button size="sm" variant="ghost" icon="trash" wire:click="pedirConfirmacion('olvidar-todos')">Olvidar todos</flux:button>
+                    <flux:button size="sm" icon="arrow-path" wire:click="pedirConfirmacion('reintentar-todos')">Reintentar todos</flux:button>
+                </div>
             @endif
         </div>
 
         @if ($fallidos->isEmpty())
             <flux:text class="text-sm">No hay trabajos fallidos.</flux:text>
         @else
+            <label class="mb-2 flex items-center gap-2 text-xs text-zinc-500">
+                <input type="checkbox" class="rounded border-zinc-300" wire:click="alternarPagina"
+                    @checked($fallidosPaginados->pluck('uuid')->diff($seleccion)->isEmpty()) data-test="seleccionar-pagina">
+                Seleccionar los de esta página
+            </label>
             <div class="space-y-2" data-test="lista-fallidos">
-                @foreach ($fallidos as $fallido)
+                @foreach ($fallidosPaginados as $fallido)
                     <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-red-100 bg-red-50/40 p-3 text-sm dark:border-red-900 dark:bg-red-950/20" wire:key="fallido-{{ $fallido['uuid'] }}">
+                        <input type="checkbox" class="mt-1 rounded border-zinc-300" value="{{ $fallido['uuid'] }}" wire:model.live="seleccion" aria-label="Seleccionar trabajo">
                         <div class="min-w-0 flex-1">
                             <div class="font-medium">
                                 {{ $fallido['nombre'] }}
@@ -107,11 +119,33 @@
                         </div>
                         <div class="flex shrink-0 gap-2">
                             <flux:button size="xs" icon="arrow-path" wire:click="reintentar('{{ $fallido['uuid'] }}')">Reintentar</flux:button>
-                            <flux:button size="xs" variant="ghost" icon="trash" wire:click="olvidar('{{ $fallido['uuid'] }}')" wire:confirm="¿Quitar este trabajo de la lista de fallidos? No se vuelve a ejecutar.">Olvidar</flux:button>
+                            <flux:button size="xs" variant="ghost" icon="trash" wire:click="pedirConfirmacion('olvidar', '{{ $fallido['uuid'] }}')">Olvidar</flux:button>
                         </div>
                     </div>
                 @endforeach
             </div>
+            <div class="mt-3">{{ $fallidosPaginados->links() }}</div>
         @endif
     </div>
+
+    <flux:modal name="confirmar-cola" class="w-full max-w-md" wire:close="$set('accionPendiente', null)">
+        @if ($accion)
+            <div class="space-y-5 text-center">
+                <div class="mx-auto flex size-14 items-center justify-center rounded-full {{ $accion['peligro'] ? 'bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400' : 'bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400' }}">
+                    <flux:icon :name="$accion['peligro'] ? 'exclamation-triangle' : 'arrow-path'" class="size-7" />
+                </div>
+                <div class="space-y-1">
+                    <flux:heading size="lg">{{ $accion['titulo'] }}</flux:heading>
+                    <flux:text class="text-sm">
+                        {{ $accion['texto'] }}
+                        @if ($accionPendiente === 'olvidar-seleccion') ({{ count($seleccion) }} seleccionado(s)) @endif
+                    </flux:text>
+                </div>
+                <div class="flex justify-center gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
+                    <flux:button :variant="$accion['peligro'] ? 'danger' : 'primary'" wire:click="confirmar" wire:loading.attr="disabled" wire:target="confirmar">{{ $accion['boton'] }}</flux:button>
+                </div>
+            </div>
+        @endif
+    </flux:modal>
 </div>
