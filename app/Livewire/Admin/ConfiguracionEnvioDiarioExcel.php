@@ -11,6 +11,7 @@ use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -33,6 +34,8 @@ class ConfiguracionEnvioDiarioExcel extends Component
 
     /** @var array<int, string> números ISO de los días (1 = lunes ... 7 = domingo) */
     public array $dias = [];
+
+    public string $registrosAEnviar = AjusteEnvioExcel::TODAS;
 
     public string $destinatarios = '';
 
@@ -61,6 +64,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
         $this->activo = $ajuste->activo;
         $this->hora = $ajuste->hora;
         $this->dias = array_map('strval', $ajuste->dias ?? []);
+        $this->registrosAEnviar = $ajuste->registros_a_enviar ?? AjusteEnvioExcel::TODAS;
         $this->destinatarios = $ajuste->destinatarios;
         $this->asunto = $ajuste->asunto;
         $this->mensaje = $ajuste->mensaje;
@@ -77,6 +81,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
             'hora' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'dias' => [$this->activo ? 'required' : 'nullable', 'array'],
             'dias.*' => ['in:1,2,3,4,5,6,7'],
+            'registrosAEnviar' => ['required', Rule::in(array_keys(AjusteEnvioExcel::REGISTROS_A_ENVIAR))],
             'destinatarios' => [$this->activo ? 'required' : 'nullable', 'string', 'max:2000', $this->reglaDeCorreos()],
             'asunto' => ['required', 'string', 'max:150'],
             'mensaje' => ['required', 'string', 'max:2000'],
@@ -249,6 +254,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
             'envios' => EnvioExcel::query()->where('company_id', $empresa ?? '')->latest()->paginate(self::ENVIOS_POR_PAGINA, pageName: 'envios'),
             'envioParaVer' => $this->envioAbierto === null || $empresa === null ? null : EnvioExcel::query()->where('company_id', $empresa)->find($this->envioAbierto),
             'origenes' => EnvioExcel::ORIGENES,
+            'opcionesDeRegistros' => AjusteEnvioExcel::REGISTROS_A_ENVIAR,
         ]);
     }
 
@@ -290,6 +296,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
             'activo' => $this->activo,
             'hora' => $this->hora,
             'dias' => collect($this->dias)->map(fn ($d): int => (int) $d)->unique()->sort()->values()->all(),
+            'registros_a_enviar' => $this->registrosAEnviar,
             'destinatarios' => implode("\n", $this->ajusteDeLaPantalla()->correos()),
             'asunto' => trim($this->asunto),
             'mensaje' => trim($this->mensaje),
@@ -303,6 +310,7 @@ class ConfiguracionEnvioDiarioExcel extends Component
             'activo' => $this->activo,
             'hora' => $this->hora,
             'dias' => array_map('intval', $this->dias),
+            'registros_a_enviar' => $this->registrosAEnviar,
             'destinatarios' => $this->destinatarios,
             'asunto' => trim($this->asunto),
             'mensaje' => trim($this->mensaje),

@@ -34,6 +34,16 @@
         </div>
 
         <div>
+            <flux:radio.group wire:model="registrosAEnviar" label="Suspensiones que lleva el Excel">
+                @foreach ($opcionesDeRegistros as $valor => $nombre)
+                    <flux:radio value="{{ $valor }}" label="{{ $nombre }}" />
+                @endforeach
+            </flux:radio.group>
+            @error('registrosAEnviar') <flux:text class="mt-1 text-xs text-red-600">{{ $message }}</flux:text> @enderror
+            <flux:text class="mt-1 text-xs">Aplica también a la prueba y al envío de un período. El resumen del correo cuenta solo lo que lleva el Excel.</flux:text>
+        </div>
+
+        <div>
             <flux:textarea wire:model="destinatarios" label="Correos que reciben el Excel" rows="3" placeholder="uno@empresa.com&#10;otro@empresa.com" />
             @error('destinatarios') <flux:text class="mt-1 text-xs text-red-600">{{ $message }}</flux:text> @enderror
             <flux:text class="mt-1 text-xs">

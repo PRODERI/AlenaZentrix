@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,11 +20,24 @@ class AjusteEnvioExcel extends Model
     /** Lunes a viernes, como los números ISO de los días (1 = lunes ... 7 = domingo). */
     public const DIAS_POR_DEFECTO = [1, 2, 3, 4, 5];
 
+    public const TODAS = 'todas';
+
+    public const EJECUTADAS = 'ejecutadas';
+
+    public const NO_EJECUTADAS = 'no_ejecutadas';
+
+    /** Qué registros lleva el Excel. */
+    public const REGISTROS_A_ENVIAR = [
+        self::TODAS => 'Todas las suspensiones',
+        self::EJECUTADAS => 'Solo las ejecutadas',
+        self::NO_EJECUTADAS => 'Solo las no ejecutadas',
+    ];
+
     public const ASUNTO_POR_DEFECTO = 'Auditoría de suspensiones — {fecha}';
 
     public const MENSAJE_POR_DEFECTO = "Buen día.\n\nAdjunto el Excel con los registros de suspensiones del día para su revisión.";
 
-    protected $fillable = ['company_id', 'activo', 'activo_desde', 'hora', 'dias', 'destinatarios', 'asunto', 'mensaje'];
+    protected $fillable = ['company_id', 'activo', 'activo_desde', 'hora', 'dias', 'registros_a_enviar', 'destinatarios', 'asunto', 'mensaje'];
 
     protected function casts(): array
     {
@@ -46,10 +60,21 @@ class AjusteEnvioExcel extends Model
             'activo' => false,
             'hora' => '18:00',
             'dias' => self::DIAS_POR_DEFECTO,
+            'registros_a_enviar' => self::TODAS,
             'destinatarios' => '',
             'asunto' => self::ASUNTO_POR_DEFECTO,
             'mensaje' => self::MENSAJE_POR_DEFECTO,
         ]);
+    }
+
+    /** Deja en la consulta solo los registros que la empresa quiere recibir (las ejecutadas o las no ejecutadas; sin dato no cuentan en ninguna). */
+    public function soloLosElegidos(Builder $registros): Builder
+    {
+        return match ($this->registros_a_enviar) {
+            self::EJECUTADAS => $registros->where('suspension_ejecutada', true),
+            self::NO_EJECUTADAS => $registros->where('suspension_ejecutada', false),
+            default => $registros,
+        };
     }
 
     /**
