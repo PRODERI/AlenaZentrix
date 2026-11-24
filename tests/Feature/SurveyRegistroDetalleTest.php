@@ -26,6 +26,7 @@ function coordinadorConDetalle(array $registro = []): array
         'company_id' => $user->company_id,
         'orden_trabajo' => '319898201',
         'contrato' => '489559',
+        'object_id' => 81,
         'justificacion' => 'Se realiza suspensión desde acometida',
     ]);
 
@@ -59,6 +60,7 @@ test('el detalle muestra los datos reportados, los hallazgos y las fotos', funct
         ->get(route('operaciones.survey-auditoria.show', $registro))
         ->assertOk()
         ->assertSee('Registro OT 319898201')
+        ->assertSee('Contrato 489559 · ObjectID 81')
         ->assertSee('Luis Quiroga')
         ->assertSee('Taponamiento de acometida')
         ->assertSee('Se realiza suspensión desde acometida')
