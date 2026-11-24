@@ -50,6 +50,7 @@ class SurveyRegistroShow extends Component
     private const ORDEN_DE_FOTOS = [
         'foto_fachada', 'foto_medidor', 'foto_ivt',
         'foto_actividad', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3',
+        'foto_sonda_suspension', 'foto_caps_suspension',
     ];
 
     public function mount(SurveyRegistro $registro): void

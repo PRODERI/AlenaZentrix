@@ -388,7 +388,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             ['titulo' => 'Fotografías de la fachada (3 fotos)', 'valor' => fn ($r) => (int) $r->fotos_fachada, 'campos' => ['foto_fachada', 'fotos'], 'ancho' => 14],
             ['titulo' => 'Fotografías del medidor', 'valor' => fn ($r) => (int) $r->fotos_medidor, 'campos' => ['foto_medidor'], 'ancho' => 14],
             ['titulo' => 'Fotografía del IVT', 'valor' => fn ($r) => (int) $r->fotos_ivt, 'campos' => ['foto_ivt'], 'ancho' => 14],
-            ['titulo' => 'Fotografías de la suspensión, reconexión ejecutada o novedad encontrada', 'valor' => fn ($r) => (int) $r->fotos_actividad, 'campos' => RequisitosDeFotos::CAMPOS_ACTIVIDAD, 'ancho' => 18],
+            ['titulo' => 'Fotografías de la suspensión, reconexión ejecutada o novedad encontrada', 'valor' => fn ($r) => (int) $r->fotos_actividad, 'campos' => [...RequisitosDeFotos::CAMPOS_ACTIVIDAD, ...array_keys(RequisitosDeFotos::FOTOS_SONDA)], 'ancho' => 18],
             ['titulo' => 'JUSTIFICACIÓN', 'valor' => fn ($r) => $r->justificacion, 'campos' => ['justificacion'], 'ancho' => 44],
             ['titulo' => 'CreationDate', 'valor' => fn ($r) => $this->fecha($r->creado_en_origen), 'campos' => [], 'ancho' => 20, 'fecha' => true],
             ['titulo' => 'Creator', 'valor' => fn ($r) => $this->textoDelPayload($r, 'Creator'), 'campos' => [], 'ancho' => 26],

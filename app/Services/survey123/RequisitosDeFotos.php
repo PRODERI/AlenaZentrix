@@ -14,6 +14,9 @@ use Illuminate\Support\Carbon;
  * Un registro es del formulario nuevo si trae alguna de las fotos nuevas o si se registró después del
  * cambio sin ninguna foto de actividad. Uno posterior al cambio que solo trae `foto_actividad` se envió
  * con una versión vieja guardada en el teléfono: se señala con una alerta, sin exigirle lo que no pudo enviar.
+ *
+ * Con método de suspensión por sonda, los registros posteriores a `fotos_sonda_caps_desde` (o que ya traen alguna de
+ * esas fotos) también deben traer la foto de la sonda y la del Caps.
  */
 class RequisitosDeFotos
 {
@@ -25,6 +28,12 @@ class RequisitosDeFotos
         'foto_actividad1' => ['Actividad · antes', 'Falta la foto de la actividad (antes).'],
         'foto_actividad2' => ['Actividad · durante', 'Falta la foto de la actividad (durante).'],
         'foto_actividad3' => ['Actividad · después', 'Falta la foto de la actividad (después).'],
+    ];
+
+    /** Fotos de la sonda y del Caps, que el formulario pide cuando el método de suspensión es con sonda. */
+    public const FOTOS_SONDA = [
+        'foto_sonda_suspension' => ['Sonda', 'Falta la foto de la sonda.'],
+        'foto_caps_suspension' => ['Caps', 'Falta la foto del Caps.'],
     ];
 
     /** Todos los nombres de foto de la actividad, de ambas versiones del formulario. */
@@ -76,7 +85,29 @@ class RequisitosDeFotos
             );
         }
 
+        if ($this->pideFotosDeSonda($registro, $cuantas)) {
+            foreach (self::FOTOS_SONDA as $campo => [$etiqueta, $mensaje]) {
+                $subidas = $cuantas($campo);
+                $requisitos[] = [
+                    'campo' => $campo, 'etiqueta' => $etiqueta, 'requeridas' => 1, 'subidas' => $subidas,
+                    'completa' => $subidas >= 1, 'aplica' => $ejecutada, 'mensaje' => $mensaje,
+                ];
+            }
+        }
+
         return ['requisitos' => $requisitos, 'formulario_nuevo' => $formularioNuevo, 'version_anterior' => $versionAnterior];
+    }
+
+    private function pideFotosDeSonda(SurveyRegistro $registro, \Closure $cuantas): bool
+    {
+        if (! in_array($registro->metodo_suspension, ['sonda_ips', 'sonda_cts'], true)) {
+            return false;
+        }
+
+        $desde = config('survey_auditoria.parametros.fotos_sonda_caps_desde');
+
+        return collect(array_keys(self::FOTOS_SONDA))->contains(fn (string $campo): bool => $cuantas($campo) > 0)
+            || ($desde !== null && $registro->fecha_registro !== null && $registro->fecha_registro->gte(Carbon::parse($desde, 'UTC')));
     }
 
     public function etiqueta(string $campo): string
@@ -86,6 +117,7 @@ class RequisitosDeFotos
             $campo === 'foto_medidor' => 'Medidor',
             $campo === self::ACTIVIDAD_ANTERIOR => 'Actividad (suspensión o novedad)',
             isset(self::FOTOS_NUEVAS[$campo]) => self::FOTOS_NUEVAS[$campo][0],
+            isset(self::FOTOS_SONDA[$campo]) => self::FOTOS_SONDA[$campo][0],
             default => 'Otras fotos',
         };
     }

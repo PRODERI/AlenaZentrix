@@ -23,15 +23,26 @@ class Survey123Mapeador
         'lectura_medidor' => 'Lectura del medidor instalado',
         'actividad' => '¿Qué actividad va a ejecutar?',
         'suspension_ejecutada' => '¿Se pudo ejecutar la suspensión?',
-        'metodo_suspension' => '¿Método de suspensión instalado?',
+        'metodo_suspension' => '¿Método de suspensión?',
         'serie_sonda' => 'Serie de la sonda utilizada',
         'serie_caps' => 'Serie del Caps',
+        'serie_sonda_texto' => 'Serie de la sonda suspensión',
+        'serie_caps_texto' => 'Serie del CAPS suspensión',
+        'tecnico_nuevo' => 'Escriba el nombre del técnico',
         'motivo_no_ejecucion' => 'Motivo por el cual no se pudo ejecutar la suspensión',
         'justificacion' => 'JUSTIFICACIÓN',
     ];
 
+    /** @var array<string, string> columna destino => otro alias con que antes se llamaba la pregunta */
+    private const ALIAS_ANTERIORES = [
+        'metodo_suspension' => '¿Método de suspensión instalado?',
+    ];
+
     /** @var array<string, string> columna destino => nombre real del campo en el servicio */
     private array $campos = [];
+
+    /** @var array<int, string> campos que se llaman «Nombre del técnico»: el anterior y la lista desplegable nueva, en orden del formulario */
+    private array $camposTecnico = [];
 
     /** @var array<string, array<int|string, string>> nombre del campo => código => etiqueta */
     private array $dominios = [];
@@ -60,7 +71,13 @@ class Survey123Mapeador
         foreach (self::ALIAS as $columna => $alias) {
             // Si dos preguntas comparten alias (sonda/Caps de reconexión y de suspensión),
             // la de suspensión es la última del formulario.
-            $nombres = $porAlias[self::normalizar($alias)] ?? [];
+            $nombres = $porAlias[self::normalizar($alias)]
+                ?? $porAlias[self::normalizar(self::ALIAS_ANTERIORES[$columna] ?? $alias)]
+                ?? [];
+
+            if ($columna === 'tecnico') {
+                $this->camposTecnico = $nombres;
+            }
 
             if ($nombres !== []) {
                 $this->campos[$columna] = end($nombres);
@@ -101,7 +118,7 @@ class Survey123Mapeador
             'object_id' => $atributos[$this->campoId] ?? null,
             'global_id' => $atributos[$this->campoGlobalId] ?? null,
             'fecha_registro' => $this->fecha($valor('fecha_registro')),
-            'tecnico' => $this->texto($valor('tecnico')),
+            'tecnico' => $this->tecnico($atributos),
             'contrato' => $this->numeroComoTexto($valor('contrato')),
             'orden_trabajo' => $this->numeroComoTexto($valor('orden_trabajo')),
             'categoria' => $this->categoria($etiqueta('categoria')),
@@ -110,8 +127,8 @@ class Survey123Mapeador
             'actividad' => Str::lower(Str::ascii((string) $etiqueta('actividad'))) ?: null,
             'suspension_ejecutada' => $this->booleano($etiqueta('suspension_ejecutada')),
             'metodo_suspension' => $this->metodo($etiqueta('metodo_suspension'), $valor('metodo_suspension')),
-            'serie_sonda' => $this->numeroComoTexto($valor('serie_sonda')),
-            'serie_caps' => $this->numeroComoTexto($valor('serie_caps')),
+            'serie_sonda' => $this->texto($valor('serie_sonda_texto')) ?? $this->numeroComoTexto($valor('serie_sonda')),
+            'serie_caps' => $this->texto($valor('serie_caps_texto')) ?? $this->numeroComoTexto($valor('serie_caps')),
             'motivo_no_ejecucion' => $this->motivo($etiqueta('motivo_no_ejecucion')),
             'justificacion' => $this->texto($valor('justificacion')),
             'latitud' => $geometria['y'] ?? null,
@@ -136,6 +153,40 @@ class Survey123Mapeador
         $campo = $this->campos[$columna] ?? null;
 
         return (string) ($this->dominios[$campo][$valor] ?? $valor);
+    }
+
+    /**
+     * El formulario trae el nombre del técnico en varios campos: el anterior (texto), la lista desplegable nueva
+     * (se guarda el código, p. ej. edgar_carmona) y «Escriba el nombre del técnico» cuando elige «Otro».
+     *
+     * @param  array<string, mixed>  $atributos
+     */
+    private function tecnico(array $atributos): ?string
+    {
+        $escrito = $this->texto($atributos[$this->campos['tecnico_nuevo'] ?? ''] ?? null);
+
+        foreach (array_reverse($this->camposTecnico) as $campo) {
+            $codigo = $atributos[$campo] ?? null;
+
+            if ($codigo === null || $codigo === '') {
+                continue;
+            }
+
+            $nombre = $codigo === 'otro' ? $escrito : (string) ($this->dominios[$campo][$codigo] ?? $codigo);
+            $nombre = $this->soloNombre($nombre);
+
+            if ($nombre !== null) {
+                return $nombre;
+            }
+        }
+
+        return $this->soloNombre($escrito);
+    }
+
+    /** Quita los números (a veces escriben el celular junto al nombre) y los espacios sobrantes. */
+    private function soloNombre(?string $nombre): ?string
+    {
+        return $this->texto(preg_replace('/\s+/', ' ', (string) preg_replace('/\d+/', '', (string) $nombre)));
     }
 
     private function texto(mixed $valor): ?string
