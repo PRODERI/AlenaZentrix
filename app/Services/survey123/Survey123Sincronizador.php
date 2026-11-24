@@ -30,9 +30,12 @@ class Survey123Sincronizador
     public function __construct(private readonly Survey123Client $cliente) {}
 
     /**
+     * Con `$forzar` vuelve a escribir y auditar todos los registros aunque no hayan cambiado en el origen (p. ej. tras
+     * corregir el mapeo de un campo). No cuenta como una corrección pedida al técnico.
+     *
      * @return array{nuevos: int, actualizados: int, sin_cambios: int, fotos: int, errores: int}
      */
-    public function sincronizar(string $companyId, ?Carbon $desde = null, bool $conFotos = true, ?callable $progreso = null): array
+    public function sincronizar(string $companyId, ?Carbon $desde = null, bool $conFotos = true, ?callable $progreso = null, bool $forzar = false): array
     {
         $resumen = ['nuevos' => 0, 'actualizados' => 0, 'sin_cambios' => 0, 'fotos' => 0, 'errores' => 0];
 
@@ -58,14 +61,14 @@ class Survey123Sincronizador
             $lote[] = $mapeador->mapear($feature);
 
             if (count($lote) === 50) {
-                $this->procesarLote($lote, $companyId, $conFotos, $resumen);
+                $this->procesarLote($lote, $companyId, $conFotos, $resumen, $forzar);
                 $avisar('Guardando registros y fotos');
                 $lote = [];
             }
         }
 
         if ($lote !== []) {
-            $this->procesarLote($lote, $companyId, $conFotos, $resumen);
+            $this->procesarLote($lote, $companyId, $conFotos, $resumen, $forzar);
         }
 
         $avisar('Finalizando');
@@ -77,7 +80,7 @@ class Survey123Sincronizador
      * @param  array<int, array<string, mixed>>  $lote
      * @param  array<string, int>  $resumen
      */
-    private function procesarLote(array $lote, string $companyId, bool $conFotos, array &$resumen): void
+    private function procesarLote(array $lote, string $companyId, bool $conFotos, array &$resumen, bool $forzar = false): void
     {
         $adjuntosPorObjeto = $conFotos
             ? $this->cliente->adjuntos(array_column($lote, 'object_id'))
@@ -111,7 +114,7 @@ class Survey123Sincronizador
             if ($registro === null) {
                 $registro = SurveyRegistro::query()->create($datos + ['company_id' => $companyId]);
                 $resumen['nuevos']++;
-            } elseif ($cambio) {
+            } elseif ($cambio || $forzar) {
                 $registro->update($datos);
                 $resumen['actualizados']++;
             } else {
@@ -125,7 +128,7 @@ class Survey123Sincronizador
                 $resumen['fotos'] += $fotosNuevas;
             }
 
-            if ($cambio || $fotosNuevas > 0 || $registro->auditado_en === null) {
+            if ($cambio || $forzar || $fotosNuevas > 0 || $registro->auditado_en === null) {
                 (new AuditoriaSurveyRegistro)->auditarYGuardar($registro->unsetRelation('adjuntos'));
             }
 

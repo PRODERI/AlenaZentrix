@@ -16,6 +16,7 @@ class SincronizarSurvey123 extends Command
         {--company= : ID de la empresa dueña de los registros (si hay una sola, se usa esa)}
         {--desde= : Solo registros editados desde esta fecha (Y-m-d o Y-m-d H:i)}
         {--sin-fotos : No copiar las fotos}
+        {--forzar : Reescribir y volver a auditar también los registros sin cambios en el origen}
         {--json= : Ruta de un archivo JSON donde volcar los datos de ArcGIS, sin escribir en la base de datos}';
 
     protected $description = 'Trae las suspensiones de Survey123 a survey_registros (y sus fotos a S3).';
@@ -38,7 +39,7 @@ class SincronizarSurvey123 extends Command
             $desde = $this->option('desde') ? Carbon::parse($this->option('desde')) : null;
 
             $resumen = (new Survey123Sincronizador($cliente))
-                ->sincronizar($companyId, $desde, ! $this->option('sin-fotos'));
+                ->sincronizar($companyId, $desde, ! $this->option('sin-fotos'), null, (bool) $this->option('forzar'));
         } catch (Throwable $e) {
             $this->error($e->getMessage());
 
