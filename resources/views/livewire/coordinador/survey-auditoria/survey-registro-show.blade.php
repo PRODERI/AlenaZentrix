@@ -160,8 +160,16 @@
                             @if ($foto->repetida_aqui)
                                 <span class="inline-flex rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">Repetida en este registro</span>
                             @endif
-                            @if ($foto->usada_en_otra_visita)
-                                <span class="inline-flex rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">Usada en otra visita</span>
+                            @if ($foto->visitas_donde_se_uso->isNotEmpty())
+                                <span class="inline-flex flex-wrap items-center gap-x-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">
+                                    Usada en otra visita ·
+                                    @foreach ($foto->visitas_donde_se_uso->take(3) as $visita)
+                                        <a href="{{ route('operaciones.survey-auditoria.show', $visita) }}" class="underline hover:no-underline">OT {{ $visita->orden_trabajo }}</a>
+                                    @endforeach
+                                    @if ($foto->visitas_donde_se_uso->count() > 3)
+                                        <span>+{{ $foto->visitas_donde_se_uso->count() - 3 }}</span>
+                                    @endif
+                                </span>
                             @endif
                         </figcaption>
                     </figure>
