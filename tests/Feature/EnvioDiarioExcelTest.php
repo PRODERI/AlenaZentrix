@@ -712,3 +712,36 @@ test('los últimos envíos se muestran de 10 en 10 con paginación y solo los de
     $pantalla->call('gotoPage', 2, 'envios');
     expect($pantalla->viewData('envios')->count())->toBe(2);
 });
+
+// ── Qué suspensiones lleva el Excel ──────────────────────────────────────────
+
+test('el Excel lleva todas, solo las ejecutadas o solo las no ejecutadas según lo elegido', function (string $eleccion, array $esperadas) {
+    Mail::fake();
+    $a = ajusteDeEnvio(datos: ['registros_a_enviar' => $eleccion]);
+
+    registroLlegado($a->empresa, '300000001', '2026-11-23 10:00:00', ['suspension_ejecutada' => true]);
+    registroLlegado($a->empresa, '300000002', '2026-11-23 11:00:00', ['suspension_ejecutada' => false]);
+    registroLlegado($a->empresa, '300000003', '2026-11-23 12:00:00', ['suspension_ejecutada' => true]);
+
+    $envio = app(EnvioDiarioDeExcel::class)->enviar($a, EnvioExcel::AUTOMATICO, null, Carbon::parse('2026-11-23 18:05:00'));
+
+    expect(otsDelCorreo(Mail::sent(ExcelDiarioDeAuditoria::class)->first()))->toBe($esperadas)
+        ->and($envio->registros)->toBe(count($esperadas));
+})->with([
+    'todas' => [AjusteEnvioExcel::TODAS, [300000001, 300000002, 300000003]],
+    'ejecutadas' => [AjusteEnvioExcel::EJECUTADAS, [300000001, 300000003]],
+    'no ejecutadas' => [AjusteEnvioExcel::NO_EJECUTADAS, [300000002]],
+]);
+
+test('el administrador guarda qué suspensiones se envían y no acepta un valor inventado', function () {
+    $empresa = Company::factory()->create();
+    $datos = fn ($pantalla) => $pantalla->set('asunto', 'Asunto')->set('mensaje', 'Mensaje');
+
+    $pantalla = Livewire::actingAs(administradorDeEnvio($empresa))->test(ConfiguracionEnvioDiarioExcel::class)
+        ->assertSet('registrosAEnviar', AjusteEnvioExcel::TODAS);
+
+    $datos($pantalla)->set('registrosAEnviar', 'otra')->call('guardar')->assertHasErrors('registrosAEnviar');
+    $datos($pantalla)->set('registrosAEnviar', AjusteEnvioExcel::EJECUTADAS)->call('guardar')->assertHasNoErrors();
+
+    expect(AjusteEnvioExcel::de($empresa->id)->registros_a_enviar)->toBe(AjusteEnvioExcel::EJECUTADAS);
+});

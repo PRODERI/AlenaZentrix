@@ -67,11 +67,11 @@ class EnvioDiarioDeExcel
         $destinatarios ??= $ajuste->correos();
         $desde ??= $reenvioDe?->desde ?? $this->desdeDelEnvio($ajuste, $ahora);
         $hasta ??= $reenvioDe?->hasta ?? $ahora;
-        $registros = SurveyRegistro::query()
+        $registros = $ajuste->soloLosElegidos(SurveyRegistro::query()
             ->withoutGlobalScopes()
             ->where('company_id', $ajuste->company_id)
             ->where('created_at', '>', $desde)
-            ->where('created_at', '<=', $hasta);
+            ->where('created_at', '<=', $hasta));
 
         $total = 0;
         $asunto = $ajuste->asunto;
@@ -99,7 +99,10 @@ class EnvioDiarioDeExcel
                             EnvioExcel::AUTOMATICO => 'Envío automático',
                             default => 'Envío manual',
                         },
-                        'filtros' => ["Registros recibidos entre {$desde->format($formato)} y {$hasta->format($formato)}"],
+                        'filtros' => array_filter([
+                            "Registros recibidos entre {$desde->format($formato)} y {$hasta->format($formato)}",
+                            $ajuste->registros_a_enviar === AjusteEnvioExcel::TODAS ? null : AjusteEnvioExcel::REGISTROS_A_ENVIAR[$ajuste->registros_a_enviar] ?? null,
+                        ]),
                     ]), TipoExcel::XLSX);
                 }
             }
