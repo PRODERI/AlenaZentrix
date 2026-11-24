@@ -114,7 +114,7 @@
                                 {{ $fallido['nombre'] }}
                                 @if ($fallido['detalle']) <span class="font-normal text-zinc-500">· {{ $fallido['detalle'] }}</span> @endif
                             </div>
-                            <div class="mt-0.5 break-words text-xs text-red-700 dark:text-red-300">{{ $fallido['motivo'] }}</div>
+                            <div class="mt-0.5 wrap-break-word text-xs text-red-700 dark:text-red-300">{{ $fallido['motivo'] }}</div>
                             <div class="mt-0.5 text-xs text-zinc-500">Falló {{ $fallido['fallo']->diffForHumans() }}</div>
                         </div>
                         <div class="flex shrink-0 gap-2">
