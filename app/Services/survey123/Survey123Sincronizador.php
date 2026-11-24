@@ -161,6 +161,9 @@ class Survey123Sincronizador
     }
 
     /**
+     * Si la suspensión no se ejecutó solo se copian las fotos de fachada: las demás no se auditan. Si después
+     * el registro pasa a ejecutado, la siguiente sincronización copia las que faltan.
+     *
      * @param  array<int, array<string, mixed>>  $infos
      * @param  array<string, int>  $resumen
      */
@@ -169,6 +172,10 @@ class Survey123Sincronizador
         $guardados = 0;
 
         foreach ($infos as $info) {
+            if ($registro->suspension_ejecutada === false && ($info['keywords'] ?? null) !== 'foto_fachada') {
+                continue;
+            }
+
             $existe = SurveyAdjunto::query()
                 ->where('survey_registro_id', $registro->id)
                 ->where('attachment_id', $info['id'])

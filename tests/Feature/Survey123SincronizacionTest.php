@@ -155,6 +155,33 @@ test('sincronizar crea registros y copia las fotos a S3', function () {
     expect($foto->hash)->toBe(sha1('contenido-de-foto'));
 });
 
+test('si la suspensión no se ejecutó solo se copian las fotos de fachada, y al pasar a ejecutada se copian las demás', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+    $adjuntos = [['parentObjectId' => 2, 'attachmentInfos' => [
+        ['id' => 10, 'globalId' => 'a-10', 'name' => 'foto_fachada-1.jpg', 'contentType' => 'image/jpeg', 'size' => 17, 'keywords' => 'foto_fachada'],
+        ['id' => 11, 'globalId' => 'a-11', 'name' => 'foto_medidor-1.jpg', 'contentType' => 'image/jpeg', 'size' => 17, 'keywords' => 'foto_medidor'],
+        ['id' => 12, 'globalId' => 'a-12', 'name' => 'foto_actividad1-1.jpg', 'contentType' => 'image/jpeg', 'size' => 17, 'keywords' => 'foto_actividad1'],
+    ]]];
+
+    $noEjecutada = featureSurvey(2, 1_763_600_000_000);
+    $noEjecutada['attributes']['ejecutada'] = 'no';
+    simularArcGis([$noEjecutada], $adjuntos);
+
+    $primera = (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
+
+    expect($primera['fotos'])->toBe(1)
+        ->and(SurveyAdjunto::query()->pluck('campo')->all())->toBe(['foto_fachada']);
+
+    Http::swap(new Factory);
+    simularArcGis([featureSurvey(2, 1_763_700_000_000)], $adjuntos);
+
+    $segunda = (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id);
+
+    expect($segunda['fotos'])->toBe(2)
+        ->and(SurveyAdjunto::query()->count())->toBe(3);
+});
+
 test('sincronizar dos veces no duplica registros ni fotos', function () {
     Storage::fake('s3');
     $empresa = Company::factory()->create();
