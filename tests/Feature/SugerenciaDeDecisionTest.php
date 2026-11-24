@@ -2,6 +2,7 @@
 
 use App\Enums\ConclusionAuditoria;
 use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistroShow;
+use App\Models\RevisionFotosIA;
 use App\Models\SurveyRegistro;
 use App\Models\User;
 use App\Services\survey123\RegistradorDeDecision;
@@ -100,4 +101,13 @@ test('lo que la IA lee y no coincide, o una suspensión que no se ve, se sugiere
     expect(sugerirPara($registro, ['datos_leidos' => ['contrato_coincide' => false]])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
         ->and(sugerirPara($registro, ['suspension_visible' => false])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
         ->and(sugerirPara($registro, ['suspension_visible' => true, 'datos_leidos' => ['serie_coincide' => null]])['conclusion'])->toBe(ConclusionAuditoria::Aprobada);
+});
+
+test('la serie de la sonda o del Caps que no coincide es grave y la revisión lo cuenta como observación', function () {
+    $registro = SurveyRegistro::factory()->create(['hallazgos' => []]);
+    $veredicto = ['datos_leidos' => ['sonda_coincide' => true, 'caps_coincide' => false]];
+
+    expect(sugerirPara($registro, $veredicto)['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
+        ->and(RevisionFotosIA::hayObservaciones($veredicto))->toBeTrue()
+        ->and(RevisionFotosIA::hayObservaciones(['datos_leidos' => ['sonda_coincide' => null, 'caps_coincide' => true]]))->toBeFalse();
 });

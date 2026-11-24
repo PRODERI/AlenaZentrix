@@ -213,3 +213,35 @@ test('la opinión es de cada revisión: una nueva revisión empieza sin evaluar'
     expect(RevisionFotosIA::query()->whereNotNull('evaluacion')->count())->toBe(1)
         ->and(RevisionFotosIA::query()->count())->toBe(2);
 });
+
+test('la IA recibe la categoría, la actividad y las series de la sonda y del Caps, y el esquema acepta sonda y Caps', function () {
+    config(['services.openai.api_key' => 'clave-de-prueba', 'services.openai.modelo' => 'gpt-4o']);
+    Http::fake(['api.openai.com/*' => Http::response(respuestaIAConResumen('Todo en orden.'))]);
+    $user = usuarioDeRevisionIA('Coordinador');
+    $registro = registroConFotoParaIA($user);
+    $registro->update(['metodo_suspension' => 'sonda_cts', 'serie_sonda' => '11', 'serie_caps' => '119', 'suspension_ejecutada' => true]);
+    SurveyAdjunto::query()->where('survey_registro_id', $registro->id)->update(['campo' => 'foto_caps_suspension']);
+
+    app(RevisorFotosIA::class)->revisar($registro->fresh());
+
+    Http::assertSent(function ($peticion): bool {
+        $texto = json_encode($peticion->data()['messages'][1]['content'], JSON_UNESCAPED_UNICODE);
+        $esquema = $peticion->data()['response_format']['json_schema']['schema']['properties'];
+
+        return str_contains($texto, '- Serie de la sonda: 11')
+            && str_contains($texto, '- Serie del Caps: 119')
+            && str_contains($texto, '- Categoría:')
+            && str_contains($texto, '- Actividad:')
+            && in_array('caps', $esquema['fotos']['items']['properties']['muestra']['enum'], true)
+            && array_key_exists('caps_coincide', $esquema['datos_leidos']['properties'])
+            && in_array('caps_coincide', $esquema['datos_leidos']['required'], true);
+    });
+});
+
+test('las instrucciones recomendadas cubren la sonda, el Caps, los tres momentos de la actividad y el caso no ejecutada', function () {
+    $prompt = RevisorFotosIA::INSTRUCCIONES_RECOMENDADAS;
+
+    foreach (['foto_sonda_suspension', 'foto_caps_suspension', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3', 'taponamiento_multifamiliar', 'SI LA SUSPENSIÓN NO SE EJECUTÓ', 'SOLO los dígitos negros', 'CONCLUSIÓN SUGERIDA'] as $clave) {
+        expect($prompt)->toContain($clave);
+    }
+});
