@@ -680,6 +680,8 @@ function columnasPorCampo(): array
         'foto_actividad' => [$actividad],
         'foto_actividad1' => [$actividad],
         'foto_actividad2' => [$actividad],
+        'foto_sonda_suspension' => [$actividad],
+        'foto_caps_suspension' => [$actividad],
         'foto_actividad3' => [$actividad],
         'ubicacion' => ['x', 'y'],
     ];
@@ -728,6 +730,7 @@ test('todo campo de hallazgo que produce la auditoría tiene una columna Validar
         array_keys(config('survey_auditoria.parametros.fotos_minimas')),
         [RequisitosDeFotos::ACTIVIDAD_ANTERIOR],
         array_keys(RequisitosDeFotos::FOTOS_NUEVAS),
+        array_keys(RequisitosDeFotos::FOTOS_SONDA),
     ));
 
     $cubiertos = (new HojaAuditoriaExport(SurveyRegistro::query()))->camposValidados();

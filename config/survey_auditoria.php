@@ -77,6 +77,10 @@ return [
         // Es la última modificación del formulario; los registros anteriores traen una sola foto de actividad.
         'formulario_nuevo_desde' => '2026-11-17 13:21:00',
 
+        // Desde esta fecha (UTC) la encuesta pide foto de la sonda y del Caps cuando el método de suspensión es con sonda.
+        // Los registros anteriores solo se evalúan así si ya traen alguna de esas fotos. null = no exigirlas por fecha.
+        'fotos_sonda_caps_desde' => '2026-11-24 14:00:00',
+
         // Fotos de actividad exigidas a los registros del formulario anterior.
         'foto_actividad_anterior_minimo' => 1,
 
