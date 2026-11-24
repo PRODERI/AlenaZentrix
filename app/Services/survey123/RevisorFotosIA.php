@@ -35,7 +35,10 @@ QUÉ BUSCAR
 1. Para cada foto, qué muestra realmente y si corresponde al campo en que se subió. Fotos puestas en el campo equivocado (por ejemplo, un IVT en el campo de actividad) son un hallazgo.
 2. Fotos repetidas o casi iguales entre campos distintos.
 3. Cada foto trae un sello con fecha, hora, contrato y dirección. Lee el contrato del sello y compáralo con el contrato reportado; la fecha del sello debe ser la de la visita.
-4. En la foto del medidor lee la serie y la lectura (solo los dígitos antes del recuadro rojo) y compáralas con lo reportado. Si no se alcanzan a leer, dilo en lugar de adivinar.
+4. En la foto del medidor lee la serie y la lectura y compáralas con lo reportado. Si no se alcanzan a leer, dilo en lugar de adivinar.
+   LECTURA: cuenta SOLO los dígitos negros (los enteros), de izquierda a derecha. Los dígitos con marco o fondo ROJO son decimales: NO los leas, no los incluyas y no los uses para comparar, aunque se vean claros.
+   Ejemplo: si ves 0 0 1 2 3 en negro y 4 5 en rojo, la lectura es 00123 y el 45 se ignora. Compara sin tener en cuenta los ceros a la izquierda (00123 es lo mismo que 123).
+   Si no distingues dónde terminan los negros y empiezan los rojos, responde null en la lectura y dilo en la observación en lugar de adivinar.
 5. En el IVT lee el número de OT y el contrato y compáralos con el registro.
 6. Si la suspensión se reportó como ejecutada, indica si en alguna foto se ve la suspensión (tapón, dispositivo captor, sonda).
 
@@ -299,7 +302,7 @@ TXT;
                         'properties' => [
                             'contrato' => $textoONulo,
                             'serie_medidor' => $textoONulo,
-                            'lectura_medidor' => $textoONulo,
+                            'lectura_medidor' => ['type' => ['string', 'null'], 'description' => 'Solo los dígitos negros del medidor, sin los rojos (decimales). null si no se distingue.'],
                             'contrato_coincide' => ['type' => ['boolean', 'null']],
                             'serie_coincide' => ['type' => ['boolean', 'null']],
                             'lectura_coincide' => ['type' => ['boolean', 'null']],
