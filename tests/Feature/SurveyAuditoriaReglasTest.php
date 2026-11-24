@@ -54,7 +54,7 @@ test('la sonda con serie de sonda y Caps en cero es un error', function () {
 
 test('faltan fotos de fachada y de medidor cuando la suspensión se ejecutó', function () {
     $registro = SurveyRegistro::factory()->create();
-    agregarFotos($registro, ['foto_fachada' => 1]);
+    agregarFotos($registro, []);
 
     $mensajes = collect(app(AuditoriaSurveyRegistro::class)->auditar($registro->fresh()))
         ->where('regla', 'fotos_minimas')->pluck('campo')->all();
@@ -170,8 +170,8 @@ test('auditarYGuardar guarda los hallazgos y los totales', function () {
 
     $registro = $registro->fresh();
 
-    expect($registro->total_errores)->toBe(3)
+    expect($registro->total_errores)->toBe(2)
         ->and($registro->total_alertas)->toBe(0)
-        ->and($registro->hallazgos)->toHaveCount(3)
+        ->and($registro->hallazgos)->toHaveCount(2)
         ->and($registro->auditado_en)->not->toBeNull();
 });

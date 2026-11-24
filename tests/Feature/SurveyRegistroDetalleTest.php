@@ -51,6 +51,7 @@ function fotoDelRegistro(SurveyRegistro $registro, string $campo, string $nombre
 
 test('el detalle muestra los datos reportados, los hallazgos y las fotos', function () {
     Storage::fake('s3');
+    config(['survey_auditoria.parametros.fotos_minimas.foto_fachada' => 2]);
     [$user, $registro] = coordinadorConDetalle();
     fotoDelRegistro($registro, 'foto_fachada', 'fachada-1.jpg');
     fotoDelRegistro($registro, 'foto_medidor', 'medidor-1.jpg');
@@ -64,7 +65,7 @@ test('el detalle muestra los datos reportados, los hallazgos y las fotos', funct
         ->assertSee('Luis Quiroga')
         ->assertSee('Taponamiento de acometida')
         ->assertSee('Se realiza suspensión desde acometida')
-        ->assertSee('Hay 1 foto(s) de fachada y se requieren al menos 3.')
+        ->assertSee('Hay 1 foto(s) de fachada y se requieren al menos 2.')
         ->assertSee('fachada-1.jpg')
         ->assertSee('Fotos del técnico (2)');
 });
@@ -81,7 +82,7 @@ test('la lista de verificación marca las fotos completas y las que faltan', fun
     $this->actingAs($user)
         ->get(route('operaciones.survey-auditoria.show', $registro))
         ->assertOk()
-        ->assertSee('✔ 3 de 3')
+        ->assertSee('✔ 3 de 1')
         ->assertSee('✔ 1 de 1')
         ->assertSee('✖ 0 de 1');
 });

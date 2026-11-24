@@ -69,7 +69,7 @@ return [
 
         // Fotos mínimas fijas (nombre de la pregunta en la encuesta => cantidad). La del medidor solo si se ejecutó.
         'fotos_minimas' => [
-            'foto_fachada' => 3,
+            'foto_fachada' => 1,
             'foto_medidor' => 1,
         ],
 
