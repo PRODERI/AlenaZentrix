@@ -320,6 +320,47 @@
 
         @if ($puedeDecidir)
             <form wire:submit="registrarDecision" class="mt-4 space-y-4">
+                @php
+                    $estilos = [
+                        'success' => ['caja' => 'border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/30', 'titulo' => 'text-green-900 dark:text-green-200', 'linea' => 'border-green-200 dark:border-green-900'],
+                        'warning' => ['caja' => 'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30', 'titulo' => 'text-amber-900 dark:text-amber-200', 'linea' => 'border-amber-200 dark:border-amber-900'],
+                        'danger' => ['caja' => 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30', 'titulo' => 'text-red-900 dark:text-red-200', 'linea' => 'border-red-200 dark:border-red-900'],
+                    ];
+                    $estilo = $estilos[$sugerencia['conclusion']->color()] ?? $estilos['warning'];
+                @endphp
+                <div class="rounded-lg border p-3 text-sm {{ $estilo['caja'] }}" wire:key="sugerencia">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-xs font-semibold uppercase text-zinc-500">Sugerencia de la auditoría</span>
+                            <div class="font-semibold {{ $estilo['titulo'] }}">{{ $sugerencia['conclusion']->label() }}</div>
+                        </div>
+                        @if ($conclusion !== $sugerencia['conclusion']->value)
+                            <flux:button size="xs" icon="sparkles" wire:click="usarSugerencia">Usar esta sugerencia</flux:button>
+                        @endif
+                    </div>
+                    @if ($sugerencia['motivos'])
+                        <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-zinc-700 dark:text-zinc-300">
+                            @foreach ($sugerencia['motivos'] as $motivo)
+                                <li>{{ $motivo }}</li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <flux:text class="mt-1 text-xs">No hay errores ni alertas.</flux:text>
+                    @endif
+                    <div class="mt-2 border-t pt-2 text-xs {{ $estilo['linea'] }}">
+                        @if ($sugerencia['ia'])
+                            <span class="font-semibold">La IA opina:</span> {{ $sugerencia['ia']['conclusion']->label() }}@if ($sugerencia['ia']['razon']) — {{ $sugerencia['ia']['razon'] }}@endif
+                            @if ($sugerencia['coincide'] === false)
+                                <div class="mt-1 font-medium text-amber-700 dark:text-amber-300">La IA no coincide con la regla: revisa con cuidado.</div>
+                            @endif
+                        @elseif ($sugerencia['hay_revision_ia'])
+                            La IA aún no opinó sobre la conclusión: vuelve a revisar con IA para que lo haga.
+                        @else
+                            Todavía no se ha revisado con IA; la sugerencia sale solo de los hallazgos de la auditoría.
+                        @endif
+                    </div>
+                </div>
+
                 <flux:select wire:model.live="conclusion" label="Conclusión" placeholder="Elige una conclusión…">
                     @foreach ($opcionesDeConclusion as $valor => $etiqueta)
                         <flux:select.option value="{{ $valor }}">{{ $etiqueta }}</flux:select.option>

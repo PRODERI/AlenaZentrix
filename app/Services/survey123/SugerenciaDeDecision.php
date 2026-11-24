@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Services\survey123;
+
+use App\Enums\ConclusionAuditoria;
+use App\Models\RevisionFotosIA;
+use App\Models\SurveyRegistro;
+
+/**
+ * Sugiere la conclusión de la auditoría de un registro. La decide una regla con los hallazgos de la auditoría y los de la
+ * revisión de la IA (errores: no se aprueba; solo alertas: se aprueba pidiendo correcciones; nada: se aprueba). La opinión
+ * propia de la IA se muestra al lado como apoyo y no cambia la regla. Es solo una ayuda: quien audita decide.
+ */
+class SugerenciaDeDecision
+{
+    /** Motivos que se listan; el resto se resume en «y N más». */
+    private const MOTIVOS_VISIBLES = 5;
+
+    /**
+     * @param  array<int, string>  $opcionesDisponibles  valores de conclusión que se pueden elegir ahora
+     * @return array{conclusion: ConclusionAuditoria, motivos: array<int, string>, ia: array{conclusion: ConclusionAuditoria, razon: ?string}|null, coincide: bool|null, hay_revision_ia: bool}
+     */
+    public function sugerir(SurveyRegistro $registro, ?RevisionFotosIA $revision, array $opcionesDisponibles): array
+    {
+        $errores = [];
+        $alertas = [];
+
+        foreach ($registro->hallazgos ?? [] as $hallazgo) {
+            $mensaje = (string) ($hallazgo['mensaje'] ?? '');
+
+            if (($hallazgo['severidad'] ?? null) === AuditoriaSurveyRegistro::ERROR) {
+                $errores[] = $mensaje;
+            } elseif (($hallazgo['severidad'] ?? null) === AuditoriaSurveyRegistro::ALERTA) {
+                $alertas[] = $mensaje;
+            }
+        }
+
+        $veredicto = (array) ($revision?->veredicto ?? []);
+
+        foreach ($veredicto['hallazgos'] ?? [] as $hallazgo) {
+            $detalle = 'IA: '.($hallazgo['detalle'] ?? '');
+
+            match ($hallazgo['severidad'] ?? null) {
+                'error' => $errores[] = $detalle,
+                'alerta' => $alertas[] = $detalle,
+                default => null,
+            };
+        }
+
+        if ($revision !== null && $revision->con_observaciones && $errores === [] && $alertas === []) {
+            $alertas[] = 'IA: la revisión de las fotos señala observaciones.';
+        }
+
+        $conclusion = match (true) {
+            $errores !== [] => ConclusionAuditoria::NoAprobada,
+            $alertas !== [] => ConclusionAuditoria::AprobadaConCorrecciones,
+            in_array(ConclusionAuditoria::AprobadaTrasCorreccion->value, $opcionesDisponibles, true) => ConclusionAuditoria::AprobadaTrasCorreccion,
+            default => ConclusionAuditoria::Aprobada,
+        };
+
+        $motivos = array_values(array_unique([...$errores, ...$alertas]));
+        $total = count($motivos);
+        $motivos = array_slice($motivos, 0, self::MOTIVOS_VISIBLES);
+
+        if ($total > self::MOTIVOS_VISIBLES) {
+            $motivos[] = 'y '.($total - self::MOTIVOS_VISIBLES).' más.';
+        }
+
+        $ia = ConclusionAuditoria::tryFrom((string) ($veredicto['conclusion_sugerida'] ?? ''));
+
+        return [
+            'conclusion' => $conclusion,
+            'motivos' => $motivos,
+            'ia' => $ia === null ? null : ['conclusion' => $ia, 'razon' => $veredicto['razon_conclusion'] ?? null],
+            'coincide' => $ia === null ? null : $this->categoria($ia) === $this->categoria($conclusion),
+            'hay_revision_ia' => $revision !== null,
+        ];
+    }
+
+    /** Las dos aprobaciones posteriores a una corrección cuentan como «se aprueba» al comparar con la IA. */
+    private function categoria(ConclusionAuditoria $c): string
+    {
+        return $c === ConclusionAuditoria::AprobadaTrasCorreccion ? ConclusionAuditoria::Aprobada->value : $c->value;
+    }
+}

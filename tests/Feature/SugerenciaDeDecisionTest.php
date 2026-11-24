@@ -1,0 +1,81 @@
+<?php
+
+use App\Enums\ConclusionAuditoria;
+use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistroShow;
+use App\Models\SurveyRegistro;
+use App\Models\User;
+use App\Services\survey123\RegistradorDeDecision;
+use App\Services\survey123\SugerenciaDeDecision;
+use Database\Seeders\PermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+function registroConHallazgos(array $hallazgos): SurveyRegistro
+{
+    return SurveyRegistro::factory()->create(['hallazgos' => $hallazgos]);
+}
+
+function sugerirPara(SurveyRegistro $registro, array $veredicto = [], bool $conRevision = true): array
+{
+    $revision = $conRevision ? $registro->revisionesIA()->create([
+        'modelo' => 'gpt-4o', 'detalle_imagen' => 'high', 'instrucciones_hash' => sha1('x'), 'veredicto' => $veredicto,
+        'fotos' => 1, 'tokens_entrada' => 10, 'tokens_salida' => 5,
+    ]) : null;
+
+    return app(SugerenciaDeDecision::class)->sugerir($registro->fresh(), $revision, array_keys(app(RegistradorDeDecision::class)->opcionesPara($registro)));
+}
+
+test('con un error de la auditoría se sugiere no aprobar', function () {
+    $s = sugerirPara(registroConHallazgos([['regla' => 'x', 'severidad' => 'error', 'campo' => 'a', 'mensaje' => 'Falta la serie.']]), conRevision: false);
+
+    expect($s['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
+        ->and($s['motivos'])->toBe(['Falta la serie.'])
+        ->and($s['hay_revision_ia'])->toBeFalse()
+        ->and($s['ia'])->toBeNull();
+});
+
+test('un error que solo trae la IA también pesa', function () {
+    $s = sugerirPara(registroConHallazgos([]), ['hallazgos' => [['severidad' => 'error', 'detalle' => 'Foto repetida.']]]);
+
+    expect($s['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)->and($s['motivos'])->toBe(['IA: Foto repetida.']);
+});
+
+test('con solo alertas se sugiere aprobar pidiendo correcciones', function () {
+    $s = sugerirPara(registroConHallazgos([['regla' => 'x', 'severidad' => 'alerta', 'campo' => 'a', 'mensaje' => 'Hay fotos repetidas.']]), conRevision: false);
+
+    expect($s['conclusion'])->toBe(ConclusionAuditoria::AprobadaConCorrecciones);
+});
+
+test('sin hallazgos se sugiere aprobar', function () {
+    $s = sugerirPara(registroConHallazgos([]), ['hallazgos' => [['severidad' => 'info', 'detalle' => 'Todo bien.']]]);
+
+    expect($s['conclusion'])->toBe(ConclusionAuditoria::Aprobada)->and($s['motivos'])->toBe([]);
+});
+
+test('la opinión de la IA se muestra y avisa cuando no coincide con la regla', function () {
+    $registro = registroConHallazgos([['regla' => 'x', 'severidad' => 'error', 'campo' => 'a', 'mensaje' => 'Falta la serie.']]);
+    $s = sugerirPara($registro, ['conclusion_sugerida' => 'aprobada', 'razon_conclusion' => 'Las fotos se ven bien.']);
+
+    expect($s['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
+        ->and($s['ia'])->toBe(['conclusion' => ConclusionAuditoria::Aprobada, 'razon' => 'Las fotos se ven bien.'])
+        ->and($s['coincide'])->toBeFalse();
+});
+
+test('el botón deja elegida la conclusión sugerida sin registrar nada', function () {
+    test()->seed(PermissionsSeeder::class);
+    Storage::fake('s3');
+    $revisor = User::factory()->create();
+    $revisor->assignRole('Coordinador');
+    $registro = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'hallazgos' => [['regla' => 'x', 'severidad' => 'error', 'campo' => 'a', 'mensaje' => 'Falta la serie.']]]);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->assertSee('Sugerencia de la auditoría')
+        ->assertSee('Usar esta sugerencia')
+        ->call('usarSugerencia')
+        ->assertSet('conclusion', 'no_aprobada');
+
+    expect($registro->decisiones()->count())->toBe(0);
+});

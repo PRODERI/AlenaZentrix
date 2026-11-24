@@ -244,7 +244,7 @@ TXT;
             'schema' => [
                 'type' => 'object',
                 'additionalProperties' => false,
-                'required' => ['fotos', 'fotos_repetidas', 'suspension_visible', 'datos_leidos', 'hallazgos', 'resumen'],
+                'required' => ['fotos', 'fotos_repetidas', 'suspension_visible', 'datos_leidos', 'hallazgos', 'resumen', 'conclusion_sugerida', 'razon_conclusion'],
                 'properties' => [
                     'fotos' => [
                         'type' => 'array',
@@ -290,6 +290,12 @@ TXT;
                         ],
                     ],
                     'resumen' => $texto,
+                    'conclusion_sugerida' => [
+                        'type' => 'string',
+                        'enum' => ['aprobada', 'aprobada_con_correcciones', 'no_aprobada'],
+                        'description' => 'Tu opinión sobre el registro según lo que ves en las fotos: aprobada si no hay problemas, aprobada_con_correcciones si hay fallas que el técnico puede corregir, no_aprobada si hay errores graves.',
+                    ],
+                    'razon_conclusion' => ['type' => 'string', 'description' => 'Una o dos frases que justifiquen la conclusión sugerida.'],
                 ],
             ],
         ];
