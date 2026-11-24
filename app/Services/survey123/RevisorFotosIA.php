@@ -41,7 +41,10 @@ QUÉ BUSCAR
 
 REGLAS
 - Si no puedes asegurar algo, responde null o dilo en la observación. No inventes.
-- Usa severidad "error" solo para lo que evidencia un problema real (dato que no coincide, foto en el campo equivocado, foto repetida), "alerta" para dudas de calidad o legibilidad, e "info" para el resto.
+- Usa severidad "error" solo para lo grave, que no se arregla con otra foto: el contrato del sello no coincide con el reportado, la serie o la lectura se leen con claridad y son distintas de lo reportado, la suspensión se reportó como ejecutada y en ninguna foto se ve, o la fachada es de otro predio.
+- Usa severidad "alerta" para lo que el técnico puede corregir: foto en el campo equivocado, foto repetida, foto que no muestra claramente la suspensión, foto borrosa o ilegible, serie o lectura que no se alcanzan a leer.
+- Usa "info" para el resto.
+- En conclusion_sugerida: "no_aprobada" solo si hay algún error grave; "aprobada_con_correcciones" si solo hay alertas; "aprobada" si no hay nada.
 - Responde en español y solo con el JSON pedido.
 TXT;
 
@@ -103,6 +106,7 @@ TXT;
 
         // Vincula cada número de foto del veredicto con la foto real, para poder usar el veredicto después.
         $veredicto['mapa_de_fotos'] = $mapaDeFotos;
+        $veredicto['hallazgos'] = self::bajarCorregibles((array) ($veredicto['hallazgos'] ?? []));
 
         $entrada = (int) $respuesta->json('usage.prompt_tokens');
         $salida = (int) $respuesta->json('usage.completion_tokens');
@@ -115,6 +119,30 @@ TXT;
             'fotos' => $adjuntos->count(),
             'modelo' => $ajuste->modelo,
         ];
+    }
+
+    /**
+     * Respaldo de las instrucciones: lo que el técnico puede corregir con otra foto (campo equivocado, repetida, no se ve la
+     * suspensión, borrosa) es una alerta aunque la IA lo haya marcado como error. Si el hallazgo habla del contrato, la serie
+     * o la lectura se deja como vino, porque ahí un error puede ser grave.
+     *
+     * @param  array<int, array<string, mixed>>  $hallazgos
+     * @return array<int, array<string, mixed>>
+     */
+    public static function bajarCorregibles(array $hallazgos): array
+    {
+        return array_map(function (array $h): array {
+            $detalle = Str::lower(Str::ascii((string) ($h['detalle'] ?? '')));
+
+            $corregible = preg_match('/campo (incorrecto|equivocado)|repetid|no muestra|no se ve|borros|ilegible|poco clara|no se alcanza/', $detalle) === 1;
+            $grave = preg_match('/contrato|serie|lectura|otro predio/', $detalle) === 1;
+
+            if (($h['severidad'] ?? null) === 'error' && $corregible && ! $grave) {
+                $h['severidad'] = 'alerta';
+            }
+
+            return $h;
+        }, $hallazgos);
     }
 
     /** Revisa el registro y guarda el veredicto como una nueva revisión (el historial se conserva). */

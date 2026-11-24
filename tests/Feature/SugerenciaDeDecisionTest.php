@@ -5,6 +5,7 @@ use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistroShow;
 use App\Models\SurveyRegistro;
 use App\Models\User;
 use App\Services\survey123\RegistradorDeDecision;
+use App\Services\survey123\RevisorFotosIA;
 use App\Services\survey123\SugerenciaDeDecision;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,4 +79,25 @@ test('el botón deja elegida la conclusión sugerida sin registrar nada', functi
         ->assertSet('conclusion', 'no_aprobada');
 
     expect($registro->decisiones()->count())->toBe(0);
+});
+
+test('fotos mal ubicadas o repetidas pasan de error a alerta, y lo grave se queda como error', function () {
+    $bajados = RevisorFotosIA::bajarCorregibles([
+        ['severidad' => 'error', 'detalle' => 'La foto 1 está en un campo incorrecto, debería ser foto_medidor.'],
+        ['severidad' => 'error', 'detalle' => 'La foto 3 es repetida de la foto 1.'],
+        ['severidad' => 'error', 'detalle' => 'La foto 8 no muestra claramente la actividad de suspensión.'],
+        ['severidad' => 'error', 'detalle' => 'El contrato del sello no coincide con el reportado.'],
+        ['severidad' => 'error', 'detalle' => 'La serie leída es distinta y la foto está repetida.'],
+        ['severidad' => 'info', 'detalle' => 'Foto repetida sin importancia.'],
+    ]);
+
+    expect(array_column($bajados, 'severidad'))->toBe(['alerta', 'alerta', 'alerta', 'error', 'error', 'info']);
+});
+
+test('lo que la IA lee y no coincide, o una suspensión que no se ve, se sugiere como no aprobada', function () {
+    $registro = SurveyRegistro::factory()->create(['hallazgos' => [], 'suspension_ejecutada' => true]);
+
+    expect(sugerirPara($registro, ['datos_leidos' => ['contrato_coincide' => false]])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
+        ->and(sugerirPara($registro, ['suspension_visible' => false])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
+        ->and(sugerirPara($registro, ['suspension_visible' => true, 'datos_leidos' => ['serie_coincide' => null]])['conclusion'])->toBe(ConclusionAuditoria::Aprobada);
 });
