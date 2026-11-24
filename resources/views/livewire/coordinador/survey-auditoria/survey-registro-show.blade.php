@@ -15,7 +15,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
             <flux:heading size="xl">Registro OT {{ $registro->orden_trabajo }}</flux:heading>
-            <flux:text class="mt-1 text-sm">Contrato {{ $dato($registro->contrato) }} · Técnico {{ $dato($registro->tecnico) }}</flux:text>
+            <flux:text class="mt-1 text-sm">Contrato {{ $dato($registro->contrato) }} · ObjectID {{ $dato($registro->object_id) }} · Técnico {{ $dato($registro->tecnico) }}</flux:text>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <flux:button :href="route('operaciones.survey-auditoria.index')" icon="arrow-left" size="sm" wire:navigate>Volver a la lista</flux:button>
@@ -45,7 +45,6 @@
                     'Serie de la sonda' => $registro->serie_sonda,
                     'Serie del Caps' => $registro->serie_caps,
                     'Motivo de no ejecución' => $motivo,
-                    'ObjectID' => $registro->object_id,
                 ] as $etiqueta => $valor)
                     <div>
                         <dt class="text-xs font-medium uppercase text-zinc-400">{{ $etiqueta }}</dt>
@@ -164,7 +163,7 @@
                                 <span class="inline-flex flex-wrap items-center gap-x-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">
                                     Usada en otra visita ·
                                     @foreach ($foto->visitas_donde_se_uso->take(3) as $visita)
-                                        <a href="{{ route('operaciones.survey-auditoria.show', $visita) }}" class="underline hover:no-underline">OT {{ $visita->orden_trabajo }}</a>
+                                        <a href="{{ route('operaciones.survey-auditoria.show', $visita) }}" class="underline hover:no-underline">OT {{ $visita->orden_trabajo }} - {{ $visita->object_id }}</a>
                                     @endforeach
                                     @if ($foto->visitas_donde_se_uso->count() > 3)
                                         <span>+{{ $foto->visitas_donde_se_uso->count() - 3 }}</span>

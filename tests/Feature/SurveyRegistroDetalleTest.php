@@ -26,6 +26,7 @@ function coordinadorConDetalle(array $registro = []): array
         'company_id' => $user->company_id,
         'orden_trabajo' => '319898201',
         'contrato' => '489559',
+        'object_id' => 81,
         'justificacion' => 'Se realiza suspensión desde acometida',
     ]);
 
@@ -59,6 +60,7 @@ test('el detalle muestra los datos reportados, los hallazgos y las fotos', funct
         ->get(route('operaciones.survey-auditoria.show', $registro))
         ->assertOk()
         ->assertSee('Registro OT 319898201')
+        ->assertSee('Contrato 489559 · ObjectID 81')
         ->assertSee('Luis Quiroga')
         ->assertSee('Taponamiento de acometida')
         ->assertSee('Se realiza suspensión desde acometida')
@@ -97,7 +99,7 @@ test('las fotos de actividad y de medidor no aplican si la suspensión no se eje
 test('marca las fotos repetidas dentro del registro y las usadas en otra visita', function () {
     Storage::fake('s3');
     [$user, $registro] = coordinadorConDetalle();
-    $otro = SurveyRegistro::factory()->create(['company_id' => $user->company_id, 'orden_trabajo' => 'OT-98765']);
+    $otro = SurveyRegistro::factory()->create(['company_id' => $user->company_id, 'orden_trabajo' => 'OT-98765', 'object_id' => 4321]);
 
     fotoDelRegistro($registro, 'foto_fachada', 'a.jpg', 'hash-repetido');
     fotoDelRegistro($registro, 'foto_fachada', 'b.jpg', 'hash-repetido');
@@ -109,7 +111,7 @@ test('marca las fotos repetidas dentro del registro y las usadas en otra visita'
         ->assertOk()
         ->assertSee('Repetida en este registro')
         ->assertSee('Usada en otra visita')
-        ->assertSee('OT OT-98765')
+        ->assertSee('OT OT-98765 - 4321')
         ->assertSee(route('operaciones.survey-auditoria.show', $otro), false);
 });
 
