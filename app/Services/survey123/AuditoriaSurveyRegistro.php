@@ -192,7 +192,7 @@ class AuditoriaSurveyRegistro
                 foreach (['serie_sonda' => 'de la sonda', 'serie_caps' => 'del Caps'] as $campo => $etiqueta) {
                     if (blank($r->{$campo})) {
                         $h[] = $this->hallazgo('serie_sonda_caps', self::ERROR, $campo, "Falta la serie {$etiqueta}.");
-                    } elseif ((float) $r->{$campo} === 0.0) {
+                    } elseif (is_numeric($r->{$campo}) && (float) $r->{$campo} === 0.0) {
                         $h[] = $this->hallazgo('serie_sonda_caps', self::ERROR, $campo, "La serie {$etiqueta} es cero.");
                     }
                 }
