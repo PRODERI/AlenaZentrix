@@ -2,6 +2,7 @@
 
 namespace App\Services\survey123;
 
+use App\Models\AjusteSincronizacion;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -74,7 +75,7 @@ class SaludDeSincronizacion
             return "La sincronización automática no está corriendo desde {$omision['desde']->diffForHumans()}: {$omision['texto']}. Avisa a soporte para corregirlo.";
         }
 
-        if ($companyId === null || ! config('services.survey123.sincronizacion_automatica')) {
+        if ($companyId === null || ! config('services.survey123.sincronizacion_automatica') || ! AjusteSincronizacion::automaticaActiva($companyId)) {
             return null;
         }
 

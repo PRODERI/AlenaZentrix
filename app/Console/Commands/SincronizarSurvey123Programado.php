@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\SincronizarSurvey123Job;
+use App\Models\AjusteSincronizacion;
 use App\Models\Company;
 use App\Services\survey123\EstadoSincronizacion;
 use App\Services\survey123\SaludDeSincronizacion;
@@ -46,6 +47,10 @@ class SincronizarSurvey123Programado extends Command
         }
 
         $salud->limpiarOmision();
+
+        if (! AjusteSincronizacion::automaticaActiva($empresa)) {
+            return self::SUCCESS;
+        }
 
         $intervalo = max(self::INTERVALO_MINIMO_MINUTOS, (int) config('services.survey123.sincronizacion_cada_minutos'));
         $fin = $estado->estado($empresa)['fin'] ?? null;
