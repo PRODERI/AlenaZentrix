@@ -159,6 +159,18 @@ test('una regla apagada en la configuración no genera hallazgos', function () {
     expect(reglasDe($registro))->not->toContain('ubicacion');
 });
 
+test('una serie con letras, como C8, no se toma como cero', function () {
+    $registro = SurveyRegistro::factory()->create([
+        'metodo_suspension' => 'sonda_cts', 'serie_sonda' => '6', 'serie_caps' => 'C8',
+        'justificacion' => 'Servicio suspendido con dispositivo cts',
+    ]);
+    agregarFotos($registro);
+
+    $mensajes = collect(app(AuditoriaSurveyRegistro::class)->auditar($registro->fresh()))->pluck('mensaje')->implode(' ');
+
+    expect($mensajes)->not->toContain('es cero');
+});
+
 test('auditarYGuardar guarda los hallazgos y los totales', function () {
     $registro = SurveyRegistro::factory()->create([
         'metodo_suspension' => 'sonda_ips', 'serie_sonda' => '0', 'serie_caps' => '0',
