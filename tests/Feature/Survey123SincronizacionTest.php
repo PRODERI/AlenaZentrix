@@ -194,6 +194,28 @@ test('un registro editado en el origen se actualiza sin perder su estado', funct
         ->and($registro->estado->value)->toBe('asignado');
 });
 
+test('forzar reescribe un registro sin cambios en el origen, pero sin pedir una corrección', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+
+    simularArcGis([featureSurvey()]);
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+    SurveyRegistro::query()->withoutGlobalScopes()->update(['tecnico' => null]);
+
+    $normal = (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+    $registro = SurveyRegistro::query()->withoutGlobalScopes()->firstOrFail();
+
+    expect($normal['actualizados'])->toBe(0)
+        ->and($registro->tecnico)->toBeNull();
+
+    $forzado = (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false, forzar: true);
+    $registro = SurveyRegistro::query()->withoutGlobalScopes()->firstOrFail();
+
+    expect($forzado['actualizados'])->toBe(1)
+        ->and($registro->tecnico)->toBe('Luis Quiroga')
+        ->and($registro->auditado_en)->not->toBeNull();
+});
+
 test('el cliente informa el error cuando ArcGIS rechaza las credenciales', function () {
     Http::fake([
         '*/sharing/rest/generateToken' => Http::response(['error' => [
