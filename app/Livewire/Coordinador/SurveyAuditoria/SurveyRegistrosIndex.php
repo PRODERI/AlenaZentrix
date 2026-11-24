@@ -69,6 +69,9 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->searchable(),
                 Tables\Columns\TextColumn::make('tecnico')
                     ->label('Técnico')
+                    ->formatStateUsing(fn (?string $state): ?string => $state === null
+                        ? null
+                        : mb_convert_case(trim(str_replace('_', ' ', $state)), MB_CASE_TITLE))
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('fecha_registro')
