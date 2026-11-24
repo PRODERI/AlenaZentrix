@@ -164,7 +164,7 @@
                                 <span class="inline-flex flex-wrap items-center gap-x-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">
                                     Usada en otra visita ·
                                     @foreach ($foto->visitas_donde_se_uso->take(3) as $visita)
-                                        <a href="{{ route('operaciones.survey-auditoria.show', $visita) }}" class="underline hover:no-underline">OT {{ $visita->orden_trabajo }}</a>
+                                        <a href="{{ route('operaciones.survey-auditoria.show', $visita) }}" class="underline hover:no-underline">OT {{ $visita->orden_trabajo }} - {{ $visita->object_id }}</a>
                                     @endforeach
                                     @if ($foto->visitas_donde_se_uso->count() > 3)
                                         <span>+{{ $foto->visitas_donde_se_uso->count() - 3 }}</span>

@@ -265,7 +265,7 @@ class SurveyRegistroShow extends Component
         $repetidasAqui = $registro->adjuntos->whereNotNull('hash')->groupBy('hash')->filter(fn ($g) => $g->count() > 1)->keys();
 
         $usadasEnOtros = SurveyAdjunto::query()
-            ->with('registro:id,orden_trabajo')
+            ->with('registro:id,orden_trabajo,object_id')
             ->whereIn('hash', $registro->adjuntos->pluck('hash')->filter())
             ->where('survey_registro_id', '!=', $registro->id)
             ->get()
