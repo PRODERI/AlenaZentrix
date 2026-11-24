@@ -265,16 +265,22 @@ class SurveyRegistroShow extends Component
         $repetidasAqui = $registro->adjuntos->whereNotNull('hash')->groupBy('hash')->filter(fn ($g) => $g->count() > 1)->keys();
 
         $usadasEnOtros = SurveyAdjunto::query()
+            ->with('registro:id,orden_trabajo')
             ->whereIn('hash', $registro->adjuntos->pluck('hash')->filter())
             ->where('survey_registro_id', '!=', $registro->id)
-            ->pluck('hash')
-            ->unique();
+            ->get()
+            ->groupBy('hash')
+            ->map(fn (Collection $adjuntos): Collection => $adjuntos
+                ->pluck('registro')
+                ->filter()
+                ->unique('id')
+                ->values());
 
         return $registro->adjuntos
             ->sortBy('attachment_id')
             ->each(function (SurveyAdjunto $a) use ($repetidasAqui, $usadasEnOtros): void {
                 $a->setAttribute('repetida_aqui', $repetidasAqui->contains($a->hash));
-                $a->setAttribute('usada_en_otra_visita', $usadasEnOtros->contains($a->hash));
+                $a->setAttribute('visitas_donde_se_uso', $usadasEnOtros->get($a->hash, collect()));
             })
             ->groupBy(fn (SurveyAdjunto $a): string => $a->campo ?? 'otros')
             ->sortBy(function ($grupo, string $campo): int {
