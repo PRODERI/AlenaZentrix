@@ -13,6 +13,7 @@ use App\Services\survey123\Geografia;
 use App\Services\survey123\RegistradorDeDecision;
 use App\Services\survey123\RequisitosDeFotos;
 use App\Services\survey123\RevisorFotosIA;
+use App\Services\survey123\SugerenciaDeDecision;
 use App\Services\survey123\UbicacionDelContrato;
 use Filament\Notifications\Notification;
 use Flux\Flux;
@@ -216,6 +217,14 @@ class SurveyRegistroShow extends Component
         Flux::toast(text: 'Tu opinión quedó guardada.', variant: 'success');
     }
 
+    /** Deja elegida en el desplegable la conclusión sugerida; no registra nada. */
+    public function usarSugerencia(): void
+    {
+        abort_unless(auth()->user()?->can('ordenes.revisar'), 403);
+
+        $this->conclusion = $this->sugerencia($this->registro)['conclusion']->value;
+    }
+
     /** Quita la opinión para poder darla de nuevo. */
     public function reabrirEvaluacionIA(): void
     {
@@ -241,6 +250,7 @@ class SurveyRegistroShow extends Component
             'decisiones' => $registro->decisiones()->with('usuario')->get(),
             'seguimiento' => $this->seguimientoDeCorrecciones($registro),
             'opcionesDeConclusion' => app(RegistradorDeDecision::class)->opcionesPara($registro),
+            'sugerencia' => $this->sugerencia($registro),
             'correccionesPosibles' => $this->hallazgosCorregibles(),
             'puedeDecidir' => auth()->user()?->can('ordenes.revisar') ?? false,
             'ubicacionContrato' => $this->distanciaAlContrato($registro),
@@ -248,6 +258,16 @@ class SurveyRegistroShow extends Component
             'puedeRevisarConIA' => auth()->user()?->can('ordenes.revisar') ?? false,
             'orden' => $registro->ordenes->sortByDesc('created_at')->first(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function sugerencia(SurveyRegistro $registro): array
+    {
+        return app(SugerenciaDeDecision::class)->sugerir(
+            $registro,
+            $registro->revisionesIA()->latest()->first(),
+            array_keys(app(RegistradorDeDecision::class)->opcionesPara($registro)),
+        );
     }
 
     /** @return array<int, array{campo: string, etiqueta: string, requeridas: int, subidas: int, completa: bool, aplica: bool, mensaje: string}> */
