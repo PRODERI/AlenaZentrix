@@ -790,8 +790,10 @@
                 <div class="decision-box">
                     <span class="badge badge-grande" style="{{ $badgeDecision($ultimaDecision['color'] ?? null) }}">{{ $ultimaDecision['conclusion'] }}</span>
                     <div class="decision-meta">
-                        <strong>Ronda:</strong> {{ $ultimaDecision['ronda'] }}
-                        &nbsp;|&nbsp; <strong>Fecha:</strong> {{ $ultimaDecision['fecha'] }}
+                        @if ($ultimaDecision['ronda'] > 1)
+                            <strong>Ronda:</strong> {{ $ultimaDecision['ronda'] }} &nbsp;|&nbsp;
+                        @endif
+                        <strong>Fecha:</strong> {{ $ultimaDecision['fecha'] }}
                         &nbsp;|&nbsp; <strong>Auditor:</strong> {{ $ultimaDecision['auditor'] }}
                     </div>
                     @if (!empty($ultimaDecision['comentario']))

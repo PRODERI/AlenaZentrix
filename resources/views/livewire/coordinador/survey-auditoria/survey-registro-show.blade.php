@@ -48,7 +48,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Decisión de la auditoría</h3>
                 @if ($vigente)
-                    <flux:badge :color="$vigente->conclusion->color()" size="sm">Ronda {{ $vigente->ronda }}: {{ $vigente->conclusion->label() }}</flux:badge>
+                    <flux:badge :color="$vigente->conclusion->color()" size="sm">{{ $vigente->ronda > 1 ? "Ronda {$vigente->ronda}: " : '' }}{{ $vigente->conclusion->label() }}</flux:badge>
                 @else
                     <flux:badge color="zinc" size="sm">Sin decisión</flux:badge>
                 @endif
@@ -84,8 +84,24 @@
                 </div>
             @endif
 
-            @if ($puedeDecidir)
+            @if ($cerrado && ! $cambiandoDecision)
+                <div class="mt-4 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700" data-test="decision-cerrada">
+                    <div class="font-medium text-zinc-900 dark:text-white">Registro cerrado con la decisión «{{ $vigente->conclusion->label() }}»</div>
+                    <flux:text class="mt-1 text-xs">{{ $vigente->created_at->format('d/m/Y h:i a') }} · {{ $vigente->usuario?->fullName() ?? 'Usuario eliminado' }}</flux:text>
+                    @if ($vigente->comentario)
+                        <p class="mt-2 whitespace-pre-line text-xs text-zinc-600 dark:text-zinc-300">{{ $vigente->comentario }}</p>
+                    @endif
+                    @if ($puedeDecidir)
+                        <flux:button size="sm" icon="pencil-square" class="mt-3" wire:click="cambiarDecision">Cambiar decisión</flux:button>
+                    @endif
+                </div>
+            @elseif ($puedeDecidir)
                 <form wire:submit="registrarDecision" class="mt-4 space-y-4">
+                    @if ($cambiandoDecision)
+                        <flux:callout variant="warning" icon="exclamation-triangle" heading="Estás cambiando una decisión ya registrada">
+                            <flux:callout.text>La decisión anterior queda en el historial. Explica en el comentario por qué la cambias.</flux:callout.text>
+                        </flux:callout>
+                    @endif
                     @php
                         $estilos = [
                             'success' => ['caja' => 'border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/30', 'titulo' => 'text-green-900 dark:text-green-200', 'linea' => 'border-green-200 dark:border-green-900'],
@@ -148,11 +164,16 @@
                         </div>
                     @endif
 
-                    <flux:textarea wire:model="comentarioDecision" label="Comentario" rows="2" placeholder="Opcional; obligatorio si no se aprueba." />
+                    <flux:textarea wire:model="comentarioDecision" label="Comentario" rows="2" :placeholder="$cambiandoDecision ? 'Obligatorio: motivo del cambio.' : 'Opcional; obligatorio si no se aprueba.'" />
                     @error('conclusion') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
                     @error('comentarioDecision') <flux:text class="text-xs text-red-600">{{ $message }}</flux:text> @enderror
 
-                    <flux:button type="submit" variant="primary" icon="check" wire:loading.attr="disabled" wire:target="registrarDecision">Registrar decisión</flux:button>
+                    <div class="flex flex-wrap gap-2">
+                        <flux:button type="submit" variant="primary" icon="check" wire:loading.attr="disabled" wire:target="registrarDecision">Registrar decisión</flux:button>
+                        @if ($cambiandoDecision)
+                            <flux:button variant="ghost" wire:click="cancelarCambioDeDecision">Cancelar</flux:button>
+                        @endif
+                    </div>
                 </form>
             @endif
 
@@ -408,11 +429,11 @@
 
             @if ($decisiones->isNotEmpty())
                 <div class="{{ $tarjeta }} space-y-3">
-                    <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Historial de rondas</div>
+                    <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Historial de decisiones</div>
                     @foreach ($decisiones->reverse() as $decision)
                         <div class="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700" wire:key="decision-{{ $decision->id }}">
                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                <span class="font-medium">Ronda {{ $decision->ronda }} · {{ $decision->conclusion->label() }}</span>
+                                <span class="font-medium">{{ $decisiones->count() > 1 ? "Ronda {$decision->ronda} · " : '' }}{{ $decision->conclusion->label() }}</span>
                                 <span class="text-xs text-zinc-500">{{ $decision->created_at->format('d/m/Y h:i a') }} · {{ $decision->usuario?->fullName() ?? 'Usuario eliminado' }}</span>
                             </div>
                             @if (! empty($decision->correcciones))
