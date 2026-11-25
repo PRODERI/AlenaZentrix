@@ -66,7 +66,7 @@ function dashAudRevision(SurveyRegistro $registro, bool $conObservaciones, ?stri
 {
     $registro->revisionesIA()->create([
         'modelo' => 'gpt-4o', 'detalle_imagen' => 'high', 'instrucciones_hash' => sha1('x'),
-        'veredicto' => $conObservaciones ? ['fotos_repetidas' => true] : [],
+        'veredicto' => $conObservaciones ? ['hallazgos' => [['severidad' => 'alerta', 'detalle' => 'La serie no se alcanza a leer.']]] : [],
         'fotos' => 1, 'tokens_entrada' => 1, 'tokens_salida' => 1, 'evaluacion' => $evaluacion,
     ]);
 }

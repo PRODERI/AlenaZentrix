@@ -29,6 +29,7 @@ return [
         'serie_sonda_caps' => true,
         'justificacion' => true,
         'fotos_minimas' => true,
+        'fotos_actividad' => true,
         'fotos_repetidas' => true,
         'ubicacion' => true,
         'punto_repetido' => true,
@@ -45,7 +46,7 @@ return [
      * Por defecto lo que se puede corregir sin repetir la visita (fotos, justificación, series de sonda y caps) es corregible.
      */
     'pesos_sugeridos' => [
-        'fotos_minimas' => 'corregible',
+        'fotos_actividad' => 'corregible',
         'fotos_repetidas' => 'corregible',
         'justificacion' => 'corregible',
         'serie_sonda_caps' => 'corregible',

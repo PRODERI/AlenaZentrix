@@ -37,7 +37,7 @@ function registroConFotos(string $fecha, array $fotos, array $registro = []): Su
 /** @return array<int, array<string, string>> hallazgos de fotos */
 function hallazgosDeFotos(SurveyRegistro $r): array
 {
-    return collect(app(AuditoriaSurveyRegistro::class)->auditar($r))->where('regla', 'fotos_minimas')->values()->all();
+    return collect(app(AuditoriaSurveyRegistro::class)->auditar($r))->whereIn('regla', ['fotos_minimas', 'fotos_actividad'])->values()->all();
 }
 
 /** @return array<int, string> */
@@ -66,10 +66,12 @@ test('al formulario nuevo le exige el IVT', function () use ($nuevoCompleto) {
     expect(mensajesDeFotos(registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto)))->toBe(['Falta la foto del IVT.']);
 });
 
-test('al formulario nuevo le exige la foto de la actividad antes, durante y después', function (string $campo, string $mensaje) use ($nuevoCompleto) {
+test('al formulario nuevo le pide la foto de la actividad antes, durante y después, como alerta', function (string $campo, string $mensaje) use ($nuevoCompleto) {
     unset($nuevoCompleto[$campo]);
+    $registro = registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto);
 
-    expect(mensajesDeFotos(registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto)))->toBe([$mensaje]);
+    expect(mensajesDeFotos($registro))->toBe([])
+        ->and(mensajesDeFotos($registro, 'alerta'))->toBe([$mensaje]);
 })->with([
     'antes' => ['foto_actividad1', 'Falta la foto de la actividad (antes).'],
     'durante' => ['foto_actividad2', 'Falta la foto de la actividad (durante).'],
@@ -77,14 +79,14 @@ test('al formulario nuevo le exige la foto de la actividad antes, durante y desp
 ]);
 
 test('un registro posterior al cambio sin fotos de actividad ni IVT se evalúa como formulario nuevo', function () {
-    $mensajes = mensajesDeFotos(registroConFotos(DESPUES_DEL_CAMBIO, ['foto_fachada' => 3, 'foto_medidor' => 1]));
+    $registro = registroConFotos(DESPUES_DEL_CAMBIO, ['foto_fachada' => 3, 'foto_medidor' => 1]);
 
-    expect($mensajes)->toBe([
-        'Falta la foto del IVT.',
-        'Falta la foto de la actividad (antes).',
-        'Falta la foto de la actividad (durante).',
-        'Falta la foto de la actividad (después).',
-    ]);
+    expect(mensajesDeFotos($registro))->toBe(['Falta la foto del IVT.'])
+        ->and(mensajesDeFotos($registro, 'alerta'))->toBe([
+            'Falta la foto de la actividad (antes).',
+            'Falta la foto de la actividad (durante).',
+            'Falta la foto de la actividad (después).',
+        ]);
 });
 
 test('un registro del formulario anterior solo exige una foto de actividad y nunca el IVT', function () {
@@ -92,7 +94,8 @@ test('un registro del formulario anterior solo exige una foto de actividad y nun
     $sinActividad = registroConFotos(ANTES_DEL_CAMBIO, ['foto_fachada' => 3, 'foto_medidor' => 1]);
 
     expect(hallazgosDeFotos($completo))->toBe([])
-        ->and(mensajesDeFotos($sinActividad))->toBe(['Hay 0 foto(s) de actividad y se requieren al menos 1.']);
+        ->and(mensajesDeFotos($sinActividad))->toBe([])
+        ->and(mensajesDeFotos($sinActividad, 'alerta'))->toBe(['Hay 0 foto(s) de actividad y se requieren al menos 1.']);
 });
 
 test('un registro posterior al cambio enviado con la versión anterior se señala con una alerta, no con errores', function () {
@@ -112,14 +115,14 @@ test('si la suspensión no se ejecutó no se exigen ni el IVT ni la actividad', 
 test('el cambio de formulario se decide por la fecha configurada, que está en UTC (13:21 UTC son las 08:21 en Colombia)', function () {
     $minuto = fn (string $fecha) => registroConFotos($fecha, ['foto_fachada' => 3, 'foto_medidor' => 1]);
 
-    expect(mensajesDeFotos($minuto('2026-11-17 08:20:59')))->toBe(['Hay 0 foto(s) de actividad y se requieren al menos 1.'])
+    expect(mensajesDeFotos($minuto('2026-11-17 08:20:59'), 'alerta'))->toBe(['Hay 0 foto(s) de actividad y se requieren al menos 1.'])
         ->and(mensajesDeFotos($minuto('2026-11-17 08:21:00')))->toContain('Falta la foto del IVT.');
 });
 
 test('con tener una sola foto nueva el registro se evalúa como formulario nuevo aunque sea anterior a la fecha', function () {
     $registro = registroConFotos(ANTES_DEL_CAMBIO, ['foto_fachada' => 3, 'foto_medidor' => 1, 'foto_ivt' => 1]);
 
-    expect(mensajesDeFotos($registro))->toContain('Falta la foto de la actividad (antes).');
+    expect(mensajesDeFotos($registro, 'alerta'))->toContain('Falta la foto de la actividad (antes).');
 });
 
 test('la fecha del cambio de formulario se puede ajustar en la configuración', function () {
@@ -176,4 +179,15 @@ test('el detalle de un registro del formulario anterior no muestra IVT', functio
         ->assertOk()
         ->assertSee('Actividad (suspensión o novedad)')
         ->assertDontSee('IVT');
+});
+
+test('con sonda la foto de la sonda y la del Caps son obligatorias (error); con taponamiento no se piden', function () use ($nuevoCompleto) {
+    config(['survey_auditoria.parametros.fotos_sonda_caps_desde' => '2026-11-01 00:00:00']);
+
+    $conSonda = registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto, ['metodo_suspension' => 'sonda_cts']);
+    $conTapon = registroConFotos(DESPUES_DEL_CAMBIO, $nuevoCompleto, ['metodo_suspension' => 'taponamiento_acometida']);
+
+    expect(mensajesDeFotos($conSonda))->toBe(['Falta la foto de la sonda.', 'Falta la foto del Caps.'])
+        ->and(collect(hallazgosDeFotos($conSonda))->pluck('regla')->unique()->values()->all())->toBe(['fotos_minimas'])
+        ->and(hallazgosDeFotos($conTapon))->toBe([]);
 });

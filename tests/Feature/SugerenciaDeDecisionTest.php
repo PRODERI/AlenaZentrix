@@ -82,17 +82,18 @@ test('el botón deja elegida la conclusión sugerida sin registrar nada', functi
     expect($registro->decisiones()->count())->toBe(0);
 });
 
-test('fotos mal ubicadas o repetidas pasan de error a alerta, y lo grave se queda como error', function () {
-    $bajados = RevisorFotosIA::bajarCorregibles([
-        ['severidad' => 'error', 'detalle' => 'La foto 1 está en un campo incorrecto, debería ser foto_medidor.'],
+test('las repetidas se quitan, lo ilegible o de la actividad baja a alerta, y lo que compara datos o una foto obligatoria se queda como error', function () {
+    $resultado = RevisorFotosIA::bajarCorregibles([
+        ['severidad' => 'error', 'detalle' => 'Foto 1 (foto_medidor): está en un campo incorrecto, no muestra un medidor.'],
         ['severidad' => 'error', 'detalle' => 'La foto 3 es repetida de la foto 1.'],
-        ['severidad' => 'error', 'detalle' => 'La foto 8 no muestra claramente la actividad de suspensión.'],
-        ['severidad' => 'error', 'detalle' => 'El contrato del sello no coincide con el reportado.'],
-        ['severidad' => 'error', 'detalle' => 'La serie leída es distinta y la foto está repetida.'],
-        ['severidad' => 'info', 'detalle' => 'Foto repetida sin importancia.'],
+        ['severidad' => 'error', 'detalle' => 'Foto 2 (foto_medidor): la serie no se alcanza a leer.'],
+        ['severidad' => 'error', 'detalle' => 'Foto 6 (foto_actividad1): no muestra la actividad.'],
+        ['severidad' => 'error', 'detalle' => 'Foto 4 (foto_ivt): el contrato del IVT es 1234 y se reportó 5678.'],
+        ['severidad' => 'info', 'detalle' => 'Fotos casi iguales sin importancia.'],
     ]);
 
-    expect(array_column($bajados, 'severidad'))->toBe(['alerta', 'alerta', 'alerta', 'error', 'error', 'info']);
+    expect(array_column($resultado, 'severidad'))->toBe(['error', 'alerta', 'alerta', 'error'])
+        ->and($resultado[3]['detalle'])->toContain('contrato del IVT');
 });
 
 test('lo que la IA lee y no coincide, o una suspensión que no se ve, se sugiere como no aprobada', function () {
@@ -151,4 +152,12 @@ test('la serie del Caps se compara sin la letra C: se ve C119 y se reportó 119,
 
     $otro = ['datos_leidos' => ['serie_caps' => 'C120', 'caps_coincide' => false], 'hallazgos' => [['severidad' => 'error', 'detalle' => 'El Caps no coincide.']]];
     expect(RevisorFotosIA::corregirSeriesDeSondaYCaps($otro, $registro))->toBe($otro);
+});
+
+test('las fotos repetidas o parecidas no cuentan para la sugerencia, y el IVT o la actividad incoherente sí son graves', function () {
+    $repetidas = registroConHallazgos([['regla' => 'fotos_repetidas', 'severidad' => 'error', 'campo' => 'fotos', 'mensaje' => 'Hay fotos repetidas.'], ['regla' => 'fotos_parecidas', 'severidad' => 'alerta', 'campo' => 'fotos', 'mensaje' => 'Fotos parecidas.']]);
+
+    expect(sugerirPara($repetidas, conRevision: false)['conclusion'])->toBe(ConclusionAuditoria::Aprobada)
+        ->and(sugerirPara(registroConHallazgos([]), ['datos_leidos' => ['ivt_coincide' => false]])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
+        ->and(sugerirPara(registroConHallazgos([]), ['actividad_coherente' => false])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada);
 });

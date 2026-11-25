@@ -57,7 +57,7 @@ test('faltan fotos de fachada y de medidor cuando la suspensión se ejecutó', f
     agregarFotos($registro, []);
 
     $mensajes = collect(app(AuditoriaSurveyRegistro::class)->auditar($registro->fresh()))
-        ->where('regla', 'fotos_minimas')->pluck('campo')->all();
+        ->whereIn('regla', ['fotos_minimas', 'fotos_actividad'])->pluck('campo')->all();
 
     expect($mensajes)->toContain('foto_fachada', 'foto_medidor', 'foto_actividad');
 });

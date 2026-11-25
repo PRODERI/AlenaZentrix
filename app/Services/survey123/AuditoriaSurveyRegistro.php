@@ -240,12 +240,14 @@ class AuditoriaSurveyRegistro
 
         foreach ($fotos['requisitos'] as $requisito) {
             if ($requisito['aplica'] && ! $requisito['completa']) {
-                $h[] = $this->hallazgo('fotos_minimas', self::ERROR, $requisito['campo'], $requisito['mensaje']);
+                $h[] = in_array($requisito['campo'], RequisitosDeFotos::OBLIGATORIAS, true)
+                    ? $this->hallazgo('fotos_minimas', self::ERROR, $requisito['campo'], $requisito['mensaje'])
+                    : $this->hallazgo('fotos_actividad', self::ALERTA, $requisito['campo'], $requisito['mensaje']);
             }
         }
 
         if ($fotos['version_anterior'] && $r->suspension_ejecutada === true) {
-            $h[] = $this->hallazgo('fotos_minimas', self::ALERTA, 'foto_ivt', 'Se envió con una versión anterior del formulario: no trae la foto del IVT ni las de la actividad por momento.');
+            $h[] = $this->hallazgo('fotos_actividad', self::ALERTA, 'foto_ivt', 'Se envió con una versión anterior del formulario: no trae la foto del IVT ni las de la actividad por momento.');
         }
 
         $conHash = $r->adjuntos->whereNotNull('hash');

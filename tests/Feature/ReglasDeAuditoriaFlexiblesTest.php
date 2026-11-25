@@ -41,7 +41,7 @@ function administradorDeReglas(?Company $empresa = null): User
 test('sin configuración se usan los valores sugeridos: las fotos, la justificación y las series de sonda y caps se corrigen', function () {
     $pesos = AjusteAuditoria::pesosDe(Company::factory()->create()->id);
 
-    expect($pesos['fotos_minimas'])->toBe('corregible')
+    expect($pesos['fotos_actividad'])->toBe('corregible')
         ->and($pesos['fotos_repetidas'])->toBe('corregible')
         ->and($pesos['justificacion'])->toBe('corregible')
         ->and($pesos['serie_sonda_caps'])->toBe('corregible')
@@ -53,13 +53,13 @@ test('sin configuración se usan los valores sugeridos: las fotos, la justificac
 test('lo que la empresa guarda manda sobre lo sugerido, y no afecta a otras empresas', function () {
     $a = Company::factory()->create();
     $b = Company::factory()->create();
-    AjusteAuditoria::query()->create(['company_id' => $a->id, 'pesos' => ['fotos_minimas' => 'bloqueante', 'lectura' => 'no_aplicar']]);
+    AjusteAuditoria::query()->create(['company_id' => $a->id, 'pesos' => ['fotos_actividad' => 'bloqueante', 'lectura' => 'no_aplicar']]);
 
-    expect(AjusteAuditoria::pesosDe($a->id)['fotos_minimas'])->toBe('bloqueante')
+    expect(AjusteAuditoria::pesosDe($a->id)['fotos_actividad'])->toBe('bloqueante')
         ->and(AjusteAuditoria::pesosDe($a->id)['lectura'])->toBe('no_aplicar')
         ->and(AjusteAuditoria::pesosDe($a->id)['fotos_repetidas'])->toBe('corregible') // lo no guardado sigue sugerido
-        ->and(AjusteAuditoria::pesosDe($b->id)['fotos_minimas'])->toBe('corregible')
-        ->and(AjusteAuditoria::pesosDe(null)['fotos_minimas'])->toBe('corregible');
+        ->and(AjusteAuditoria::pesosDe($b->id)['fotos_actividad'])->toBe('corregible')
+        ->and(AjusteAuditoria::pesosDe(null)['fotos_actividad'])->toBe('corregible');
 });
 
 test('al auditar, cada nivel cambia la gravedad del hallazgo: según el caso, bloqueante, corregible o no aplicar', function () {
@@ -94,30 +94,31 @@ test('lo que configura una empresa no cambia la auditoría de otra, aunque se au
     expect($deA['severidad'])->toBe('alerta')->and($deB['severidad'])->toBe('error')->and($otraVezA['severidad'])->toBe('alerta');
 });
 
-test('los totales y la conclusión propuesta siguen la gravedad configurada: sin fotos ya no es «No se aprueba»', function () {
+test('las fotos obligatorias que faltan son siempre error; las de la actividad siguen la gravedad configurada', function () {
     $empresa = Company::factory()->create();
     $registro = SurveyRegistro::factory()->create(['company_id' => $empresa->id, 'justificacion' => 'Se realiza suspensión desde acometida']);
 
     (new AuditoriaSurveyRegistro)->auditarYGuardar($registro);
     $registro = $registro->fresh();
-    $fotosFaltantes = collect($registro->hallazgos)->where('regla', 'fotos_minimas');
+    $obligatorias = collect($registro->hallazgos)->where('regla', 'fotos_minimas');
+    $deActividad = collect($registro->hallazgos)->where('regla', 'fotos_actividad');
 
-    // Sin fotos: con los valores sugeridos es corregible (alerta) y propone pedir correcciones.
-    expect($fotosFaltantes)->not->toBeEmpty()
-        ->and($fotosFaltantes->every(fn ($h) => $h['severidad'] === 'alerta'))->toBeTrue()
-        ->and($registro->total_alertas)->toBeGreaterThan(0)
+    expect($obligatorias)->not->toBeEmpty()
+        ->and($obligatorias->every(fn ($h) => $h['severidad'] === 'error'))->toBeTrue()
+        ->and($deActividad)->not->toBeEmpty()
+        ->and($deActividad->every(fn ($h) => $h['severidad'] === 'alerta'))->toBeTrue()
         ->and((new HojaAuditoriaExport(SurveyRegistro::query()))->map($registro->load('ultimaRevisionIA'))[array_key_last((new HojaAuditoriaExport(SurveyRegistro::query()))->headings())])
-        ->toBe('Se aprueba solicitando correcciones');
-
-    // Si la empresa decide que las fotos sí bloquean, vuelve a «No se aprueba».
-    AjusteAuditoria::query()->create(['company_id' => $empresa->id, 'pesos' => ['fotos_minimas' => 'bloqueante']]);
-    (new AuditoriaSurveyRegistro)->auditarYGuardar($registro);
-    $registro = $registro->fresh()->load('ultimaRevisionIA');
-
-    expect(collect($registro->hallazgos)->where('regla', 'fotos_minimas')->every(fn ($h) => $h['severidad'] === 'error'))->toBeTrue()
-        ->and($registro->total_errores)->toBeGreaterThan(0)
-        ->and((new HojaAuditoriaExport(SurveyRegistro::query()))->map($registro)[array_key_last((new HojaAuditoriaExport(SurveyRegistro::query()))->headings())])
         ->toBe('No se aprueba');
+
+    // La empresa no puede bajar las obligatorias (lo guardado se ignora), pero sí cambiar las de la actividad.
+    AjusteAuditoria::query()->create(['company_id' => $empresa->id, 'pesos' => ['fotos_minimas' => 'no_aplicar', 'fotos_actividad' => 'bloqueante']]);
+    (new AuditoriaSurveyRegistro)->auditarYGuardar($registro);
+    $registro = $registro->fresh();
+    $obligatorias = collect($registro->hallazgos)->where('regla', 'fotos_minimas');
+
+    expect($obligatorias)->not->toBeEmpty()
+        ->and($obligatorias->every(fn ($h) => $h['severidad'] === 'error'))->toBeTrue()
+        ->and(collect($registro->hallazgos)->where('regla', 'fotos_actividad')->every(fn ($h) => $h['severidad'] === 'error'))->toBeTrue();
 });
 
 // ── Volver a auditar lo ya cargado ───────────────────────────────────────────
@@ -162,13 +163,13 @@ test('guardar deja los niveles de la empresa y vuelve a auditar sus registros', 
     $admin = administradorDeReglas();
 
     Livewire::actingAs($admin)->test(ConfiguracionReglasAuditoria::class)
-        ->set('niveles.fotos_minimas', 'bloqueante')
+        ->set('niveles.fotos_actividad', 'bloqueante')
         ->set('niveles.lectura', 'corregible')
         ->call('guardar')->assertHasNoErrors();
 
     $guardado = AjusteAuditoria::pesosDe($admin->company_id);
 
-    expect($guardado['fotos_minimas'])->toBe('bloqueante')->and($guardado['lectura'])->toBe('corregible')
+    expect($guardado['fotos_actividad'])->toBe('bloqueante')->and($guardado['lectura'])->toBe('corregible')
         ->and(AjusteAuditoria::query()->count())->toBe(1);
 
     Queue::assertPushed(ReauditarRegistrosJob::class, fn (ReauditarRegistrosJob $job) => $job->companyId === $admin->company_id);
@@ -179,7 +180,7 @@ test('no se aceptan niveles inventados', function () {
     $admin = administradorDeReglas();
 
     Livewire::actingAs($admin)->test(ConfiguracionReglasAuditoria::class)
-        ->set('niveles.fotos_minimas', 'muy_grave')->call('guardar')->assertHasErrors(['niveles.fotos_minimas']);
+        ->set('niveles.fotos_actividad', 'muy_grave')->call('guardar')->assertHasErrors(['niveles.fotos_actividad']);
 
     expect(AjusteAuditoria::query()->count())->toBe(0);
     Queue::assertNothingPushed();
@@ -189,25 +190,25 @@ test('guardar cambia solo la configuración de la propia empresa', function () {
     Queue::fake();
     $admin = administradorDeReglas();
     $ajena = Company::factory()->create();
-    AjusteAuditoria::query()->create(['company_id' => $ajena->id, 'pesos' => ['fotos_minimas' => 'no_aplicar']]);
+    AjusteAuditoria::query()->create(['company_id' => $ajena->id, 'pesos' => ['fotos_actividad' => 'no_aplicar']]);
 
-    Livewire::actingAs($admin)->test(ConfiguracionReglasAuditoria::class)->set('niveles.fotos_minimas', 'bloqueante')->call('guardar');
+    Livewire::actingAs($admin)->test(ConfiguracionReglasAuditoria::class)->set('niveles.fotos_actividad', 'bloqueante')->call('guardar');
 
-    expect(AjusteAuditoria::pesosDe($ajena->id)['fotos_minimas'])->toBe('no_aplicar')
+    expect(AjusteAuditoria::pesosDe($ajena->id)['fotos_actividad'])->toBe('no_aplicar')
         ->and(AjusteAuditoria::query()->count())->toBe(2);
 });
 
 test('«Volver a los valores sugeridos» deja en pantalla lo sugerido sin guardar nada', function () {
     $admin = administradorDeReglas();
-    AjusteAuditoria::query()->create(['company_id' => $admin->company_id, 'pesos' => ['fotos_minimas' => 'bloqueante']]);
+    AjusteAuditoria::query()->create(['company_id' => $admin->company_id, 'pesos' => ['fotos_actividad' => 'bloqueante']]);
 
     Livewire::actingAs($admin)->test(ConfiguracionReglasAuditoria::class)
-        ->assertSet('niveles.fotos_minimas', 'bloqueante')
+        ->assertSet('niveles.fotos_actividad', 'bloqueante')
         ->call('restablecerSugeridos')
-        ->assertSet('niveles.fotos_minimas', 'corregible')
+        ->assertSet('niveles.fotos_actividad', 'corregible')
         ->assertSet('niveles.lectura', 'segun_el_caso');
 
-    expect(AjusteAuditoria::pesosDe($admin->company_id)['fotos_minimas'])->toBe('bloqueante');
+    expect(AjusteAuditoria::pesosDe($admin->company_id)['fotos_actividad'])->toBe('bloqueante');
 });
 
 test('quien no tiene el permiso de configuración no entra, y la pestaña aparece para quien sí', function () {
