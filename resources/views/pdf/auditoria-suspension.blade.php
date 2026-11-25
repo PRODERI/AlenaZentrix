@@ -122,7 +122,7 @@
         }
 
         .hallazgos-contadores td {
-            width: 33.33%;
+            width: 50%;
             text-align: center;
             padding: 4px;
         }
@@ -183,6 +183,48 @@
             background-color: #fff7ed;
             border-color: #fed7aa;
             border-left-color: #f97316;
+        }
+
+        /* Con muchos hallazgos el recuadro se compacta para que no ocupe páginas enteras. */
+        .hallazgos-compacto .hallazgos-contadores {
+            margin-bottom: 4px;
+        }
+
+        .hallazgos-compacto .hallazgos-contadores td {
+            padding: 2px;
+        }
+
+        .hallazgos-compacto .contador-numero {
+            font-size: 15pt;
+        }
+
+        .hallazgos-compacto .hallazgo-item {
+            border-left-width: 3px;
+            margin-bottom: 3px;
+        }
+
+        .hallazgos-compacto .hallazgo-item td {
+            padding: 3px 8px;
+            vertical-align: middle;
+        }
+
+        .hallazgos-compacto .hallazgo-item .hallazgo-badge {
+            width: 44px;
+        }
+
+        .hallazgos-compacto .badge {
+            padding: 1px 6px;
+            font-size: 6.5pt;
+        }
+
+        .hallazgos-compacto .hallazgo-texto {
+            font-size: 7.5pt;
+            line-height: 1.25;
+        }
+
+        .hallazgos-compacto .hallazgo-origen {
+            display: inline;
+            margin: 0 4px 0 0;
         }
 
         .hallazgo-sin {
@@ -577,7 +619,7 @@
             @if ($registro->auditado_en === null)
                 <div class="content-box muted">Todavía no se ha auditado.</div>
             @else
-                <div class="hallazgos-box">
+                <div class="hallazgos-box {{ count($hallazgos) > 3 ? 'hallazgos-compacto' : '' }}">
                     <table class="hallazgos-contadores">
                         <tr>
                             <td>
@@ -599,7 +641,7 @@
                                 </td>
                                 <td class="hallazgo-texto">
                                     @if ($h['origen'])
-                                        <div class="hallazgo-origen">{{ $h['origen'] }}</div>
+                                        <div class="hallazgo-origen">{{ $h['origen'] }}{{ count($hallazgos) > 3 ? ' ·' : '' }}</div>
                                     @endif
                                     {{ $h['mensaje'] }}
                                 </td>

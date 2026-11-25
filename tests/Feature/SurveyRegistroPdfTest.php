@@ -205,6 +205,26 @@ test('el PDF no muestra el estado interno del registro', function () {
     expect($html)->toContain('ALERTAS')->not->toContain('>ESTADO<');
 });
 
+test('con más de 3 hallazgos el recuadro se compacta; con pocos se ve normal', function (int $cantidad, bool $compacto) {
+    [, $registro] = auditorConRegistroParaPdf();
+    $registro->forceFill(['hallazgos' => []])->save();
+    RevisionFotosIA::query()->forceCreate([
+        'survey_registro_id' => $registro->id, 'modelo' => 'gpt-prueba', 'detalle_imagen' => 'low', 'instrucciones_hash' => sha1('x'),
+        'veredicto' => ['resumen' => 'R.', 'hallazgos' => collect(range(1, $cantidad))->map(fn (int $n): array => ['severidad' => 'alerta', 'detalle' => "Observación {$n}."])->all()],
+        'con_observaciones' => true, 'fotos' => 1, 'tokens_entrada' => 10, 'tokens_salida' => 5,
+    ]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    $html = view('pdf.auditoria-suspension', $datos)->render();
+
+    expect($datos['hallazgos'])->toHaveCount($cantidad)
+        ->and(str_contains($html, 'hallazgos-box hallazgos-compacto'))->toBe($compacto)
+        ->and($html)->toContain("Observación {$cantidad}.");
+})->with([
+    'pocos' => [3, false],
+    'muchos' => [4, true],
+]);
+
 test('la primera sección del PDF dice que son los datos registrados por el técnico', function () {
     [, $registro] = auditorConRegistroParaPdf();
 
