@@ -15,6 +15,7 @@ use App\Services\survey123\SugerenciaDeDecision;
 use Filament\Notifications\Notification;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\MessageBag;
@@ -223,7 +224,35 @@ class SurveyRegistroShow extends Component
             'puedeEliminar' => auth()->user()?->can('survey.eliminar') ?? false,
             'puedeRevisarConIA' => auth()->user()?->can('ordenes.revisar') ?? false,
             'orden' => $registro->ordenes->sortByDesc('created_at')->first(),
+            'anteriorId' => $this->vecino($registro, true),
+            'siguienteId' => $this->vecino($registro, false),
         ]);
+    }
+
+    /**
+     * Id del registro vecino en la lista de su misma vista (fecha de registro descendente, luego id descendente).
+     * "Anterior" es el que aparece justo arriba en la lista y "siguiente" el de justo abajo. Solo trae el id.
+     */
+    private function vecino(SurveyRegistro $registro, bool $anterior): ?string
+    {
+        $vista = $registro->suspension_ejecutada === false ? SurveyRegistrosIndex::NO_EJECUTADAS : SurveyRegistrosIndex::EJECUTADAS;
+        $fecha = $registro->fecha_registro;
+        $consulta = SurveyRegistrosIndex::deLaVista(SurveyRegistro::query(), $vista);
+
+        $consulta->where(function (Builder $q) use ($registro, $fecha, $anterior): void {
+            if ($fecha === null) {
+                $q->whereNull('fecha_registro')->where('id', $anterior ? '>' : '<', $registro->id);
+
+                return;
+            }
+
+            $q->where('fecha_registro', $anterior ? '>' : '<', $fecha)
+                ->orWhere(fn (Builder $mismo) => $mismo->where('fecha_registro', $fecha)->where('id', $anterior ? '>' : '<', $registro->id));
+        });
+
+        $direccion = $anterior ? 'asc' : 'desc';
+
+        return $consulta->orderBy('fecha_registro', $direccion)->orderBy('id', $direccion)->value('id');
     }
 
     /** @return array<string, mixed> */

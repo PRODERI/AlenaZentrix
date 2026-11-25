@@ -79,9 +79,9 @@ test('el detalle ofrece revisar con IA a quien puede revisar y dice que aún no 
 
     $this->actingAs($user)->get(route('operaciones.survey-auditoria.show', $registro))
         ->assertOk()
-        ->assertSee('Revisión de fotos con IA')
-        ->assertSee('Todavía no se ha revisado con IA.')
-        ->assertSee('Revisar con IA');
+        ->assertSee('Revisión de fotos')
+        ->assertSee('Todavía no se han revisado las fotos.')
+        ->assertSee('Revisar fotos');
 });
 
 test('quien no puede revisar ve la sugerencia pero no el botón', function () {
@@ -90,8 +90,8 @@ test('quien no puede revisar ve la sugerencia pero no el botón', function () {
 
     $this->actingAs($user)->get(route('operaciones.survey-auditoria.show', $registro))
         ->assertOk()
-        ->assertSee('Todavía no se ha revisado con IA.')
-        ->assertDontSee('Revisar con IA');
+        ->assertSee('Todavía no se han revisado las fotos.')
+        ->assertDontSee('Revisar fotos');
 
     Livewire::actingAs($user)->test(SurveyRegistroShow::class, ['registro' => $registro])->call('revisarConIA')->assertForbidden();
     expect(RevisionFotosIA::query()->count())->toBe(0);
@@ -123,7 +123,7 @@ test('si la IA falla no se guarda nada y la pantalla sigue funcionando', functio
     Livewire::actingAs($user)->test(SurveyRegistroShow::class, ['registro' => $registro])
         ->call('revisarConIA')
         ->assertOk()
-        ->assertSee('Todavía no se ha revisado con IA.');
+        ->assertSee('Todavía no se han revisado las fotos.');
 
     expect(RevisionFotosIA::query()->count())->toBe(0);
 });
@@ -134,7 +134,7 @@ test('un registro sin fotos no ofrece la revisión con IA', function () {
 
     $this->actingAs($user)->get(route('operaciones.survey-auditoria.show', $registro))
         ->assertOk()
-        ->assertDontSee('Revisar con IA');
+        ->assertDontSee('Revisar fotos');
 });
 
 function registroConRevisionParaEvaluar(User $user): SurveyRegistro
@@ -157,7 +157,7 @@ test('una persona marca si está de acuerdo con la revisión de la IA y deja un 
         ->assertSee('¿Qué opinas de esta revisión?')
         ->set('comentarioEvaluacion', 'Acertó con las fotos repetidas.')
         ->call('evaluarRevisionIA', 'de_acuerdo')
-        ->assertSee('De acuerdo con la IA')
+        ->assertSee('De acuerdo con la revisión')
         ->assertSee('Acertó con las fotos repetidas.');
 
     $revision = $registro->revisionesIA()->first();
@@ -174,7 +174,7 @@ test('en desacuerdo se guarda sin comentario y se puede cambiar la opinión', fu
 
     Livewire::actingAs($user)->test(SurveyRegistroShow::class, ['registro' => $registro])
         ->call('evaluarRevisionIA', 'en_desacuerdo')
-        ->assertSee('En desacuerdo con la IA')
+        ->assertSee('En desacuerdo con la revisión')
         ->call('reabrirEvaluacionIA')
         ->assertSee('¿Qué opinas de esta revisión?');
 
