@@ -273,3 +273,74 @@ test('arma la comparación del auditor desde el reporte de la visita', function 
         ->and($visita['filas'][0])->toMatchArray(['variable' => 'Serie del medidor', 'coincide' => false])
         ->and($visita['filas'][1]['coincide'])->toBeNull();
 });
+
+test('cada dato lleva el check de sus hallazgos: error, alerta, sin hallazgos o sin auditar', function () {
+    [, $registro] = auditorConRegistroParaPdf();
+    $registro->forceFill(['hallazgos' => [
+        ['regla' => 'serie_medidor', 'severidad' => 'error', 'campo' => 'serie_medidor', 'mensaje' => 'Serie inválida.'],
+        ['regla' => 'lectura', 'severidad' => 'alerta', 'campo' => 'lectura_medidor', 'mensaje' => 'Lectura rara.'],
+        ['regla' => 'lectura', 'severidad' => 'error', 'campo' => 'lectura_medidor', 'mensaje' => 'Lectura en cero.'],
+        ['regla' => 'ubicacion', 'severidad' => 'alerta', 'campo' => 'ubicacion', 'mensaje' => 'Punto repetido.'],
+    ]])->save();
+
+    $checks = app(DatosPdfAuditoria::class)->armar($registro->fresh())['checks'];
+
+    expect($checks->dato('serie_medidor'))->toBe('error')
+        ->and($checks->dato('lectura_medidor'))->toBe('error')
+        ->and($checks->dato('ubicacion'))->toBe('alerta')
+        ->and($checks->dato('tecnico'))->toBe('ok');
+
+    $registro->forceFill(['auditado_en' => null])->save();
+    expect(app(DatosPdfAuditoria::class)->armar($registro->fresh())['checks']->dato('serie_medidor'))->toBe('na');
+});
+
+test('las fotos repetidas, las reutilizadas y las que señala la revisión con IA marcan solo las fotos que nombran', function () {
+    [, $registro] = auditorConRegistroParaPdf();
+    $registro->forceFill(['suspension_ejecutada' => true])->save();
+    $adjunto = fn (string $campo, ?string $hash = null) => SurveyAdjunto::query()->create([
+        'survey_registro_id' => $registro->id, 'attachment_id' => random_int(1, 1_000_000_000), 'campo' => $campo,
+        'nombre' => "{$campo}.jpg", 'hash' => $hash ?? sha1($campo),
+    ]);
+    $adjunto('foto_fachada');
+    $adjunto('foto_medidor', 'misma');
+    $adjunto('foto_ivt');
+    $adjunto('foto_actividad1', 'misma');
+    $adjunto('foto_actividad2');
+    $adjunto('foto_actividad3', 'otra-visita');
+    $otra = SurveyRegistro::factory()->create(['company_id' => $registro->company_id, 'orden_trabajo' => '7788']);
+    SurveyAdjunto::query()->create(['survey_registro_id' => $otra->id, 'attachment_id' => 1, 'campo' => 'foto_fachada', 'nombre' => 'x.jpg', 'hash' => 'otra-visita']);
+
+    $registro->forceFill(['hallazgos' => [
+        ['regla' => 'fotos_repetidas', 'severidad' => 'error', 'campo' => 'fotos', 'mensaje' => 'La misma foto se usó en: Medidor y Actividad · antes.'],
+        ['regla' => 'fotos_repetidas', 'severidad' => 'alerta', 'campo' => 'fotos', 'mensaje' => 'Se reutilizó una foto de la visita OT 7788.'],
+    ]])->save();
+    RevisionFotosIA::query()->forceCreate([
+        'survey_registro_id' => $registro->id, 'modelo' => 'gpt-prueba', 'detalle_imagen' => 'low', 'instrucciones_hash' => sha1('x'),
+        'veredicto' => ['resumen' => 'R.', 'hallazgos' => [['severidad' => 'alerta', 'detalle' => 'Foto 1 está borrosa.']], 'mapa_de_fotos' => [1 => SurveyAdjunto::query()->where('campo', 'foto_ivt')->value('id')]],
+        'con_observaciones' => true, 'fotos' => 1, 'tokens_entrada' => 10, 'tokens_salida' => 5,
+    ]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    $estados = collect($datos['checksDeFotos'])->pluck('estado', 'etiqueta')->all();
+
+    expect($estados)->toMatchArray([
+        'Fachada' => 'ok',
+        'Medidor' => 'error',
+        'IVT' => 'alerta',
+        'Actividad · antes' => 'error',
+        'Actividad · durante' => 'ok',
+        'Actividad · después' => 'alerta',
+    ])->and(collect($datos['checksDeFotos'])->firstWhere('etiqueta', 'Medidor')['cantidad'])->toBe(1);
+});
+
+test('el PDF ya no trae la tabla de fotos requeridas: las fotos van con su check en los datos del técnico', function () {
+    [, $registro] = auditorConRegistroParaPdf();
+    $registro->forceFill(['suspension_ejecutada' => true])->save();
+
+    $html = view('pdf.auditoria-suspension', app(DatosPdfAuditoria::class)->armar($registro->fresh()))->render();
+
+    expect($html)->not->toContain('FOTOS REQUERIDAS')
+        ->toContain('<td class="subtitulo" colspan="6">FOTOS</td>')
+        ->toContain('class="chk chk-')
+        ->toContain('No aplica o sin auditar');
+});
