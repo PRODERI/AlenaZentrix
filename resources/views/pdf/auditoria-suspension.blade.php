@@ -139,22 +139,49 @@
         }
 
         .hallazgo-item {
+            width: 100%;
+            border-collapse: collapse;
             background-color: #ffffff;
             border: 1px solid #e5e7eb;
-            border-left: 5px solid #64748b;
-            border-radius: 4px;
-            padding: 6px 9px;
-            margin-bottom: 5px;
-            font-size: 9pt;
-            line-height: 1.3;
+            border-left: 4px solid #64748b;
+            margin-bottom: 6px;
             page-break-inside: avoid;
         }
 
+        .hallazgo-item td {
+            padding: 7px 10px;
+            vertical-align: top;
+        }
+
+        .hallazgo-item .hallazgo-badge {
+            width: 52px;
+            padding-right: 0;
+        }
+
+        .hallazgo-item .hallazgo-texto {
+            font-size: 8.5pt;
+            line-height: 1.4;
+            color: #1f2937;
+            word-wrap: break-word;
+        }
+
+        .hallazgo-origen {
+            font-size: 6.5pt;
+            font-weight: bold;
+            color: #64748b;
+            text-transform: uppercase;
+            margin-bottom: 2px;
+        }
+
         .hallazgo-item-error {
+            background-color: #fef2f2;
+            border-color: #fecaca;
             border-left-color: #ef4444;
         }
 
         .hallazgo-item-alerta {
+            background-color: #fff7ed;
+            border-color: #fed7aa;
             border-left-color: #f97316;
         }
 
@@ -305,22 +332,6 @@
             font-size: 8pt;
             color: #003E72;
             font-weight: bold;
-        }
-
-        .lista {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .lista td {
-            border-bottom: 1px solid #e5e7eb;
-            padding: 4px 4px;
-            font-size: 8pt;
-            vertical-align: top;
-        }
-
-        .lista .lista-badge {
-            width: 55px;
         }
 
         .evidencias-tabla {
@@ -570,11 +581,11 @@
                     <table class="hallazgos-contadores">
                         <tr>
                             <td>
-                                <div class="contador-numero" style="color:#ef4444;">{{ (int) $registro->total_errores }}</div>
+                                <div class="contador-numero" style="color:#ef4444;">{{ $totalErrores }}</div>
                                 <div class="contador-etiqueta">ERRORES</div>
                             </td>
                             <td>
-                                <div class="contador-numero" style="color:#f97316;">{{ (int) $registro->total_alertas }}</div>
+                                <div class="contador-numero" style="color:#f97316;">{{ $totalAlertas }}</div>
                                 <div class="contador-etiqueta">ALERTAS</div>
                             </td>
                             <td>
@@ -584,11 +595,20 @@
                         </tr>
                     </table>
                     @forelse ($hallazgos as $h)
-                        @php $esError = ($h['severidad'] ?? '') === 'error'; @endphp
-                        <div class="hallazgo-item {{ $esError ? 'hallazgo-item-error' : 'hallazgo-item-alerta' }}">
-                            <span class="badge {{ $esError ? 'badge-red' : 'badge-orange' }}">{{ $esError ? 'Error' : 'Alerta' }}</span>
-                            &nbsp;{{ $h['mensaje'] }}
-                        </div>
+                        @php $esError = $h['severidad'] === 'error'; @endphp
+                        <table class="hallazgo-item {{ $esError ? 'hallazgo-item-error' : 'hallazgo-item-alerta' }}">
+                            <tr>
+                                <td class="hallazgo-badge">
+                                    <span class="badge {{ $esError ? 'badge-red' : 'badge-orange' }}">{{ $esError ? 'Error' : 'Alerta' }}</span>
+                                </td>
+                                <td class="hallazgo-texto">
+                                    @if ($h['origen'])
+                                        <div class="hallazgo-origen">{{ $h['origen'] }}</div>
+                                    @endif
+                                    {{ $h['mensaje'] }}
+                                </td>
+                            </tr>
+                        </table>
                     @empty
                         <div class="hallazgo-sin">La auditoría no encontró errores ni alertas.</div>
                     @endforelse
@@ -640,22 +660,6 @@
                 </p>
                 @if (!empty($revisionFotos['resumen']))
                     <div class="content-box">{{ $revisionFotos['resumen'] }}</div>
-                @endif
-                @if (!empty($revisionFotos['hallazgos']))
-                    <table class="lista">
-                        @foreach ($revisionFotos['hallazgos'] as $h)
-                            <tr>
-                                <td class="lista-badge">
-                                    @if (($h['severidad'] ?? '') === 'error')
-                                        <span class="badge badge-red">Error</span>
-                                    @else
-                                        <span class="badge badge-orange">Alerta</span>
-                                    @endif
-                                </td>
-                                <td>{{ $h['detalle'] }}</td>
-                            </tr>
-                        @endforeach
-                    </table>
                 @endif
             </div>
         @endif

@@ -30,6 +30,9 @@ class DatosPdfAuditoria
         $decisiones = $registro->decisiones->map(fn (DecisionAuditoria $d): array => $this->decision($d, $zona))->values()->all();
         $ultima = $registro->decisiones->last();
         $distancia = $this->distanciaAlContrato($registro);
+        $revisionFotos = $this->revisionFotos($registro);
+        $hallazgos = $this->hallazgos($registro, $revisionFotos['hallazgos'] ?? []);
+        $deLaRevision = collect($revisionFotos['hallazgos'] ?? []);
 
         return [
             'registro' => $registro,
@@ -38,10 +41,12 @@ class DatosPdfAuditoria
             'empresa' => (string) (Company::query()->find($registro->company_id)?->nombre ?? ''),
             'logoProderi' => $this->archivoABase64(public_path('assets/image/LOGO PRODERI CON SLOGAN.png'), 'image/png'),
             'generado' => now()->timezone($zona)->format('d/m/Y h:i a'),
-            'hallazgos' => $this->hallazgos($registro),
+            'hallazgos' => $hallazgos,
+            'totalErrores' => (int) $registro->total_errores + $deLaRevision->where('severidad', 'error')->count(),
+            'totalAlertas' => (int) $registro->total_alertas + $deLaRevision->where('severidad', '!=', 'error')->count(),
             'requisitos' => $this->requisitos($registro),
             'grupos' => $this->grupos($registro),
-            'revisionFotos' => $this->revisionFotos($registro),
+            'revisionFotos' => $revisionFotos,
             'decisiones' => $decisiones,
             'ultimaDecision' => $decisiones === [] ? null : end($decisiones),
             'firma' => $ultima === null ? null : $this->firma($ultima, $zona),
@@ -54,12 +59,22 @@ class DatosPdfAuditoria
         ];
     }
 
-    /** @return array<int, array{severidad: string, mensaje: string}> */
-    private function hallazgos(SurveyRegistro $registro): array
+    /**
+     * Hallazgos de la auditoría y de la revisión de fotos en una sola lista, primero los errores.
+     *
+     * @param  array<int, array{severidad: string, detalle: string}>  $deLaRevision
+     * @return array<int, array{severidad: string, mensaje: string, origen: ?string}>
+     */
+    private function hallazgos(SurveyRegistro $registro, array $deLaRevision): array
     {
-        return collect($registro->hallazgos ?? [])
-            ->sortBy(fn (array $h): int => ($h['severidad'] ?? '') === 'error' ? 0 : 1)
-            ->map(fn (array $h): array => ['severidad' => $h['severidad'] ?? 'alerta', 'mensaje' => (string) ($h['mensaje'] ?? '')])
+        $deLaAuditoria = collect($registro->hallazgos ?? [])
+            ->map(fn (array $h): array => ['severidad' => $h['severidad'] ?? 'alerta', 'mensaje' => (string) ($h['mensaje'] ?? ''), 'origen' => null]);
+
+        $deLasFotos = collect($deLaRevision)
+            ->map(fn (array $h): array => ['severidad' => $h['severidad'] === 'error' ? 'error' : 'alerta', 'mensaje' => $h['detalle'], 'origen' => 'Revisión de fotos']);
+
+        return $deLaAuditoria->concat($deLasFotos)
+            ->sortBy(fn (array $h): int => $h['severidad'] === 'error' ? 0 : 1)
             ->values()->all();
     }
 
