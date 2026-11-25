@@ -47,6 +47,9 @@ class SurveyRegistroShow extends Component
 
     public string $comentarioDecision = '';
 
+    /** Con una decisión final el formulario queda oculto hasta que se pide cambiarla. */
+    public bool $cambiandoDecision = false;
+
     public function mount(SurveyRegistro $registro): void
     {
         $this->registro = $registro;
@@ -69,6 +72,19 @@ class SurveyRegistroShow extends Component
         Notification::make()->title('El registro y sus fotos se eliminaron')->success()->send();
 
         return $this->redirectRoute('operaciones.survey-auditoria.index', navigate: true);
+    }
+
+    public function cambiarDecision(): void
+    {
+        abort_unless(auth()->user()?->can('ordenes.revisar'), 403);
+
+        $this->cambiandoDecision = true;
+    }
+
+    public function cancelarCambioDeDecision(): void
+    {
+        $this->reset('conclusion', 'comentarioDecision', 'cambiandoDecision');
+        $this->resetErrorBag();
     }
 
     /** Registra la decisión como una ronda nueva del historial. */
@@ -98,7 +114,7 @@ class SurveyRegistroShow extends Component
             return;
         }
 
-        $this->reset('conclusion', 'comentarioDecision');
+        $this->reset('conclusion', 'comentarioDecision', 'cambiandoDecision');
         $this->resetErrorBag();
         $this->registro->unsetRelation('decisiones');
         $this->correccionesElegidas = $this->hallazgosCorregibles()->where('severidad', '!=', 'error')->keys()->values()->all();
@@ -220,6 +236,7 @@ class SurveyRegistroShow extends Component
             'sugerencia' => $this->sugerencia($registro),
             'correccionesPosibles' => $this->hallazgosCorregibles(),
             'puedeDecidir' => auth()->user()?->can('ordenes.revisar') ?? false,
+            'cerrado' => app(RegistradorDeDecision::class)->estaCerrado($registro),
             'ubicacionContrato' => $this->distanciaAlContrato($registro),
             'puedeEliminar' => auth()->user()?->can('survey.eliminar') ?? false,
             'puedeRevisarConIA' => auth()->user()?->can('ordenes.revisar') ?? false,

@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Registra la decisión de quien revisa un registro como una ronda nueva del historial.
- * «Se aprueba tras la corrección» solo se puede después de haber pedido correcciones.
+ * «Se aprueba tras la corrección» solo se puede después de haber pedido correcciones. Toda conclusión salvo pedir
+ * correcciones cierra el registro; cambiarla después exige un comentario con el motivo.
  */
 class RegistradorDeDecision
 {
@@ -56,10 +57,21 @@ class RegistradorDeDecision
     /** La última decisión pidió correcciones y todavía no se cerró con otra. */
     public function tieneCorreccionesPendientes(SurveyRegistro $registro): bool
     {
+        return $this->conclusionVigente($registro) === ConclusionAuditoria::AprobadaConCorrecciones;
+    }
+
+    /** El registro ya tiene una decisión final: cambiarla exige explicar por qué. */
+    public function estaCerrado(SurveyRegistro $registro): bool
+    {
+        return $this->conclusionVigente($registro)?->cierraElRegistro() ?? false;
+    }
+
+    private function conclusionVigente(SurveyRegistro $registro): ?ConclusionAuditoria
+    {
         return DecisionAuditoria::query()
             ->where('survey_registro_id', $registro->id)
             ->orderByDesc('ronda')
-            ->value('conclusion') === ConclusionAuditoria::AprobadaConCorrecciones;
+            ->value('conclusion');
     }
 
     /** @param  array<int, array<string, mixed>>  $correcciones */
@@ -69,6 +81,7 @@ class RegistradorDeDecision
             $conclusion === ConclusionAuditoria::AprobadaConCorrecciones && $correcciones === [] => ['correcciones', 'Elige al menos una corrección para pedir.'],
             $conclusion === ConclusionAuditoria::AprobadaTrasCorreccion && ! $this->tieneCorreccionesPendientes($registro) => ['conclusion', 'Solo se puede aprobar tras la corrección cuando antes se pidieron correcciones.'],
             $conclusion === ConclusionAuditoria::NoAprobada && blank($comentario) => ['comentario', 'Escribe el motivo por el que no se aprueba.'],
+            blank($comentario) && $this->estaCerrado($registro) => ['comentario', 'Escribe el motivo por el que cambias la decisión.'],
             mb_strlen((string) $comentario) > 1000 => ['comentario', 'El comentario no puede pasar de 1000 caracteres.'],
             default => null,
         };

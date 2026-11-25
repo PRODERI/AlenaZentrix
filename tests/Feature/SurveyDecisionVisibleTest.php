@@ -54,7 +54,8 @@ test('al registrar la decisión se queda en el mismo registro, avisa y actualiza
         ->assertDispatched('toast-show')
         ->assertSet('conclusion', '')
         ->assertDontSee('Sin decisión')
-        ->assertSee('Ronda 1');
+        ->assertSee('Registro cerrado con la decisión «Se aprueba»')
+        ->assertDontSee('Ronda 1');
 });
 
 test('anterior y siguiente llevan a los registros vecinos de la misma lista y se deshabilitan en los extremos', function () {

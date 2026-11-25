@@ -140,7 +140,7 @@ test('el detalle muestra la decisión vigente y el historial de rondas con sus c
 
     Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
         ->assertSee('Ronda 2: Se aprueba tras la corrección')
-        ->assertSee('Historial de rondas')->assertSee('Ronda 1 · Se aprueba solicitando correcciones')
+        ->assertSee('Historial de decisiones')->assertSee('Ronda 1 · Se aprueba solicitando correcciones')
         ->assertSee('Falta la foto de la fachada')->assertSee('Revisar fachada')->assertSee('Quedó corregida');
 });
 
@@ -148,7 +148,7 @@ test('el detalle de un registro sin decisión lo indica', function () {
     [$revisor, $registro] = revisorConRegistroAuditado();
 
     Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
-        ->assertSee('Sin decisión')->assertDontSee('Historial de rondas');
+        ->assertSee('Sin decisión')->assertDontSee('Historial de decisiones');
 });
 
 test('la lista muestra la decisión de cada registro y se puede filtrar por ella', function () {
@@ -187,7 +187,7 @@ test('el Excel usa la conclusión y el comentario de quien audita y, si no hay d
     app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::NoAprobada, [], 'No cumple', $revisor->id);
     expect(conclusionDeLaFila($registro->fresh()))->toBe('No se aprueba');
 
-    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], 'Se revisó de nuevo', $revisor->id);
     expect(conclusionDeLaFila($registro->fresh()))->toBe('Se aprueba');
 });
 
@@ -320,4 +320,80 @@ test('la lista principal muestra las ejecutadas y la otra vista las no ejecutada
 
     Livewire::withQueryParams(['vista' => 'cualquier-cosa'])->actingAs($revisor)->test(SurveyRegistrosIndex::class)
         ->assertSet('vista', 'ejecutadas');
+});
+
+test('con una decisión final el registro queda cerrado: no se ofrece el formulario ni se habla de rondas', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], 'Todo en orden', $revisor->id);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Registro cerrado con la decisión «Se aprueba»')
+        ->assertSee('Todo en orden')
+        ->assertSee('Cambiar decisión')
+        ->assertDontSee('Registrar decisión')
+        ->assertDontSee('Ronda 1');
+});
+
+test('pedir correcciones no cierra el registro: el formulario sigue abierto para la segunda decisión', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['mensaje' => 'Falta la foto de la fachada']], null, $revisor->id);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Registrar decisión')
+        ->assertDontSee('Cambiar decisión');
+});
+
+test('cambiar una decisión final exige el motivo y deja la anterior en el historial', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+
+    $pantalla = Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->call('cambiarDecision')
+        ->assertSee('Estás cambiando una decisión ya registrada')
+        ->assertSee('Registrar decisión');
+
+    $pantalla->set('conclusion', 'no_aprobada')->set('comentarioDecision', 'La foto del medidor es de otra visita')->call('registrarDecision')
+        ->assertHasNoErrors()
+        ->assertSee('Registro cerrado con la decisión «No se aprueba»')
+        ->assertSee('Ronda 2: No se aprueba');
+
+    expect($registro->decisiones()->pluck('conclusion')->all())->toBe([ConclusionAuditoria::Aprobada, ConclusionAuditoria::NoAprobada]);
+
+    $sinMotivo = Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->call('cambiarDecision')->set('conclusion', 'aprobada')->call('registrarDecision');
+    $sinMotivo->assertHasErrors(['comentarioDecision']);
+    expect(DecisionAuditoria::query()->count())->toBe(2);
+});
+
+test('cancelar el cambio vuelve a mostrar la decisión cerrada', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->call('cambiarDecision')->set('conclusion', 'no_aprobada')
+        ->call('cancelarCambioDeDecision')
+        ->assertSet('conclusion', '')
+        ->assertSee('Cambiar decisión')
+        ->assertDontSee('Registrar decisión');
+});
+
+test('el servicio también exige el motivo al cambiar una decisión final', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+
+    expect(fn () => $servicio->registrar($registro, ConclusionAuditoria::Aprobada, [], '  ', $revisor->id))
+        ->toThrow(ValidationException::class, 'Escribe el motivo por el que cambias la decisión.');
+});
+
+test('quien solo puede ver no tiene el botón de cambiar la decisión', function () {
+    [$lector, $registro] = revisorConRegistroAuditado('Lector');
+    $revisor = User::factory()->create(['company_id' => $lector->company_id]);
+    $revisor->assignRole('Coordinador');
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
+
+    Livewire::actingAs($lector)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Registro cerrado con la decisión «Se aprueba»')
+        ->assertDontSee('Cambiar decisión')
+        ->call('cambiarDecision')->assertForbidden();
 });

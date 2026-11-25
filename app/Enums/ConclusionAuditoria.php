@@ -32,6 +32,12 @@ enum ConclusionAuditoria: string
         };
     }
 
+    /** Toda conclusión cierra el registro salvo pedir correcciones, que espera una segunda decisión. */
+    public function cierraElRegistro(): bool
+    {
+        return $this !== self::AprobadaConCorrecciones;
+    }
+
     /** @return array<string, string> valor => etiqueta */
     public static function opciones(): array
     {
