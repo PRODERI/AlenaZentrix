@@ -250,19 +250,6 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ),
             ])
             ->headerActions([
-                Action::make('sincronizar_survey')
-                    ->label(fn (): string => $this->sincronizacionEnCurso() ? 'Sincronizando…' : 'Sincronizar registros')
-                    ->icon('heroicon-o-arrow-path')
-                    ->color('primary')
-                    ->visible(fn (): bool => $this->puedeAsignar())
-                    ->disabled(fn (): bool => $this->sincronizacionEnCurso() || $this->segundosDeEsperaParaSincronizar() > 0)
-                    ->action(fn () => $this->iniciarSincronizacion()),
-                Action::make('dashboard')
-                    ->label('Dashboard')
-                    ->icon('heroicon-o-chart-bar')
-                    ->color('gray')
-                    ->visible(fn (): bool => $this->puedeExportar())
-                    ->url(fn (): string => route('operaciones.survey-auditoria.dashboard')),
                 Action::make('exportar_excel')
                     ->label('Exportar Excel')
                     ->icon('heroicon-o-arrow-down-tray')
@@ -427,6 +414,28 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     {
         return $registro->correccion_recibida_en !== null
             && $registro->ultimaDecision?->conclusion === ConclusionAuditoria::AprobadaConCorrecciones;
+    }
+
+    /** Va junto a las pestañas Ejecutadas / No ejecutadas, no en la barra de la tabla. */
+    public function sincronizarSurveyAction(): Action
+    {
+        return Action::make('sincronizarSurvey')
+            ->label(fn (): string => $this->sincronizacionEnCurso() ? 'Sincronizando…' : 'Sincronizar registros')
+            ->icon('heroicon-o-arrow-path')
+            ->color('primary')
+            ->visible(fn (): bool => $this->puedeAsignar())
+            ->disabled(fn (): bool => $this->sincronizacionEnCurso() || $this->segundosDeEsperaParaSincronizar() > 0)
+            ->action(fn () => $this->iniciarSincronizacion());
+    }
+
+    public function dashboardAction(): Action
+    {
+        return Action::make('dashboard')
+            ->label('Dashboard')
+            ->icon('heroicon-o-chart-bar')
+            ->color('gray')
+            ->visible(fn (): bool => $this->puedeExportar())
+            ->url(fn (): string => route('operaciones.survey-auditoria.dashboard'));
     }
 
     private function puedeAsignar(): bool

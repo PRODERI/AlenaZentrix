@@ -196,7 +196,7 @@ test('el botón lanza la sincronización en segundo plano', function () {
 
     Livewire::actingAs($user)
         ->test(SurveyRegistrosIndex::class)
-        ->callTableAction('sincronizar_survey')
+        ->callAction('sincronizarSurvey')
         ->assertNotified('Sincronización iniciada');
 
     Queue::assertPushed(SincronizarSurvey123Job::class, fn ($job) => $job->companyId === $empresa);
@@ -210,7 +210,7 @@ test('el botón no lanza otra mientras hay una en curso ni durante la espera', f
 
     Livewire::actingAs($user)
         ->test(SurveyRegistrosIndex::class)
-        ->assertTableActionDisabled('sincronizar_survey');
+        ->assertActionDisabled('sincronizarSurvey');
 
     Queue::assertNothingPushed();
 });
@@ -223,7 +223,7 @@ test('el botón queda deshabilitado durante el tiempo de espera', function () {
 
     Livewire::actingAs($user)
         ->test(SurveyRegistrosIndex::class)
-        ->assertTableActionDisabled('sincronizar_survey')
+        ->assertActionDisabled('sincronizarSurvey')
         ->assertSee('Podrás volver a sincronizar en');
 });
 
@@ -233,7 +233,21 @@ test('el botón no aparece sin permiso para crear órdenes', function () {
 
     Livewire::actingAs($user)
         ->test(SurveyRegistrosIndex::class)
-        ->assertTableActionHidden('sincronizar_survey');
+        ->assertActionHidden('sincronizarSurvey')
+        ->assertActionHidden('dashboard');
+});
+
+test('sincronizar y dashboard van junto a las pestañas, no en la barra de la tabla', function () {
+    [$user] = coordinadorParaSincronizar();
+
+    Livewire::actingAs($user)
+        ->test(SurveyRegistrosIndex::class)
+        ->assertActionVisible('sincronizarSurvey')
+        ->assertActionVisible('dashboard')
+        ->assertActionHasUrl('dashboard', route('operaciones.survey-auditoria.dashboard'))
+        ->assertSeeHtmlInOrder(['data-test="selector-de-vista"', 'Sincronizar registros', 'Dashboard', 'data-test="estado-sincronizacion"'])
+        ->assertTableActionDoesNotExist('sincronizar_survey')
+        ->assertTableActionDoesNotExist('dashboard');
 });
 
 test('la franja muestra el avance mientras sincroniza y se actualiza sola', function () {
