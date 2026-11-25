@@ -36,7 +36,9 @@ function simularSurveyParaElJob(array $features = []): void
         'https://services.test/FeatureServer/0' => Http::response([
             'objectIdField' => 'objectid', 'globalIdField' => 'globalid',
             'editFieldsInfo' => ['editDateField' => 'EditDate', 'creationDateField' => 'CreationDate'],
-            'fields' => [],
+            'fields' => [
+                ['name' => 'actividad', 'alias' => '¿Qué actividad va a ejecutar?', 'domain' => ['codedValues' => [['code' => 'suspension', 'name' => 'Suspensión']]]],
+            ],
         ]),
         'https://services.test/FeatureServer/0/query' => Http::response(['features' => $features]),
         'https://services.test/FeatureServer/0/queryAttachments' => Http::response(['attachmentGroups' => []]),
@@ -46,7 +48,7 @@ function simularSurveyParaElJob(array $features = []): void
 function registroDeSurvey(int $id): array
 {
     return [
-        'attributes' => ['objectid' => $id, 'globalid' => "g-{$id}", 'EditDate' => 1_763_600_000_000, 'CreationDate' => 1_763_500_000_000],
+        'attributes' => ['objectid' => $id, 'globalid' => "g-{$id}", 'actividad' => 'suspension', 'EditDate' => 1_763_600_000_000, 'CreationDate' => 1_763_500_000_000],
         'geometry' => ['x' => -75.48, 'y' => 10.40],
     ];
 }
