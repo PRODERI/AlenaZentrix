@@ -36,8 +36,8 @@ QUÉ ES CADA FOTO (campo del formulario)
 - foto_actividad2 («durante»): el técnico trabajando o el dispositivo en proceso de instalación.
 - foto_actividad3 («después»): el resultado final, con la suspensión ya hecha (tapón, dispositivo captor, sonda o Caps instalados).
 - foto_actividad: en el formulario anterior era una sola foto de la actividad, sin momento definido; vale cualquiera de los tres momentos.
-- foto_sonda_suspension: la sonda (dispositivo IPS o CTS) instalada, con su número o serie visible.
-- foto_caps_suspension: el Caps instalado, con su número visible.
+- foto_sonda_suspension: la sonda (dispositivo IPS o CTS), con su número grabado visible. En el dispositivo CTS es una pieza metálica redonda, tipo disco, con el número grabado.
+- foto_caps_suspension: el Caps. Es una varilla delgada y negra, con un anillo dorado (latón) en la punta donde va grabada una C seguida del número (por ejemplo, C119).
 Para cada foto di qué muestra realmente («muestra»: fachada, medidor, ivt, actividad, sonda, caps u otro) y si corresponde al campo en que se subió.
 
 QUÉ DEBE VERSE SEGÚN EL MÉTODO (solo si la suspensión se ejecutó)
@@ -59,7 +59,7 @@ QUÉ VERIFICAR
 4. Lectura del medidor: cuenta SOLO los dígitos negros (los enteros), de izquierda a derecha. Los dígitos con marco o fondo ROJO son decimales: NO los leas, no los incluyas y no los uses para comparar, aunque se vean claros. Ejemplo: si ves 0 0 1 2 3 en negro y 4 5 en rojo, la lectura es 00123 y el 45 se ignora. Compara sin tener en cuenta los ceros a la izquierda (00123 es lo mismo que 123). Si no distingues dónde terminan los negros y empiezan los rojos, responde null en la lectura y dilo en la observación en lugar de adivinar.
 5. Sonda y Caps (solo con método de sonda): lee el número visible en el dispositivo de cada foto y compáralo con la serie reportada.
    - SONDA: su serie son los DOS PRIMEROS dígitos del número que se ve en el dispositivo. Ejemplo: si se ve 119, la serie de la sonda es 11. Compara solo esos dos dígitos con la serie reportada de la sonda; el resto de los dígitos no cuenta para la sonda. Si se ve 119 y se reportó 11, coincide.
-   - CAPS: compara el número completo que se ve con la serie reportada del Caps.
+   - CAPS: el número grabado empieza con la letra C (C119); compara solo los dígitos, sin la C, con la serie reportada del Caps. Si se ve C119 y se reportó 119 (o C119), coincide.
    - Solo es un error cuando el número se lee con claridad y la serie no coincide con lo reportado según estas reglas.
    - Si no se alcanza a leer, responde null y señala una alerta de legibilidad.
 6. IVT: lee el número de OT y el contrato y compáralos con el registro. Una diferencia clara es un error.
@@ -150,7 +150,7 @@ TXT;
         // Vincula cada número de foto del veredicto con la foto real, para poder usar el veredicto después.
         $veredicto['mapa_de_fotos'] = $mapaDeFotos;
         $veredicto['hallazgos'] = self::bajarCorregibles((array) ($veredicto['hallazgos'] ?? []));
-        $veredicto = self::corregirSerieDeSonda($veredicto, $registro);
+        $veredicto = self::corregirSeriesDeSondaYCaps($veredicto, $registro);
 
         $entrada = (int) $respuesta->json('usage.prompt_tokens');
         $salida = (int) $respuesta->json('usage.completion_tokens');
@@ -190,27 +190,40 @@ TXT;
     }
 
     /**
-     * Respaldo de las instrucciones: la serie de la sonda son los dos primeros dígitos del número que se ve en el dispositivo
-     * (se ve 119, la sonda es 11). Si lo que la IA leyó empieza por la serie reportada de la sonda, coincide aunque la IA
-     * lo haya marcado como distinto: se corrige la coincidencia y los errores sobre la sonda bajan a alerta.
+     * Respaldo de las instrucciones. La serie de la sonda son los dos primeros dígitos del número que se ve en el dispositivo
+     * (se ve 119, la sonda es 11) y la del Caps son los dígitos que siguen a la C (C119). Si lo que la IA leyó cumple eso,
+     * coincide aunque la IA lo haya marcado como distinto: se corrige la coincidencia y bajan del veredicto los errores
+     * sobre ese dispositivo.
      *
      * @param  array<string, mixed>  $veredicto
      * @return array<string, mixed>
      */
-    public static function corregirSerieDeSonda(array $veredicto, SurveyRegistro $registro): array
+    public static function corregirSeriesDeSondaYCaps(array $veredicto, SurveyRegistro $registro): array
     {
         $digitos = fn (mixed $v): string => preg_replace('/\D/', '', (string) $v);
         $leidos = (array) ($veredicto['datos_leidos'] ?? []);
-        $reportada = $digitos($registro->serie_sonda);
-        $leida = $digitos($leidos['serie_sonda'] ?? null);
+        $sondaReportada = $digitos($registro->serie_sonda);
+        $sondaLeida = $digitos($leidos['serie_sonda'] ?? null);
+        $capsReportado = $digitos($registro->serie_caps);
+        $capsLeido = $digitos($leidos['serie_caps'] ?? null);
 
-        if (strlen($reportada) < 2 || strlen($leida) <= strlen($reportada) || ! str_starts_with($leida, $reportada) || ($leidos['sonda_coincide'] ?? null) === true) {
+        $sondaCoincide = strlen($sondaReportada) >= 2 && strlen($sondaLeida) > strlen($sondaReportada)
+            && str_starts_with($sondaLeida, $sondaReportada) && ($leidos['sonda_coincide'] ?? null) !== true;
+        $capsCoincide = $capsReportado !== '' && $capsLeido === $capsReportado && ($leidos['caps_coincide'] ?? null) !== true;
+
+        if (! $sondaCoincide && ! $capsCoincide) {
             return $veredicto;
         }
 
-        $leidos['sonda_coincide'] = true;
+        $sondaCoincide && $leidos['sonda_coincide'] = true;
+        $capsCoincide && $leidos['caps_coincide'] = true;
         $veredicto['datos_leidos'] = $leidos;
-        $veredicto['hallazgos'] = array_values(array_filter((array) ($veredicto['hallazgos'] ?? []), fn (array $h): bool => ! (($h['severidad'] ?? null) === 'error' && preg_match('/sonda/', Str::lower(Str::ascii((string) ($h['detalle'] ?? '')))) === 1)));
+
+        $dispositivos = implode('|', array_filter([$sondaCoincide ? 'sonda' : null, $capsCoincide ? 'caps' : null]));
+        $veredicto['hallazgos'] = array_values(array_filter(
+            (array) ($veredicto['hallazgos'] ?? []),
+            fn (array $h): bool => ! (($h['severidad'] ?? null) === 'error' && preg_match('/'.$dispositivos.'/', Str::lower(Str::ascii((string) ($h['detalle'] ?? '')))) === 1),
+        ));
 
         return $veredicto;
     }
