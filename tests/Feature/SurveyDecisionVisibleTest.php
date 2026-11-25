@@ -37,7 +37,7 @@ test('la decisión se renderiza antes que las fotos del técnico y el formulario
     $registro = registroDeSurvey($usuario, '2026-11-10 10:00:00');
 
     Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $registro])
-        ->assertSeeInOrder(['Hallazgos de la auditoría', 'Decisión de la auditoría', 'Registrar decisión', 'Fotos requeridas', 'Datos reportados por el técnico', 'Fotos del técnico'])
+        ->assertSeeInOrder(['Decisión de la auditoría', 'Registrar decisión', 'Fotos requeridas', 'Hallazgos de la auditoría', 'Datos reportados por el técnico', 'Fotos del técnico'])
         ->set('conclusion', 'aprobada')->call('registrarDecision')->assertHasNoErrors();
 
     expect(DecisionAuditoria::query()->count())->toBe(1);

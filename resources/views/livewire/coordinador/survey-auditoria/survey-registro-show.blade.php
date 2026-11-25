@@ -41,31 +41,8 @@
     </div>
 
     <div class="grid items-start gap-5 lg:grid-cols-3">
-        {{-- Columna lateral: hallazgos y decisión siempre a la vista --}}
+        {{-- Columna lateral: la decisión siempre a la vista --}}
         <div class="space-y-5 lg:sticky lg:top-4 lg:order-2 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto" data-test="panel-decision">
-            <div class="{{ $tarjeta }}">
-                <h3 class="mb-2 text-base font-semibold text-zinc-900 dark:text-white">Hallazgos de la auditoría</h3>
-                <div class="mb-3 flex flex-wrap gap-2">
-                    <span class="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">{{ $registro->total_errores }} {{ $registro->total_errores === 1 ? 'error' : 'errores' }}</span>
-                    <span class="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{{ $registro->total_alertas }} {{ $registro->total_alertas === 1 ? 'alerta' : 'alertas' }}</span>
-                    <span class="inline-flex rounded-full bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{{ $registro->estado->label() }}</span>
-                </div>
-                @if ($registro->auditado_en === null)
-                    <flux:text class="text-sm">Este registro todavía no se ha auditado.</flux:text>
-                @elseif ($hallazgos->isEmpty())
-                    <flux:text class="text-sm">Sin hallazgos: el registro cumple todas las reglas.</flux:text>
-                @else
-                    <ul class="space-y-2 text-sm">
-                        @foreach ($hallazgos as $hallazgo)
-                            <li class="flex gap-2">
-                                <span class="{{ $hallazgo['severidad'] === 'error' ? 'text-red-600' : 'text-amber-600' }} shrink-0 font-semibold">{{ $hallazgo['severidad'] === 'error' ? 'Error' : 'Alerta' }}</span>
-                                <span class="text-zinc-700 dark:text-zinc-300">{{ $hallazgo['mensaje'] }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-            </div>
-
         @php $vigente = $decisiones->last(); @endphp
         <div class="{{ $tarjeta }}">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -128,11 +105,14 @@
                             @endif
                         </div>
                         @if ($sugerencia['motivos'])
-                            <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-zinc-700 dark:text-zinc-300">
-                                @foreach ($sugerencia['motivos'] as $motivo)
-                                    <li>{{ $motivo }}</li>
-                                @endforeach
-                            </ul>
+                            <details class="mt-2 text-xs text-zinc-700 dark:text-zinc-300">
+                                <summary class="cursor-pointer font-medium">Ver motivos ({{ count($sugerencia['motivos']) }})</summary>
+                                <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                                    @foreach ($sugerencia['motivos'] as $motivo)
+                                        <li>{{ $motivo }}</li>
+                                    @endforeach
+                                </ul>
+                            </details>
                         @else
                             <flux:text class="mt-1 text-xs">No hay errores ni alertas.</flux:text>
                         @endif
@@ -205,6 +185,30 @@
 
         {{-- Columna principal --}}
         <div class="space-y-5 lg:order-1 lg:col-span-2">
+            {{-- Hallazgos de la auditoría: lo primero que se lee --}}
+            <div class="{{ $tarjeta }}">
+                <h3 class="mb-2 text-base font-semibold text-zinc-900 dark:text-white">Hallazgos de la auditoría</h3>
+                <div class="mb-3 flex flex-wrap gap-2">
+                    <span class="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800 dark:bg-red-900/30 dark:text-red-300">{{ $registro->total_errores }} {{ $registro->total_errores === 1 ? 'error' : 'errores' }}</span>
+                    <span class="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{{ $registro->total_alertas }} {{ $registro->total_alertas === 1 ? 'alerta' : 'alertas' }}</span>
+                    <span class="inline-flex rounded-full bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{{ $registro->estado->label() }}</span>
+                </div>
+                @if ($registro->auditado_en === null)
+                    <flux:text class="text-sm">Este registro todavía no se ha auditado.</flux:text>
+                @elseif ($hallazgos->isEmpty())
+                    <flux:text class="text-sm">Sin hallazgos: el registro cumple todas las reglas.</flux:text>
+                @else
+                    <ul class="space-y-2 text-sm">
+                        @foreach ($hallazgos as $hallazgo)
+                            <li class="flex gap-2">
+                                <span class="{{ $hallazgo['severidad'] === 'error' ? 'text-red-600' : 'text-amber-600' }} shrink-0 font-semibold">{{ $hallazgo['severidad'] === 'error' ? 'Error' : 'Alerta' }}</span>
+                                <span class="text-zinc-700 dark:text-zinc-300">{{ $hallazgo['mensaje'] }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+
             {{-- Datos reportados por el técnico --}}
             <div class="{{ $tarjeta }}">
                 <h3 class="mb-3 text-base font-semibold text-zinc-900 dark:text-white">Datos reportados por el técnico</h3>
