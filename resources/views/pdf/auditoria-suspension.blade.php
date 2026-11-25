@@ -101,6 +101,71 @@
             margin-bottom: 2px;
         }
 
+        .footer-legal {
+            font-size: 6pt;
+            line-height: 1.25;
+            text-align: justify;
+        }
+
+        .hallazgos-box {
+            border: 2px solid #003E72;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin: 6px 0;
+            background-color: #f0f4f9;
+        }
+
+        .hallazgos-contadores {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 8px;
+        }
+
+        .hallazgos-contadores td {
+            width: 33.33%;
+            text-align: center;
+            padding: 4px;
+        }
+
+        .contador-numero {
+            font-size: 22pt;
+            font-weight: bold;
+        }
+
+        .contador-etiqueta {
+            font-size: 7.5pt;
+            font-weight: bold;
+            color: #64748b;
+        }
+
+        .hallazgo-item {
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-left: 5px solid #64748b;
+            border-radius: 4px;
+            padding: 6px 9px;
+            margin-bottom: 5px;
+            font-size: 9pt;
+            line-height: 1.3;
+            page-break-inside: avoid;
+        }
+
+        .hallazgo-item-error {
+            border-left-color: #ef4444;
+        }
+
+        .hallazgo-item-alerta {
+            border-left-color: #f97316;
+        }
+
+        .hallazgo-sin {
+            font-size: 9pt;
+            font-weight: bold;
+            color: #047857;
+            text-align: center;
+            padding: 6px;
+        }
+
         .content {
             margin-top: 10px;
         }
@@ -408,9 +473,9 @@
     <div class="header-separator"></div>
 
     <div class="footer">
-        <div class="footer-line">Informe de Auditoría de Suspensión — Uso Interno y Confidencial</div>
-        <div>© {{ date('Y') }} AlenaZentrix / PRODERI S.A.S. — Todos los derechos reservados</div>
-        <div>Este documento contiene información confidencial protegida por las leyes de propiedad intelectual</div>
+        <div class="footer-line">PRODERI S.A.S. — Documento confidencial de uso exclusivo para la finalidad con que fue entregado</div>
+        <div class="footer-legal">Contiene información y datos personales protegidos por la Ley 1581 de 2012 (protección de datos personales) y por la Ley 23 de 1982 (derechos de autor). Se prohíbe su reproducción, divulgación, cesión o uso para fines distintos, total o parcial, sin autorización escrita de PRODERI S.A.S. El uso indebido de esta información genera responsabilidad civil y penal.</div>
+        <div class="footer-legal">© {{ date('Y') }} PRODERI S.A.S. Todos los derechos reservados.</div>
     </div>
 
     <script type="text/php">
@@ -495,37 +560,39 @@
             </table>
         </div>
 
-        {{-- Resultado de la auditoría automática --}}
-        <div class="section">
-            <div class="section-title">{{ ++$n }}. RESULTADO DE LA AUDITORÍA AUTOMÁTICA</div>
+        {{-- Hallazgos de la auditoría --}}
+        <div class="section-largo">
+            <div class="section-title">{{ ++$n }}. HALLAZGOS DE LA AUDITORÍA</div>
             @if ($registro->auditado_en === null)
                 <div class="content-box muted">Todavía no se ha auditado.</div>
             @else
-                <table class="resumen-tabla">
-                    <tr>
-                        <td>Errores: <span class="badge badge-red">{{ (int) $registro->total_errores }}</span></td>
-                        <td>Alertas: <span class="badge badge-orange">{{ (int) $registro->total_alertas }}</span></td>
-                        <td>Estado: <span class="badge badge-blue">{{ $registro->estado?->label() ?? '—' }}</span></td>
-                    </tr>
-                </table>
-                @if (count($hallazgos) > 0)
-                    <table class="lista">
-                        @foreach ($hallazgos as $h)
-                            <tr>
-                                <td class="lista-badge">
-                                    @if (($h['severidad'] ?? '') === 'error')
-                                        <span class="badge badge-red">Error</span>
-                                    @else
-                                        <span class="badge badge-orange">Alerta</span>
-                                    @endif
-                                </td>
-                                <td>{{ $h['mensaje'] }}</td>
-                            </tr>
-                        @endforeach
+                <div class="hallazgos-box">
+                    <table class="hallazgos-contadores">
+                        <tr>
+                            <td>
+                                <div class="contador-numero" style="color:#ef4444;">{{ (int) $registro->total_errores }}</div>
+                                <div class="contador-etiqueta">ERRORES</div>
+                            </td>
+                            <td>
+                                <div class="contador-numero" style="color:#f97316;">{{ (int) $registro->total_alertas }}</div>
+                                <div class="contador-etiqueta">ALERTAS</div>
+                            </td>
+                            <td>
+                                <div style="padding-top:8px;"><span class="badge badge-blue">{{ $registro->estado?->label() ?? '—' }}</span></div>
+                                <div class="contador-etiqueta" style="margin-top:4px;">ESTADO</div>
+                            </td>
+                        </tr>
                     </table>
-                @else
-                    <div class="content-box">Sin hallazgos.</div>
-                @endif
+                    @forelse ($hallazgos as $h)
+                        @php $esError = ($h['severidad'] ?? '') === 'error'; @endphp
+                        <div class="hallazgo-item {{ $esError ? 'hallazgo-item-error' : 'hallazgo-item-alerta' }}">
+                            <span class="badge {{ $esError ? 'badge-red' : 'badge-orange' }}">{{ $esError ? 'Error' : 'Alerta' }}</span>
+                            &nbsp;{{ $h['mensaje'] }}
+                        </div>
+                    @empty
+                        <div class="hallazgo-sin">La auditoría no encontró errores ni alertas.</div>
+                    @endforelse
+                </div>
             @endif
         </div>
 
@@ -672,11 +739,11 @@
             </div>
         @endif
 
-        {{-- Decisión de la auditoría --}}
+        {{-- Conclusión de la auditoría --}}
         <div class="section-largo">
-            <div class="section-title">{{ ++$n }}. DECISIÓN DE LA AUDITORÍA</div>
+            <div class="section-title">{{ ++$n }}. CONCLUSIÓN DE LA AUDITORÍA</div>
             @if ($ultimaDecision === null)
-                <div class="content-box muted">Sin decisión registrada.</div>
+                <div class="content-box muted">Sin conclusión registrada.</div>
             @else
                 <div class="decision-box">
                     <span class="badge badge-grande" style="{{ $badgeDecision($ultimaDecision['color'] ?? null) }}">{{ $ultimaDecision['conclusion'] }}</span>
@@ -698,7 +765,7 @@
                 </div>
 
                 @if (count($decisiones) > 1)
-                    <div class="sub-title">Historial de rondas</div>
+                    <div class="sub-title">Historial de conclusiones</div>
                     <table class="tabla-tecnica">
                         <tr>
                             <th style="width:38px;">Ronda</th>
@@ -746,7 +813,7 @@
                         <div class="firma-meta"><strong>Correo electrónico:</strong> {{ $firma['email'] }}</div>
                     @endif
                     <div style="margin-top:8px;">
-                        <div class="firma-meta"><strong>Fecha de la decisión:</strong> {{ $firma['fecha'] }}</div>
+                        <div class="firma-meta"><strong>Fecha de la conclusión:</strong> {{ $firma['fecha'] }}</div>
                     </div>
                 </div>
             </div>
