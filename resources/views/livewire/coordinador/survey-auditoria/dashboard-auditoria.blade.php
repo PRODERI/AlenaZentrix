@@ -29,7 +29,7 @@
                 @endforeach
             </flux:select>
 
-            <flux:select wire:model.live="revisionIa" label="Revisión con IA">
+            <flux:select wire:model.live="revisionIa" label="Revisión de fotos">
                 <flux:select.option value="">Todas</flux:select.option>
                 @foreach (\App\Exports\SurveyAuditoria\FiltrosSurveyExportacion::REVISIONES_IA as $valor => $etiqueta)
                     <flux:select.option value="{{ $valor }}">{{ $etiqueta }}</flux:select.option>

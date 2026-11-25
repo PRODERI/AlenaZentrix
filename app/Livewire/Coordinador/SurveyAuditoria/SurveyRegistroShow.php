@@ -172,7 +172,7 @@ class SurveyRegistroShow extends Component
             ->mapWithKeys(fn (array $h): array => [md5(($h['regla'] ?? '').'|'.($h['campo'] ?? '').'|'.($h['mensaje'] ?? '')) => $h]);
     }
 
-    /** Pide a la IA una revisión de las fotos y la guarda como sugerencia; no cambia la auditoría. */
+    /** Pide una revisión automática de las fotos y la guarda como sugerencia; no cambia la auditoría. */
     public function revisarConIA(RevisorFotosIA $revisor): void
     {
         abort_unless(auth()->user()?->can('ordenes.revisar'), 403);
@@ -180,15 +180,15 @@ class SurveyRegistroShow extends Component
         try {
             $revisor->revisarYGuardar($this->registro, auth()->id());
         } catch (Throwable $e) {
-            Flux::toast(heading: 'No se pudo revisar con IA', text: $e->getMessage(), variant: 'danger');
+            Flux::toast(heading: 'No se pudo revisar las fotos', text: $e->getMessage(), variant: 'danger');
 
             return;
         }
 
-        Flux::toast(text: 'Revisión con IA guardada.', variant: 'success');
+        Flux::toast(text: 'Revisión de fotos guardada.', variant: 'success');
     }
 
-    /** Guarda lo que opina una persona de la última revisión de la IA: de acuerdo o en desacuerdo. */
+    /** Guarda lo que opina una persona de la última revisión: de acuerdo o en desacuerdo. */
     public function evaluarRevisionIA(string $evaluacion): void
     {
         abort_unless(auth()->user()?->can('ordenes.revisar'), 403);

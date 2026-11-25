@@ -42,7 +42,7 @@ test('con un error de la auditoría se sugiere no aprobar', function () {
 test('un error que solo trae la IA también pesa', function () {
     $s = sugerirPara(registroConHallazgos([]), ['hallazgos' => [['severidad' => 'error', 'detalle' => 'Foto repetida.']]]);
 
-    expect($s['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)->and($s['motivos'])->toBe(['IA: Foto repetida.']);
+    expect($s['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)->and($s['motivos'])->toBe(['Revisión de fotos: Foto repetida.']);
 });
 
 test('con solo alertas se sugiere aprobar pidiendo correcciones', function () {

@@ -179,17 +179,26 @@ test('el filtro usa la decisión vigente: tras cerrarla con la corrección, ya n
         ->filterTable('decision', 'aprobada_tras_correccion')->assertCanSeeTableRecords([$registro]);
 });
 
-test('el Excel usa la decisión registrada y, si no hay, la propuesta por los hallazgos', function () {
+test('el Excel usa la conclusión y el comentario de quien audita y, si no hay decisión, los deja vacíos', function () {
     [$revisor, $registro] = revisorConRegistroAuditado();
 
-    $propuesta = conclusionDeLaFila($registro);
-    expect($propuesta)->toBeIn(['Se aprueba', 'Se aprueba solicitando correcciones', 'No se aprueba']);
+    expect(conclusionDeLaFila($registro))->toBeNull();
 
     app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::NoAprobada, [], 'No cumple', $revisor->id);
     expect(conclusionDeLaFila($registro->fresh()))->toBe('No se aprueba');
 
     app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id);
     expect(conclusionDeLaFila($registro->fresh()))->toBe('Se aprueba');
+});
+
+test('el resumen del Excel es el comentario de quien audita y no el de la revisión automática', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $registro->revisionesIA()->create(['con_observaciones' => true, 'veredicto' => ['resumen' => 'TEXTO AUTOMATICO'], 'detalle_imagen' => 'high', 'instrucciones_hash' => sha1('x'), 'fotos' => 1, 'tokens_entrada' => 1, 'tokens_salida' => 1, 'modelo' => 'gpt-4o']);
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::NoAprobada, [], 'Comentario del auditor', $revisor->id);
+
+    $fila = (new HojaAuditoriaExport(SurveyRegistro::query()))->map($registro->fresh()->load(['ultimaRevisionIA', 'ultimaDecision']));
+
+    expect($fila)->toContain('Comentario del auditor')->not->toContain('TEXTO AUTOMATICO');
 });
 
 test('la lista desplegable del Excel trae las cuatro opciones y coincide con las etiquetas de la plataforma', function () {
@@ -286,7 +295,7 @@ test('en el detalle la decisión va después de la revisión de las fotos con IA
     [$revisor, $registro] = revisorConRegistroAuditado();
 
     Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
-        ->assertSeeInOrder(['Revisión de fotos con IA', 'Decisión de la auditoría', 'Registrar decisión']);
+        ->assertSeeInOrder(['Revisión de fotos', 'Decisión de la auditoría', 'Registrar decisión']);
 });
 
 test('la lista principal muestra las ejecutadas y la otra vista las no ejecutadas, con el motivo y el conteo sin decisión', function () {

@@ -145,7 +145,7 @@ class HojaInformeExport implements FromArray, WithCharts, WithColumnWidths, With
 
         $visitas = $this->visitas->consulta()->reorder()->toBase()->count();
 
-        $this->seccion($agregar(['Asignación a campo y revisión con IA']));
+        $this->seccion($agregar(['Asignación a campo y revisión de fotos']));
         $this->tarjetasEn($agregar, [
             ['Pendientes por asignar', (int) ($porEstado[EstadoSurveyRegistro::Pendiente->value] ?? 0), 'B7791F'],
             ['Asignados a campo', (int) ($porEstado[EstadoSurveyRegistro::Asignado->value] ?? 0), '3F7D20'],
@@ -206,8 +206,8 @@ class HojaInformeExport implements FromArray, WithCharts, WithColumnWidths, With
             'Auditoría: una fila por registro, con el formato de Libro1. Cada columna «Validar ▸» dice OK o el hallazgo de esa variable.',
             'Una fila roja tiene errores y una amarilla tiene alertas; la última columna resume el estado de la fila.',
             'Visitas de auditoría: lo que reportó el técnico frente a lo que encontró el auditor en campo, variable por variable.',
-            'Revisión IA: sugerencia automática sobre las fotos. No cambia el resultado de la auditoría; la decisión es de una persona.',
-            'Conclusión: propuesta automática según los hallazgos (sin hallazgos, se aprueba; solo alertas, se aprueba solicitando correcciones; con errores, no se aprueba). Se puede cambiar con la lista de cada fila.',
+            'Revisión: sugerencia automática sobre las fotos. No cambia el resultado de la auditoría; la decisión es de una persona.',
+            'Resumen y Conclusión: los registra quien audita (comentario y decisión). Si la fila no tiene decisión registrada, se pueden llenar con la lista de cada fila.',
             'Resumen: cifras por técnico, por regla y por resultado de las visitas. Todas las fechas están en hora de Colombia.',
         ] as $nota) {
             $fila = $agregar([$nota]);
@@ -429,9 +429,9 @@ class HojaInformeExport implements FromArray, WithCharts, WithColumnWidths, With
         $sinObservaciones = $base()->whereHas('ultimaRevisionIA', fn ($q) => $q->where('con_observaciones', false))->count();
 
         return [
-            ['IA: sin revisar', $total - $conRevision, EstiloDeInforme::GRIS_TEXTO],
-            ['IA: sin observaciones', $sinObservaciones, '3F7D20'],
-            ['IA: con observaciones', $conObservaciones, 'B7791F'],
+            ['Revisión: sin revisar', $total - $conRevision, EstiloDeInforme::GRIS_TEXTO],
+            ['Revisión: sin observaciones', $sinObservaciones, '3F7D20'],
+            ['Revisión: con observaciones', $conObservaciones, 'B7791F'],
         ];
     }
 

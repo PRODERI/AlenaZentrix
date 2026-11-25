@@ -86,7 +86,7 @@ final class FiltrosSurveyExportacion
         }
 
         if ($this->revisionIa !== null) {
-            $lineas[] = 'Revisión con IA: '.mb_strtolower(self::REVISIONES_IA[$this->revisionIa] ?? $this->revisionIa);
+            $lineas[] = 'Revisión de fotos: '.mb_strtolower(self::REVISIONES_IA[$this->revisionIa] ?? $this->revisionIa);
         }
 
         if (filled($this->categoria)) {
