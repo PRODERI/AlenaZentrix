@@ -51,14 +51,23 @@ class Survey123Sincronizador
 
         $mapeador = new Survey123Mapeador($this->cliente->metadatos());
 
-        $where = $desde
-            ? "{$mapeador->campoEdicion()} >= timestamp '{$desde->copy()->utc()->format('Y-m-d H:i:s')}'"
-            : '1=1';
+        $condiciones = array_filter([
+            $desde ? "{$mapeador->campoEdicion()} >= timestamp '{$desde->copy()->utc()->format('Y-m-d H:i:s')}'" : null,
+            $mapeador->filtroSoloSuspension(),
+        ]);
+
+        $where = $condiciones === [] ? '1=1' : implode(' AND ', $condiciones);
 
         $lote = [];
 
         foreach ($this->cliente->registros($where, $mapeador->campoId()) as $feature) {
-            $lote[] = $mapeador->mapear($feature);
+            $datos = $mapeador->mapear($feature);
+
+            if (! Survey123Mapeador::esDeSuspension($datos)) {
+                continue;
+            }
+
+            $lote[] = $datos;
 
             if (count($lote) === 50) {
                 $this->procesarLote($lote, $companyId, $conFotos, $resumen, $forzar);
