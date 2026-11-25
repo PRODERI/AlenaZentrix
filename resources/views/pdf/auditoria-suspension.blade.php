@@ -506,7 +506,7 @@
 
         {{-- Datos del registro --}}
         <div class="section">
-            <div class="section-title">{{ ++$n }}. DATOS DEL REGISTRO</div>
+            <div class="section-title">{{ ++$n }}. DATOS REGISTRADOS POR EL TÉCNICO</div>
             <table class="tabla-tecnica">
                 <tr>
                     <td class="lbl">Orden de trabajo</td>

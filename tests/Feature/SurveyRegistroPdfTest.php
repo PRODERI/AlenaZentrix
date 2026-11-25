@@ -205,6 +205,14 @@ test('el PDF no muestra el estado interno del registro', function () {
     expect($html)->toContain('ALERTAS')->not->toContain('>ESTADO<');
 });
 
+test('la primera sección del PDF dice que son los datos registrados por el técnico', function () {
+    [, $registro] = auditorConRegistroParaPdf();
+
+    $html = view('pdf.auditoria-suspension', app(DatosPdfAuditoria::class)->armar($registro->fresh()))->render();
+
+    expect($html)->toContain('1. DATOS REGISTRADOS POR EL TÉCNICO')->not->toContain('DATOS DEL REGISTRO');
+});
+
 test('arma la comparación del auditor desde el reporte de la visita', function () {
     [$usuario, $registro] = auditorConRegistroParaPdf();
     $orden = OrdenJob::factory()->create(['company_id' => $usuario->company_id, 'survey_registro_id' => $registro->id]);
