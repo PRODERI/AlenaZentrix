@@ -18,7 +18,7 @@
             <flux:text class="mt-1 text-sm">Contrato {{ $dato($registro->contrato) }} · ObjectID {{ $dato($registro->object_id) }} · Técnico {{ $dato($registro->tecnico) }}</flux:text>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <flux:button :href="route('operaciones.survey-auditoria.index')" icon="arrow-left" size="sm" wire:navigate>Volver a la lista</flux:button>
+            <flux:button :href="route('operaciones.survey-auditoria.index', $registro->suspension_ejecutada === false ? ['vista' => 'no_ejecutadas'] : [])" icon="arrow-left" size="sm" wire:navigate>Volver a la lista</flux:button>
             @if ($puedeEliminar)
                 <flux:modal.trigger name="eliminar-registro">
                     <flux:button size="sm" icon="trash" variant="danger">Eliminar</flux:button>

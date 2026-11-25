@@ -289,15 +289,25 @@ test('en el detalle la decisión va después de la revisión de las fotos con IA
         ->assertSeeInOrder(['Revisión de fotos con IA', 'Decisión de la auditoría', 'Registrar decisión']);
 });
 
-test('la lista se puede filtrar por suspensiones ejecutadas y no ejecutadas', function () {
+test('la lista principal muestra las ejecutadas y la otra vista las no ejecutadas, con el motivo y el conteo sin decisión', function () {
     [$revisor] = revisorConRegistroAuditado();
     $ejecutada = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'suspension_ejecutada' => true]);
-    $noEjecutada = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'suspension_ejecutada' => false]);
+    $sinDato = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'suspension_ejecutada' => null]);
+    $noEjecutada = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id, 'suspension_ejecutada' => false, 'motivo_no_ejecucion' => 'predio_cerrado']);
 
-    $lista = Livewire::actingAs($revisor)->test(SurveyRegistrosIndex::class);
+    Livewire::actingAs($revisor)->test(SurveyRegistrosIndex::class)
+        ->assertSet('vista', 'ejecutadas')
+        ->assertCanSeeTableRecords([$ejecutada, $sinDato])->assertCanNotSeeTableRecords([$noEjecutada])
+        ->assertTableColumnHidden('motivo_no_ejecucion')
+        ->assertSee('Ver no ejecutadas')
+        ->assertSee('1 sin decisión');
 
-    $lista->filterTable('suspension_ejecutada', true)
-        ->assertCanSeeTableRecords([$ejecutada])->assertCanNotSeeTableRecords([$noEjecutada]);
-    $lista->filterTable('suspension_ejecutada', false)
-        ->assertCanSeeTableRecords([$noEjecutada])->assertCanNotSeeTableRecords([$ejecutada]);
+    Livewire::withQueryParams(['vista' => 'no_ejecutadas'])->actingAs($revisor)->test(SurveyRegistrosIndex::class)
+        ->assertCanSeeTableRecords([$noEjecutada])->assertCanNotSeeTableRecords([$ejecutada, $sinDato])
+        ->assertTableColumnVisible('motivo_no_ejecucion')
+        ->assertSee('Predio cerrado o desocupado')
+        ->assertSee('Ver ejecutadas');
+
+    Livewire::withQueryParams(['vista' => 'cualquier-cosa'])->actingAs($revisor)->test(SurveyRegistrosIndex::class)
+        ->assertSet('vista', 'ejecutadas');
 });
