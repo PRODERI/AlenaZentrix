@@ -258,7 +258,7 @@
                         <dd class="mt-0.5 font-medium text-zinc-900 dark:text-white">
                             @if ($registro->latitud !== null && $registro->longitud !== null)
                                 @if ($ubicacionContrato)
-                                    <a href="{{ $ubicacionContrato['ruta'] }}" target="_blank" rel="noopener noreferrer" class="text-orange-600 hover:underline" title="Origen: ubicación del técnico · Destino: punto del contrato en el GIS">Ver técnico y contrato en el mapa</a>
+                                    <a href="{{ $ubicacionContrato['ruta'] }}" target="_blank" rel="noopener noreferrer" class="text-orange-600 hover:underline" title="Origen: ubicación del técnico · Destino: ubicación del contrato">Ver técnico y contrato en el mapa</a>
                                 @else
                                     <a href="https://www.google.com/maps/place/{{ $registro->latitud }},{{ $registro->longitud }}" target="_blank" rel="noopener noreferrer" class="text-orange-600 hover:underline">Ver en el mapa</a>
                                 @endif

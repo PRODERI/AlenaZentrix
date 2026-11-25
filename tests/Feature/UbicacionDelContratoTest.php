@@ -390,6 +390,8 @@ test('un solo enlace abre en Google Maps la ruta del técnico al punto del contr
 
     Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $registro])
         ->assertSee('Ver técnico y contrato en el mapa')
+        ->assertSee('Origen: ubicación del técnico · Destino: ubicación del contrato')
+        ->assertDontSee('GIS')
         ->assertSee(e($ruta), false)
         ->assertDontSee('Ver en el mapa')
         ->assertDontSee('ver punto');
