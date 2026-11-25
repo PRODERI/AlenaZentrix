@@ -76,6 +76,36 @@ test('las fotos repetidas dentro del mismo registro son un error', function () {
     expect(reglasDe($registro))->toContain('fotos_repetidas');
 });
 
+test('la foto repetida con el mismo nombre se nombra una sola vez con cuántas veces se repite', function () {
+    $registro = SurveyRegistro::factory()->create();
+    agregarFotos($registro);
+
+    foreach (['foto_fachada', 'foto_medidor', 'foto_actividad1'] as $campo) {
+        SurveyAdjunto::query()->create([
+            'survey_registro_id' => $registro->id, 'attachment_id' => random_int(1, 10_000_000),
+            'campo' => $campo, 'nombre' => 'TimePhoto_1.jpg', 'hash' => 'mismo-hash',
+        ]);
+    }
+
+    $mensaje = collect(app(AuditoriaSurveyRegistro::class)->auditar($registro->fresh()))->firstWhere('regla', 'fotos_repetidas')['mensaje'];
+
+    expect($mensaje)->toBe('Hay fotos repetidas dentro del mismo registro: TimePhoto_1.jpg (3 veces).');
+});
+
+test('la foto repetida solo entre fotos de actividad no genera hallazgo', function () {
+    $registro = SurveyRegistro::factory()->create();
+    agregarFotos($registro);
+
+    foreach (['foto_actividad1', 'foto_actividad2'] as $campo) {
+        SurveyAdjunto::query()->create([
+            'survey_registro_id' => $registro->id, 'attachment_id' => random_int(1, 10_000_000),
+            'campo' => $campo, 'nombre' => "{$campo}.jpg", 'hash' => 'mismo-hash',
+        ]);
+    }
+
+    expect(reglasDe($registro))->not->toContain('fotos_repetidas');
+});
+
 test('reutilizar una foto de otra visita es un error', function () {
     $original = SurveyRegistro::factory()->create(['company_id' => ($c = Company::factory()->create())->id, 'orden_trabajo' => '319000001']);
     $registro = SurveyRegistro::factory()->create(['company_id' => $c->id]);

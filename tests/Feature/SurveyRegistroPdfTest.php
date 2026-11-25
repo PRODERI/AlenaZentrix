@@ -4,6 +4,7 @@ use App\Enums\ConclusionAuditoria;
 use App\Models\Company;
 use App\Models\OrdenJob;
 use App\Models\reportes;
+use App\Models\RevisionFotosIA;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
 use App\Models\User;
@@ -139,6 +140,29 @@ test('el firmante es quien guardó la decisión y no quien descarga', function (
     expect($firma['nombre'])->toBe($auditor->fullName())
         ->and($firma['email'])->toBe($auditor->email)
         ->and($firma['email'])->not->toBe($otro->email);
+});
+
+test('las alertas de la revisión de fotos se listan con los hallazgos y suman en los contadores', function () {
+    [$usuario, $registro] = auditorConRegistroParaPdf();
+    RevisionFotosIA::query()->forceCreate([
+        'survey_registro_id' => $registro->id, 'modelo' => 'gpt-prueba', 'detalle_imagen' => 'low', 'instrucciones_hash' => sha1('x'),
+        'veredicto' => ['resumen' => 'Todo coincide.', 'hallazgos' => [['severidad' => 'alerta', 'detalle' => 'Foto 3 repite la Foto 1.']]],
+        'con_observaciones' => false, 'fotos' => 3, 'tokens_entrada' => 10, 'tokens_salida' => 5,
+    ]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+
+    expect(collect($datos['hallazgos'])->last())->toBe(['severidad' => 'alerta', 'mensaje' => 'Foto 3 repite la Foto 1.', 'origen' => 'Revisión de fotos'])
+        ->and($datos['totalAlertas'])->toBe((int) $registro->total_alertas + 1)
+        ->and($datos['totalErrores'])->toBe((int) $registro->total_errores);
+
+    $html = view('pdf.auditoria-suspension', $datos)->render();
+    $seccionFotos = substr($html, strpos($html, 'REVISIÓN DE FOTOS'));
+    expect(substr_count($html, 'Foto 3 repite la Foto 1.'))->toBe(1)
+        ->and($seccionFotos)->not->toContain('Foto 3 repite la Foto 1.')
+        ->and($seccionFotos)->toContain('Todo coincide.');
+
+    $this->actingAs($usuario)->get(route('operaciones.survey-auditoria.pdf', $registro))->assertOk();
 });
 
 test('arma la comparación del auditor desde el reporte de la visita', function () {
