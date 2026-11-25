@@ -262,28 +262,40 @@
             width: 100%;
             border-collapse: collapse;
             margin-top: 4px;
+            page-break-inside: avoid;
         }
 
-        .evidencia-td {
-            width: 50%;
-            padding: 5px;
+        .evidencia-marco {
+            width: 33.33%;
+            height: 190px;
+            padding: 4px;
+            vertical-align: middle;
+            text-align: center;
+        }
+
+        .evidencia-pie {
+            width: 33.33%;
+            padding: 2px 4px 8px 4px;
             vertical-align: top;
             text-align: center;
         }
 
         .evidencia-img {
             max-width: 100%;
-            max-height: 190px;
-            display: block;
-            margin: 0 auto;
+            max-height: 182px;
             border: 1px solid #e5e7eb;
             border-radius: 4px;
         }
 
+        .evidencia-tipo {
+            font-size: 7.5pt;
+            font-weight: bold;
+            color: #003E72;
+        }
+
         .evidencia-num {
-            font-size: 7pt;
+            font-size: 6.5pt;
             color: #64748b;
-            margin-top: 3px;
         }
 
         .evidencia-aviso {
@@ -589,29 +601,35 @@
                 $contadorFoto = 0;
             @endphp
             @if ($hayFotos)
-                @foreach ($grupos as $grupo)
-                    @if (count($grupo['fotos'] ?? []) > 0)
-                        <div class="sub-title">{{ $grupo['titulo'] }}</div>
-                        <table class="evidencias-tabla">
-                            @foreach (array_chunk($grupo['fotos'], 2) as $fila)
-                                <tr>
-                                    @foreach ($fila as $foto)
-                                        @php $contadorFoto++; @endphp
-                                        <td class="evidencia-td">
-                                            <img src="{{ $foto['src'] }}" class="evidencia-img" alt="Evidencia">
-                                            <div class="evidencia-num">{{ $foto['etiqueta'] }}</div>
-                                            @if (!empty($foto['aviso']))
-                                                <div class="evidencia-aviso">{{ $foto['aviso'] }}</div>
-                                            @endif
-                                        </td>
-                                    @endforeach
-                                    @if (count($fila) === 1)
-                                        <td class="evidencia-td"></td>
-                                    @endif
-                                </tr>
+                @php
+                    $todasLasFotos = collect($grupos)->flatMap(fn ($g) => collect($g['fotos'] ?? [])->map(fn ($f) => $f + ['tipo' => $g['titulo']]))->values()->all();
+                @endphp
+                @foreach (array_chunk($todasLasFotos, 3) as $fila)
+                    <table class="evidencias-tabla">
+                        <tr>
+                            @foreach ($fila as $foto)
+                                @php $contadorFoto++; @endphp
+                                <td class="evidencia-marco"><img src="{{ $foto['src'] }}" class="evidencia-img" alt="Evidencia"></td>
                             @endforeach
-                        </table>
-                    @endif
+                            @for ($i = count($fila); $i < 3; $i++)
+                                <td class="evidencia-marco"></td>
+                            @endfor
+                        </tr>
+                        <tr>
+                            @foreach ($fila as $foto)
+                                <td class="evidencia-pie">
+                                    <div class="evidencia-tipo">{{ $foto['tipo'] }}</div>
+                                    <div class="evidencia-num">{{ $foto['etiqueta'] }}</div>
+                                    @if (!empty($foto['aviso']))
+                                        <div class="evidencia-aviso">{{ $foto['aviso'] }}</div>
+                                    @endif
+                                </td>
+                            @endforeach
+                            @for ($i = count($fila); $i < 3; $i++)
+                                <td class="evidencia-pie"></td>
+                            @endfor
+                        </tr>
+                    </table>
                 @endforeach
             @else
                 <div class="content-box muted">Sin fotos registradas.</div>
