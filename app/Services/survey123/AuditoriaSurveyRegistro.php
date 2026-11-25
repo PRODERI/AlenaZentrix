@@ -253,8 +253,11 @@ class AuditoriaSurveyRegistro
         $conHash = $r->adjuntos->whereNotNull('hash');
 
         foreach ($conHash->groupBy('hash') as $grupo) {
-            if ($grupo->count() > 1) {
-                $h[] = $this->hallazgo('fotos_repetidas', self::ERROR, 'fotos', 'Hay fotos repetidas dentro del mismo registro: '.$grupo->pluck('nombre')->implode(', ').'.');
+            $tocaUnaObligatoria = $grupo->contains(fn (SurveyAdjunto $a): bool => in_array($a->campo, RequisitosDeFotos::OBLIGATORIAS, true));
+
+            if ($grupo->count() > 1 && $tocaUnaObligatoria) {
+                $fotos = $grupo->countBy('nombre')->map(fn (int $veces, string $nombre): string => $veces > 1 ? "{$nombre} ({$veces} veces)" : $nombre);
+                $h[] = $this->hallazgo('fotos_repetidas', self::ERROR, 'fotos', 'Hay fotos repetidas dentro del mismo registro: '.$fotos->implode(', ').'.');
             }
         }
 
