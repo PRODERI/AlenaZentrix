@@ -159,7 +159,7 @@ test('la hoja Auditoría replica el formato del libro: variables con su Validar 
     foreach ($variables as $variable) {
         array_push($esperados, $variable, "Validar ▸ {$variable}");
     }
-    array_push($esperados, 'Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión IA', 'Resumen IA', 'Conclusión');
+    array_push($esperados, 'Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resumen', 'Conclusión');
 
     $hoja = $libro->getSheetByName('Auditoría');
     $encabezados = $hoja->toArray(null, false, false, false)[0];
@@ -1148,7 +1148,7 @@ test('la hoja Informe es la portada: título, empresa, filtros, cifras, logo, gr
         ->and($hoja->getCell('C3')->getValue())->toContain('hora de Colombia')->toContain('Ana Pérez')
         ->and($textos)->toContain('Solo registros con errores')
         ->and($textos)->toContain('Resultado de las reglas de auditoría')
-        ->and($textos)->toContain('Asignación a campo y revisión con IA')
+        ->and($textos)->toContain('Asignación a campo y revisión de fotos')
         ->and($hoja->getPageSetup()->getOrientation())->toBe('landscape')
         ->and($hoja->getPageSetup()->getFitToWidth())->toBe(1)
         ->and($partes->contains(fn ($p) => str_starts_with($p, 'xl/charts/')))->toBeTrue()
@@ -1181,7 +1181,7 @@ test('la última columna es «Conclusión», con una lista desplegable de cuatro
     $ultima = $hoja->getHighestColumn();
 
     expect($hoja->getCell("{$ultima}1")->getValue())->toBe('Conclusión')
-        ->and($hoja->getCell(Coordinate::stringFromColumnIndex(Coordinate::columnIndexFromString($ultima) - 1).'1')->getValue())->toBe('Resumen IA');
+        ->and($hoja->getCell(Coordinate::stringFromColumnIndex(Coordinate::columnIndexFromString($ultima) - 1).'1')->getValue())->toBe('Resumen');
 
     foreach ([2, 3, 4] as $fila) {
         $validacion = $hoja->getCell("{$ultima}{$fila}")->getDataValidation();
@@ -1203,7 +1203,7 @@ test('las opciones de la conclusión caben en el límite de Excel para listas es
         ->and(HojaAuditoriaExport::CONCLUSIONES)->each->not->toContain(',');
 });
 
-test('la conclusión viene propuesta según los hallazgos: sin hallazgos se aprueba, con alertas pide correcciones, con errores no se aprueba', function () {
+test('la conclusión y el resumen del Excel salen vacíos mientras quien audita no registre su decisión', function () {
     $empresa = Company::factory()->create();
     auditadoCon(registroExportable($empresa, ['orden_trabajo' => '300000001']));
     auditadoCon(registroExportable($empresa, ['orden_trabajo' => '300000002']), [['fecha', 'alerta', 'fecha_registro', 'a']]);
@@ -1214,16 +1214,10 @@ test('la conclusión viene propuesta según los hallazgos: sin hallazgos se apru
     $conclusiones = collect(filasDeHoja(libroDe(exportacionDe($empresa))->getSheetByName('Auditoría')))
         ->pluck('Conclusión', 'Orden de Trabajo')->all();
 
-    expect($conclusiones)->toBe([
-        300000001 => 'Se aprueba',
-        300000002 => 'Se aprueba solicitando correcciones',
-        300000003 => 'No se aprueba',
-        300000004 => 'No se aprueba',
-        300000005 => null,
-    ]);
+    expect($conclusiones)->toBe([300000001 => null, 300000002 => null, 300000003 => null, 300000004 => null, 300000005 => null]);
 });
 
-test('lo que pone el sistema en la conclusión es siempre una de las tres opciones de la lista', function () {
+test('la conclusión del Excel es siempre una de las opciones de la lista o está vacía', function () {
     $empresa = Company::factory()->create();
     auditadoCon(registroExportable($empresa), [['fecha', 'alerta', 'fecha_registro', 'a']]);
     auditadoCon(registroExportable($empresa), [['lectura', 'error', 'lectura_medidor', 'b']]);
@@ -1231,7 +1225,7 @@ test('lo que pone el sistema en la conclusión es siempre una de las tres opcion
 
     $valores = collect(filasDeHoja(libroDe(exportacionDe($empresa))->getSheetByName('Auditoría')))->pluck('Conclusión');
 
-    expect($valores->every(fn ($v) => in_array($v, HojaAuditoriaExport::CONCLUSIONES, true)))->toBeTrue();
+    expect($valores->every(fn ($v) => $v === null || in_array($v, HojaAuditoriaExport::CONCLUSIONES, true)))->toBeTrue();
 });
 
 // ── Filtro de fecha de registro (Desde / Hasta) ──────────────────────────────

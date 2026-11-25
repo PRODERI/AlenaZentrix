@@ -142,7 +142,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->formatStateUsing(fn (EstadoSurveyRegistro $state): string => $state->label())
                     ->color(fn (EstadoSurveyRegistro $state): string => $state->color()),
                 Tables\Columns\TextColumn::make('revision_ia')
-                    ->label('IA')
+                    ->label('Revisión')
                     ->badge()
                     ->state(fn (SurveyRegistro $record): string => match (true) {
                         $record->ultimaRevisionIA === null => 'Sin revisar',
@@ -185,7 +185,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         false: fn ($query) => $query->where('total_errores', 0),
                     ),
                 Tables\Filters\SelectFilter::make('revision_ia')
-                    ->label('Revisión con IA')
+                    ->label('Revisión de fotos')
                     ->options([
                         'sin_revisar' => 'Sin revisar',
                         'con_observaciones' => 'Con observaciones',
@@ -452,7 +452,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         }
 
         if (filled($ia = $this->tableFilters['revision_ia']['value'] ?? null)) {
-            $lineas[] = 'Revisión con IA: '.['sin_revisar' => 'sin revisar', 'con_observaciones' => 'con observaciones', 'sin_observaciones' => 'sin observaciones'][$ia] ?? $ia;
+            $lineas[] = 'Revisión de fotos: '.['sin_revisar' => 'sin revisar', 'con_observaciones' => 'con observaciones', 'sin_observaciones' => 'sin observaciones'][$ia] ?? $ia;
         }
 
         $desde = $this->tableFilters['fecha_registro']['desde'] ?? null;

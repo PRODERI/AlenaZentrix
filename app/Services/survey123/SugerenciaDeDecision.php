@@ -45,7 +45,7 @@ class SugerenciaDeDecision
         $veredicto = (array) ($revision?->veredicto ?? []);
 
         foreach ($veredicto['hallazgos'] ?? [] as $hallazgo) {
-            $detalle = 'IA: '.($hallazgo['detalle'] ?? '');
+            $detalle = 'Revisión de fotos: '.($hallazgo['detalle'] ?? '');
 
             match ($hallazgo['severidad'] ?? null) {
                 'error' => $errores[] = $detalle,
@@ -59,19 +59,19 @@ class SugerenciaDeDecision
 
             foreach (['contrato_coincide' => 'el contrato', 'serie_coincide' => 'la serie del medidor', 'lectura_coincide' => 'la lectura del medidor', 'sonda_coincide' => 'la serie de la sonda', 'caps_coincide' => 'la serie del Caps', 'ivt_coincide' => 'el IVT (sus datos)'] as $campo => $dato) {
                 if (($leidos[$campo] ?? null) === false) {
-                    $errores[] = "IA: {$dato} que se lee en las fotos no coincide con lo reportado.";
+                    $errores[] = "Revisión de fotos: {$dato} que se lee en las fotos no coincide con lo reportado.";
                 }
             }
 
             if (($veredicto['actividad_coherente'] ?? null) === false) {
-                $errores[] = 'IA: lo que muestran las fotos no es coherente con la actividad reportada.';
+                $errores[] = 'Revisión de fotos: lo que muestran las fotos no es coherente con la actividad reportada.';
             } elseif ($registro->suspension_ejecutada === true && ($veredicto['suspension_visible'] ?? null) === false) {
-                $errores[] = 'IA: la suspensión se reportó como ejecutada y no se ve en ninguna foto.';
+                $errores[] = 'Revisión de fotos: la suspensión se reportó como ejecutada y no se ve en ninguna foto.';
             }
         }
 
         if ($revision !== null && $revision->con_observaciones && $errores === [] && $alertas === []) {
-            $alertas[] = 'IA: la revisión de las fotos señala observaciones.';
+            $alertas[] = 'Revisión de fotos: la revisión de las fotos señala observaciones.';
         }
 
         $conclusion = match (true) {

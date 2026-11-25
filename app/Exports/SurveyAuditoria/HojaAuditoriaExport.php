@@ -98,7 +98,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             $encabezados[] = 'Validar ▸ '.$variable['titulo'];
         }
 
-        return array_merge($encabezados, ['Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión IA', 'Resumen IA', 'Conclusión']);
+        return array_merge($encabezados, ['Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resumen', 'Conclusión']);
     }
 
     /** @return array<int, mixed> */
@@ -124,11 +124,11 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             $revision->con_observaciones => self::IA_CON_OBSERVACIONES,
             default => self::IA_SIN_OBSERVACIONES,
         };
-        $fila[] = $revision?->veredicto['resumen'] ?? null;
 
-        // La decisión registrada en la plataforma manda; si todavía no hay, se propone según los hallazgos y quien revisa
-        // puede cambiarla con la lista desplegable de la columna.
-        $fila[] = $registro->ultimaDecision?->conclusion->label() ?? $this->conclusionSugerida($registro);
+        // Resumen y conclusión son los de quien audita; sin decisión registrada quedan vacíos para que los llene en el Excel.
+        $decision = $registro->ultimaDecision;
+        $fila[] = $decision?->comentario;
+        $fila[] = $decision?->conclusion->label();
 
         return $fila;
     }
@@ -311,20 +311,6 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
         for ($fila = 3; $fila <= $ultimaFila; $fila++) {
             $hoja->getCell("{$columna}{$fila}")->setDataValidation(clone $validacion);
         }
-    }
-
-    /**
-     * Sin errores ni alertas: se aprueba. Solo alertas: se aprueba solicitando correcciones. Con errores: no se aprueba.
-     * Un registro que todavía no se ha auditado no tiene propuesta (queda vacío).
-     */
-    private function conclusionSugerida(SurveyRegistro $registro): ?string
-    {
-        return match (true) {
-            $registro->auditado_en === null => null,
-            $registro->total_errores > 0 => self::CONCLUSIONES[2],
-            $registro->total_alertas > 0 => self::CONCLUSIONES[1],
-            default => self::CONCLUSIONES[0],
-        };
     }
 
     private function estadoDeLaFila(SurveyRegistro $registro): string

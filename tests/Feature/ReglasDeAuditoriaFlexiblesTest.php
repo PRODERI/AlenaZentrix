@@ -1,6 +1,5 @@
 <?php
 
-use App\Exports\SurveyAuditoria\HojaAuditoriaExport;
 use App\Jobs\ReauditarRegistrosJob;
 use App\Livewire\Admin\ConfiguracionReglasAuditoria;
 use App\Models\AjusteAuditoria;
@@ -107,8 +106,7 @@ test('las fotos obligatorias que faltan son siempre error; las de la actividad s
         ->and($obligatorias->every(fn ($h) => $h['severidad'] === 'error'))->toBeTrue()
         ->and($deActividad)->not->toBeEmpty()
         ->and($deActividad->every(fn ($h) => $h['severidad'] === 'alerta'))->toBeTrue()
-        ->and((new HojaAuditoriaExport(SurveyRegistro::query()))->map($registro->load('ultimaRevisionIA'))[array_key_last((new HojaAuditoriaExport(SurveyRegistro::query()))->headings())])
-        ->toBe('No se aprueba');
+        ->and($registro->total_errores)->toBeGreaterThan(0);
 
     // La empresa no puede bajar las obligatorias (lo guardado se ignora), pero sí cambiar las de la actividad.
     AjusteAuditoria::query()->create(['company_id' => $empresa->id, 'pesos' => ['fotos_minimas' => 'no_aplicar', 'fotos_actividad' => 'bloqueante']]);

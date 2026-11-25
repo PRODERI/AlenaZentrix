@@ -31,12 +31,12 @@
             $tarjeta('Correcciones pendientes', $entero($d['correcciones_pendientes']), $colores['ambar']),
             $tarjeta('Correcciones recibidas', $entero($d['correcciones_recibidas']), $colores['dark']),
         ],
-        'Revisión con IA' => [
-            $tarjeta('IA con observaciones', $entero($d['ia']['con_observaciones']), $colores['ambar']),
-            $tarjeta('IA sin observaciones', $entero($d['ia']['sin_observaciones']), $colores['verde']),
-            $tarjeta('Sin revisar con IA', $entero($d['ia']['sin_revisar']), $colores['gris']),
-            $tarjeta('De acuerdo con la IA', $entero($d['ia']['de_acuerdo']), $colores['verde']),
-            $tarjeta('En desacuerdo con la IA', $entero($d['ia']['en_desacuerdo']), $colores['rojo']),
+        'Revisión de fotos' => [
+            $tarjeta('Con observaciones', $entero($d['ia']['con_observaciones']), $colores['ambar']),
+            $tarjeta('Sin observaciones', $entero($d['ia']['sin_observaciones']), $colores['verde']),
+            $tarjeta('Fotos sin revisar', $entero($d['ia']['sin_revisar']), $colores['gris']),
+            $tarjeta('De acuerdo con la revisión', $entero($d['ia']['de_acuerdo']), $colores['verde']),
+            $tarjeta('En desacuerdo con la revisión', $entero($d['ia']['en_desacuerdo']), $colores['rojo']),
         ],
     ];
 

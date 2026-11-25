@@ -214,12 +214,12 @@
     <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
         <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div>
-                <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Revisión de fotos con IA</h3>
+                <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Revisión de fotos</h3>
                 <flux:text class="text-xs">Es solo una sugerencia: no cambia el resultado de la auditoría y la decisión es de una persona.</flux:text>
             </div>
             @if ($puedeRevisarConIA && $registro->adjuntos->isNotEmpty())
                 <flux:button size="sm" icon="sparkles" wire:click="revisarConIA" wire:loading.attr="disabled" wire:target="revisarConIA">
-                    <span wire:loading.remove wire:target="revisarConIA">{{ $revisionIA ? 'Volver a revisar' : 'Revisar con IA' }}</span>
+                    <span wire:loading.remove wire:target="revisarConIA">{{ $revisionIA ? 'Volver a revisar' : 'Revisar fotos' }}</span>
                     <span wire:loading wire:target="revisarConIA">Revisando…</span>
                 </flux:button>
             @endif
@@ -244,7 +244,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="text-sm">
                             <span class="font-semibold {{ $revisionIA->evaluacion === 'de_acuerdo' ? 'text-green-700' : 'text-red-700' }}">
-                                {{ $revisionIA->evaluacion === 'de_acuerdo' ? 'De acuerdo con la IA' : 'En desacuerdo con la IA' }}
+                                {{ $revisionIA->evaluacion === 'de_acuerdo' ? 'De acuerdo con la revisión' : 'En desacuerdo con la revisión' }}
                             </span>
                             <span class="text-zinc-500">
                                 · {{ $revisionIA->evaluador?->fullName() }} · {{ $revisionIA->evaluado_en?->timezone(config('survey_auditoria.zona_horaria_excel'))->format('d/m/Y h:i a') }}
@@ -260,7 +260,7 @@
                 @elseif ($puedeRevisarConIA)
                     <div class="space-y-2">
                         <div class="text-sm font-medium">¿Qué opinas de esta revisión?</div>
-                        <flux:textarea wire:model="comentarioEvaluacion" rows="2" placeholder="Comentario opcional: qué acertó o qué se le pasó a la IA" />
+                        <flux:textarea wire:model="comentarioEvaluacion" rows="2" placeholder="Comentario opcional: qué acertó o qué se le pasó a la revisión" />
                         @error('comentarioEvaluacion') <div class="text-xs text-red-600">{{ $message }}</div> @enderror
                         <div class="flex flex-wrap gap-2">
                             <flux:button size="sm" icon="hand-thumb-up" wire:click="evaluarRevisionIA('de_acuerdo')">De acuerdo</flux:button>
@@ -272,7 +272,7 @@
                 @endif
             </div>
         @else
-            <flux:text class="text-sm">Todavía no se ha revisado con IA.</flux:text>
+            <flux:text class="text-sm">Todavía no se han revisado las fotos.</flux:text>
         @endif
     </div>
 
@@ -349,14 +349,14 @@
                     @endif
                     <div class="mt-2 border-t pt-2 text-xs {{ $estilo['linea'] }}">
                         @if ($sugerencia['ia'])
-                            <span class="font-semibold">La IA opina:</span> {{ $sugerencia['ia']['conclusion']->label() }}@if ($sugerencia['ia']['razon']) — {{ $sugerencia['ia']['razon'] }}@endif
+                            <span class="font-semibold">La revisión de fotos opina:</span> {{ $sugerencia['ia']['conclusion']->label() }}@if ($sugerencia['ia']['razon']) — {{ $sugerencia['ia']['razon'] }}@endif
                             @if ($sugerencia['coincide'] === false)
-                                <div class="mt-1 font-medium text-amber-700 dark:text-amber-300">La IA no coincide con la regla: revisa con cuidado.</div>
+                                <div class="mt-1 font-medium text-amber-700 dark:text-amber-300">La revisión de fotos no coincide con la regla: revisa con cuidado.</div>
                             @endif
                         @elseif ($sugerencia['hay_revision_ia'])
-                            La IA aún no opinó sobre la conclusión: vuelve a revisar con IA para que lo haga.
+                            La revisión de fotos aún no opinó sobre la conclusión: vuelve a revisar las fotos para que lo haga.
                         @else
-                            Todavía no se ha revisado con IA; la sugerencia sale solo de los hallazgos de la auditoría.
+                            Todavía no se han revisado las fotos; la sugerencia sale solo de los hallazgos de la auditoría.
                         @endif
                     </div>
                 </div>
