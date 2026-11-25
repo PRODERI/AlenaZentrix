@@ -124,8 +124,8 @@
                             <details class="mt-2 text-xs text-zinc-700 dark:text-zinc-300">
                                 <summary class="cursor-pointer font-medium">Ver motivos ({{ count($sugerencia['motivos']) }})</summary>
                                 <ul class="mt-1 list-disc space-y-0.5 pl-5">
-                                    @foreach ($sugerencia['motivos'] as $motivo)
-                                        <li>{{ $motivo }}</li>
+                                    @foreach ($sugerencia['motivos'] as $motivoDeLaSugerencia)
+                                        <li>{{ $motivoDeLaSugerencia }}</li>
                                     @endforeach
                                 </ul>
                             </details>
