@@ -312,6 +312,52 @@
             text-align: center;
         }
 
+        .tabla-checks .lbl {
+            width: 20%;
+        }
+
+        .tabla-checks .val {
+            width: 24%;
+        }
+
+        .tabla-checks .chk {
+            width: 6%;
+            text-align: center;
+            font-size: 10pt;
+            font-weight: bold;
+            padding: 3px 2px;
+        }
+
+        .tabla-checks .subtitulo {
+            background-color: #003E72;
+            color: white;
+            font-weight: bold;
+            font-size: 8pt;
+            letter-spacing: 1px;
+        }
+
+        .chk-ok {
+            color: #16a34a;
+        }
+
+        .chk-error {
+            color: #ef4444;
+        }
+
+        .chk-alerta {
+            color: #f97316;
+        }
+
+        .chk-na {
+            color: #9ca3af;
+        }
+
+        .leyenda-checks {
+            font-size: 7pt;
+            color: #64748b;
+            margin-top: 4px;
+        }
+
         .badge {
             display: inline-block;
             padding: 2px 8px;
@@ -549,28 +595,40 @@
         {{-- Datos del registro --}}
         <div class="section">
             <div class="section-title">{{ ++$n }}. DATOS REGISTRADOS POR EL TÉCNICO</div>
-            <table class="tabla-tecnica">
+            @php
+                $iconos = ['ok' => '✔', 'error' => '✖', 'alerta' => '⚠', 'na' => '—'];
+                $celdaCheck = fn (string $estado): string => '<td class="chk chk-'.$estado.'">'.$iconos[$estado].'</td>';
+            @endphp
+            <table class="tabla-tecnica tabla-checks">
                 <tr>
                     <td class="lbl">Orden de trabajo</td>
                     <td class="val">{{ $registro->orden_trabajo ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('orden_trabajo')) !!}
                     <td class="lbl">Contrato</td>
                     <td class="val">{{ $registro->contrato ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('contrato')) !!}
                 </tr>
                 <tr>
                     <td class="lbl">ObjectID</td>
-                    <td class="val">{{ $registro->object_id ?? '—' }}</td>
-                    <td class="lbl">Técnico</td>
-                    <td class="val">{{ $registro->tecnico ?? '—' }}</td>
+                    <td class="val" colspan="5">{{ $registro->object_id ?? '—' }}</td>
                 </tr>
                 <tr>
                     <td class="lbl">Fecha de registro</td>
                     <td class="val">{{ $fechaRegistro ?? '—' }}</td>
-                    <td class="lbl">Categoría</td>
-                    <td class="val">{{ $registro->categoria ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('fecha_registro')) !!}
+                    <td class="lbl">Técnico</td>
+                    <td class="val">{{ $registro->tecnico ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('tecnico')) !!}
                 </tr>
                 <tr>
                     <td class="lbl">Actividad</td>
                     <td class="val">{{ $registro->actividad ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('actividad')) !!}
+                    <td class="lbl">Categoría</td>
+                    <td class="val">{{ $registro->categoria ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('categoria')) !!}
+                </tr>
+                <tr>
                     <td class="lbl">¿Suspensión ejecutada?</td>
                     <td class="val">
                         @if ($registro->suspension_ejecutada)
@@ -579,38 +637,70 @@
                             <span class="badge badge-orange">No</span>
                         @endif
                     </td>
-                </tr>
-                <tr>
+                    {!! $celdaCheck($checks->dato('suspension_ejecutada')) !!}
                     <td class="lbl">Método</td>
                     <td class="val">{{ $metodo ?: '—' }}</td>
+                    {!! $celdaCheck($checks->dato('metodo_suspension')) !!}
+                </tr>
+                <tr>
                     <td class="lbl">Serie del medidor</td>
                     <td class="val">{{ $registro->serie_medidor ?? '—' }}</td>
-                </tr>
-                <tr>
+                    {!! $celdaCheck($checks->dato('serie_medidor')) !!}
                     <td class="lbl">Lectura</td>
                     <td class="val">{{ $registro->lectura_medidor ?? '—' }}</td>
-                    <td class="lbl">Serie de la sonda</td>
-                    <td class="val">{{ $registro->serie_sonda ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('lectura_medidor')) !!}
                 </tr>
                 <tr>
+                    <td class="lbl">Serie de la sonda</td>
+                    <td class="val">{{ $registro->serie_sonda ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('serie_sonda')) !!}
                     <td class="lbl">Serie de caps</td>
                     <td class="val">{{ $registro->serie_caps ?? '—' }}</td>
+                    {!! $celdaCheck($checks->dato('serie_caps')) !!}
+                </tr>
+                <tr>
                     <td class="lbl">Motivo de no ejecución</td>
-                    <td class="val">{{ $motivo ?: '—' }}</td>
+                    <td class="val" colspan="4">{{ $motivo ?: '—' }}</td>
+                    {!! $celdaCheck($checks->dato('motivo_no_ejecucion')) !!}
                 </tr>
                 <tr>
                     <td class="lbl">Justificación</td>
-                    <td class="val" colspan="3">{{ $registro->justificacion ?: '—' }}</td>
+                    <td class="val" colspan="4">{{ $registro->justificacion ?: '—' }}</td>
+                    {!! $celdaCheck($checks->dato('justificacion')) !!}
                 </tr>
                 <tr>
                     <td class="lbl">Ubicación</td>
-                    <td class="val" colspan="3">
+                    <td class="val" colspan="4">
                         Latitud: {{ $ubicacion['latitud'] ?? '—' }}
                         &nbsp;|&nbsp; Longitud: {{ $ubicacion['longitud'] ?? '—' }}
                         &nbsp;|&nbsp; Distancia al contrato: {{ $ubicacion['distancia'] ?? '—' }}
                     </td>
+                    {!! $celdaCheck($checks->dato('ubicacion')) !!}
                 </tr>
+                @if (count($checksDeFotos) > 0)
+                    <tr>
+                        <td class="subtitulo" colspan="6">FOTOS</td>
+                    </tr>
+                    @foreach (array_chunk($checksDeFotos, 2) as $par)
+                        <tr>
+                            @foreach ($par as $foto)
+                                <td class="lbl">{{ $foto['etiqueta'] }}</td>
+                                <td class="val">{{ $foto['cantidad'] }} {{ $foto['cantidad'] === 1 ? 'foto' : 'fotos' }}</td>
+                                {!! $celdaCheck($foto['estado']) !!}
+                            @endforeach
+                            @if (count($par) === 1)
+                                <td colspan="3"></td>
+                            @endif
+                        </tr>
+                    @endforeach
+                @endif
             </table>
+            <div class="leyenda-checks">
+                <span class="chk-ok">✔</span> Sin hallazgos &nbsp;&nbsp;
+                <span class="chk-error">✖</span> Con error &nbsp;&nbsp;
+                <span class="chk-alerta">⚠</span> Con alerta &nbsp;&nbsp;
+                <span class="chk-na">—</span> No aplica o sin auditar
+            </div>
         </div>
 
         {{-- Hallazgos de la auditoría --}}
@@ -651,37 +741,6 @@
                         <div class="hallazgo-sin">La auditoría no encontró errores ni alertas.</div>
                     @endforelse
                 </div>
-            @endif
-        </div>
-
-        {{-- Fotos requeridas --}}
-        <div class="section">
-            <div class="section-title">{{ ++$n }}. FOTOS REQUERIDAS</div>
-            @if (count($requisitos) > 0)
-                <table class="tabla-tecnica">
-                    <tr>
-                        <th>Foto</th>
-                        <th style="width:70px;">Estado</th>
-                        <th>Detalle</th>
-                    </tr>
-                    @foreach ($requisitos as $r)
-                        <tr>
-                            <td>{{ $r['etiqueta'] }}</td>
-                            <td class="center">
-                                @if ($r['estado'] === 'ok')
-                                    <span class="badge badge-green">OK</span>
-                                @elseif ($r['estado'] === 'falta')
-                                    <span class="badge badge-red">Falta</span>
-                                @else
-                                    <span class="badge badge-gray">No aplica</span>
-                                @endif
-                            </td>
-                            <td>{{ $r['detalle'] ?? '' }}</td>
-                        </tr>
-                    @endforeach
-                </table>
-            @else
-                <div class="content-box muted">Sin requisitos de fotos para este registro.</div>
             @endif
         </div>
 

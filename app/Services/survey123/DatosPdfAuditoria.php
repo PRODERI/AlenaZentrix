@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\DecisionAuditoria;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -33,6 +34,8 @@ class DatosPdfAuditoria
         $revisionFotos = $this->revisionFotos($registro);
         $hallazgos = $this->hallazgos($registro, $revisionFotos['hallazgos'] ?? []);
         $deLaRevision = collect($revisionFotos['hallazgos'] ?? []);
+        $gruposDeFotos = $this->gruposDeFotos($registro);
+        $checks = new ChecksDelInforme($registro, $gruposDeFotos, $revisionFotos['hallazgos'] ?? []);
 
         return [
             'registro' => $registro,
@@ -44,8 +47,9 @@ class DatosPdfAuditoria
             'hallazgos' => $hallazgos,
             'totalErrores' => (int) $registro->total_errores + $deLaRevision->where('severidad', 'error')->count(),
             'totalAlertas' => (int) $registro->total_alertas + $deLaRevision->where('severidad', '!=', 'error')->count(),
-            'requisitos' => $this->requisitos($registro),
-            'grupos' => $this->grupos($registro),
+            'checks' => $checks,
+            'checksDeFotos' => $checks->fotos(),
+            'grupos' => $this->grupos($gruposDeFotos),
             'revisionFotos' => $revisionFotos,
             'decisiones' => $decisiones,
             'ultimaDecision' => $decisiones === [] ? null : end($decisiones),
@@ -78,22 +82,15 @@ class DatosPdfAuditoria
             ->values()->all();
     }
 
-    /** @return array<int, array{etiqueta: string, estado: string, detalle: string}> */
-    private function requisitos(SurveyRegistro $registro): array
-    {
-        return collect($this->listaDeVerificacion($registro))->map(fn (array $item): array => [
-            'etiqueta' => $item['etiqueta'],
-            'estado' => ! $item['aplica'] ? 'no_aplica' : ($item['completa'] ? 'ok' : 'falta'),
-            'detalle' => $item['aplica'] ? "{$item['subidas']} de {$item['requeridas']}" : '',
-        ])->all();
-    }
-
-    /** @return array<int, array{titulo: string, fotos: array<int, array{src: string, etiqueta: string, aviso: ?string}>}> */
-    private function grupos(SurveyRegistro $registro): array
+    /**
+     * @param  Collection<string, Collection<int, SurveyAdjunto>>  $gruposDeFotos
+     * @return array<int, array{titulo: string, fotos: array<int, array{src: string, etiqueta: string, aviso: ?string}>}>
+     */
+    private function grupos(Collection $gruposDeFotos): array
     {
         $disco = Storage::disk(config('services.survey123.disco_fotos'));
 
-        return $this->gruposDeFotos($registro)
+        return $gruposDeFotos
             ->map(function ($adjuntos, string $campo) use ($disco): array {
                 $fotos = $adjuntos->map(function (SurveyAdjunto $a) use ($disco): ?array {
                     $src = $this->fotoABase64($disco, $a->ruta);
