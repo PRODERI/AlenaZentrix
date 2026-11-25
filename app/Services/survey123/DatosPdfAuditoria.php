@@ -164,7 +164,9 @@ class DatosPdfAuditoria
     private function firma(DecisionAuditoria $decision, string $zona): array
     {
         return [
-            'nombre' => $decision->usuario?->fullName() ?? 'Usuario eliminado',
+            'nombre' => $decision->usuario?->personal
+                ? mb_convert_case($decision->usuario->fullName(), MB_CASE_TITLE, 'UTF-8')
+                : ($decision->usuario?->fullName() ?? 'Usuario eliminado'),
             'cargo' => $decision->usuario?->personal?->cargo,
             'email' => $decision->usuario?->email,
             'fecha' => $decision->created_at->timezone($zona)->format('d/m/Y h:i a'),

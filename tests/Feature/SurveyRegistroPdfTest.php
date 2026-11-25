@@ -137,9 +137,28 @@ test('el firmante es quien guardó la decisión y no quien descarga', function (
 
     $firma = app(DatosPdfAuditoria::class)->armar($registro->fresh())['firma'];
 
-    expect($firma['nombre'])->toBe($auditor->fullName())
+    expect($firma['nombre'])->toBe(mb_convert_case($auditor->fullName(), MB_CASE_TITLE, 'UTF-8'))
         ->and($firma['email'])->toBe($auditor->email)
         ->and($firma['email'])->not->toBe($otro->email);
+});
+
+test('en la firma el nombre va con la inicial de cada palabra en mayúscula', function () {
+    [$auditor, $registro] = auditorConRegistroParaPdf();
+    $auditor->personal->forceFill(['nombres' => 'breyner josé', 'apellidos' => 'ángel ANGARITA'])->save();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $auditor->id);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+
+    expect($datos['firma']['nombre'])->toBe('Breyner José Ángel Angarita')
+        ->and(view('pdf.auditoria-suspension', $datos)->render())->toContain('Breyner José Ángel Angarita');
+});
+
+test('si el firmante no tiene datos personales se muestra su correo tal cual', function () {
+    [$auditor, $registro] = auditorConRegistroParaPdf();
+    $auditor->forceFill(['personals_id' => null])->save();
+    app(RegistradorDeDecision::class)->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $auditor->id);
+
+    expect(app(DatosPdfAuditoria::class)->armar($registro->fresh())['firma']['nombre'])->toBe($auditor->email);
 });
 
 test('las alertas de la revisión de fotos se listan con los hallazgos y suman en los contadores', function () {
