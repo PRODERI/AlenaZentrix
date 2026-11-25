@@ -12,3 +12,6 @@ Schedule::command('survey123:enviar-excel-diario')->everyMinute()->withoutOverla
 
 // Cada madrugada borra las copias de los Excel enviados que ya pasaron el plazo de conservación (SURVEY123_ENVIOS_EXCEL_DIAS).
 Schedule::command('survey123:limpiar-envios-excel')->dailyAt('03:00');
+
+// Cada hora borra los ZIP de PDF de auditoría con más de 2 horas (el enlace de descarga dura 60 minutos).
+Schedule::command('auditoria:limpiar-zips')->hourly();

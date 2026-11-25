@@ -19,6 +19,9 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <flux:button :href="route('operaciones.survey-auditoria.index', $registro->suspension_ejecutada === false ? ['vista' => 'no_ejecutadas'] : [])" icon="arrow-left" size="sm" wire:navigate>Volver a la lista</flux:button>
+            @can('ordenes.ver')
+                <flux:button :href="route('operaciones.survey-auditoria.pdf', $registro)" target="_blank" icon="arrow-down-tray" size="sm">Descargar PDF</flux:button>
+            @endcan
             @if ($puedeEliminar)
                 <flux:modal.trigger name="eliminar-registro">
                     <flux:button size="sm" icon="trash" variant="danger">Eliminar</flux:button>
@@ -394,7 +397,7 @@
                     <div class="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700" wire:key="decision-{{ $decision->id }}">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="font-medium">Ronda {{ $decision->ronda }} · {{ $decision->conclusion->label() }}</span>
-                            <span class="text-xs text-zinc-500">{{ $decision->created_at->format('d/m/Y h:i a') }} · {{ $decision->usuario?->name ?? 'Usuario eliminado' }}</span>
+                            <span class="text-xs text-zinc-500">{{ $decision->created_at->format('d/m/Y h:i a') }} · {{ $decision->usuario?->fullName() ?? 'Usuario eliminado' }}</span>
                         </div>
                         @if (! empty($decision->correcciones))
                             <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-zinc-600 dark:text-zinc-300">

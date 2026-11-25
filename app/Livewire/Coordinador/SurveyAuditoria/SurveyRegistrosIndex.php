@@ -5,9 +5,11 @@ namespace App\Livewire\Coordinador\SurveyAuditoria;
 use App\Enums\ConclusionAuditoria;
 use App\Enums\EstadoSurveyRegistro;
 use App\Exports\SurveyAuditoria\SurveyAuditoriaExport;
+use App\Jobs\GenerarZipPdfAuditoriasJob;
 use App\Jobs\SincronizarSurvey123Job;
 use App\Models\personals;
 use App\Models\SurveyRegistro;
+use App\Notifications\ZipPdfAuditoriasListoNotification;
 use App\Services\coordinador\AsignarAuditoriaSurveyService;
 use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\EstadoSincronizacion;
@@ -32,6 +34,7 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -60,6 +63,9 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     /** Qué suspensiones muestra la lista: las ejecutadas (vista principal) o las no ejecutadas. */
     #[Url]
     public string $vista = self::EJECUTADAS;
+
+    /** Se pidió un ZIP de PDF en esta sesión: la pantalla consulta cada 5 s hasta que esté listo. */
+    public bool $esperandoZip = false;
 
     public function mount(): void
     {
@@ -263,9 +269,33 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->color('gray')
                     ->visible(fn (): bool => $this->puedeExportar())
                     ->action(fn (): BinaryFileResponse => $this->exportar($this->getFilteredTableQuery(), $this->descripcionDeFiltros())),
+                Action::make('descargar_pdfs_filtrados')
+                    ->label('Descargar PDFs de lo filtrado (ZIP)')
+                    ->icon('heroicon-o-archive-box-arrow-down')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->puedeExportar())
+                    ->action(function (): void {
+                        abort_unless($this->puedeExportar(), 403);
+
+                        $ids = $this->getFilteredTableQuery()
+                            ->withoutGlobalScopes()
+                            ->where('survey_registros.company_id', auth()->user()->company_id)
+                            ->pluck('survey_registros.id')
+                            ->all();
+
+                        $this->pedirZipDePdf($ids);
+                    }),
             ])
             ->recordActionsAlignment(Alignment::Start->value)
             ->actions([
+                Action::make('descargar_pdf')
+                    ->label('Descargar PDF')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('gray')
+                    ->button()
+                    ->visible(fn (): bool => $this->puedeExportar())
+                    ->url(fn (SurveyRegistro $record): string => route('operaciones.survey-auditoria.pdf', $record))
+                    ->openUrlInNewTab(),
                 ActionGroup::make([
                     Action::make('asignar')
                         ->label('Asignar')
@@ -334,6 +364,12 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                             SurveyRegistro::query()->whereIn('survey_registros.id', $records->modelKeys()),
                             ['Solo '.$records->count().' registro(s) seleccionados en la lista'],
                         )),
+                    BulkAction::make('descargar_pdfs_seleccionados')
+                        ->label('Descargar PDFs (ZIP)')
+                        ->icon('heroicon-o-archive-box-arrow-down')
+                        ->visible(fn (): bool => $this->puedeExportar())
+                        ->action(fn (Collection $records) => $this->pedirZipDePdf($records->modelKeys()))
+                        ->deselectRecordsAfterCompletion(),
                     BulkAction::make('asignar_seleccionados')
                         ->label('Asignar seleccionados')
                         ->icon('heroicon-o-user-plus')
@@ -430,6 +466,77 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
             TipoExcel::XLSX,
             ['Content-Type' => SurveyAuditoriaExport::TIPO_MIME],
         );
+    }
+
+    /**
+     * Pide en segundo plano el ZIP con los PDF de los registros indicados (solo de la empresa del usuario).
+     *
+     * @param  array<int, string>  $ids
+     */
+    private function pedirZipDePdf(array $ids): void
+    {
+        abort_unless($this->puedeExportar(), 403);
+
+        $companyId = auth()->user()->company_id;
+        abort_if($companyId === null, 403);
+
+        $ids = SurveyRegistro::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereIn('id', $ids)
+            ->pluck('id')
+            ->all();
+
+        $maximo = (int) config('survey_auditoria.pdf_zip_maximo', 200);
+
+        if ($ids === []) {
+            Notification::make()->title('No hay registros para descargar')->warning()->send();
+
+            return;
+        }
+
+        if (count($ids) > $maximo) {
+            Notification::make()
+                ->title('Son demasiados registros')
+                ->body("Puedes descargar hasta {$maximo} PDF a la vez y elegiste ".count($ids).'. Filtra la lista o selecciona menos registros.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        GenerarZipPdfAuditoriasJob::dispatch($ids, auth()->id());
+        $this->esperandoZip = true;
+
+        Notification::make()
+            ->title('Estamos generando los PDF')
+            ->body('Te avisaremos cuando el ZIP esté listo.')
+            ->success()
+            ->send();
+    }
+
+    /** Datos de la última notificación de ZIP sin leer, para mostrar el aviso aunque se recargue la página. */
+    private function zipPendiente(): ?DatabaseNotification
+    {
+        return auth()->user()
+            ?->unreadNotifications()
+            ->where('type', ZipPdfAuditoriasListoNotification::class)
+            ->latest()
+            ->first();
+    }
+
+    /** Marca el aviso como leído y abre la descarga firmada. */
+    public function descargarZip(string $notificacionId): mixed
+    {
+        $notificacion = auth()->user()?->unreadNotifications()->whereKey($notificacionId)->first();
+
+        if ($notificacion === null || ! filled($notificacion->data['url'] ?? null)) {
+            return null;
+        }
+
+        $notificacion->markAsRead();
+        $this->esperandoZip = false;
+
+        return $this->redirect($notificacion->data['url']);
     }
 
     /**
@@ -611,7 +718,14 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         $empresa = $this->empresaId();
         $estado = $empresa === null ? null : app(EstadoSincronizacion::class)->estado($empresa);
 
+        $zip = $this->zipPendiente();
+
         return view('livewire.coordinador.survey-auditoria.survey-registros-index', [
+            'zipListo' => $zip === null ? null : [
+                'id' => $zip->id,
+                'cantidad' => (int) ($zip->data['cantidad'] ?? 0),
+                'omitidos' => (int) ($zip->data['omitidos'] ?? 0),
+            ],
             'sinDecision' => collect([self::EJECUTADAS, self::NO_EJECUTADAS])
                 ->mapWithKeys(fn (string $vista): array => [$vista => self::deLaVista(SurveyRegistro::query(), $vista)->whereDoesntHave('decisiones')->count()])
                 ->all(),

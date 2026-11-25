@@ -5,16 +5,13 @@ namespace App\Livewire\Coordinador\SurveyAuditoria;
 use App\Enums\ConclusionAuditoria;
 use App\Models\DecisionAuditoria;
 use App\Models\RevisionFotosIA;
-use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Services\survey123\ArmaDetalleDeRegistro;
 use App\Services\survey123\ControlDeCorrecciones;
 use App\Services\survey123\EliminadorDeRegistros;
-use App\Services\survey123\Geografia;
 use App\Services\survey123\RegistradorDeDecision;
-use App\Services\survey123\RequisitosDeFotos;
 use App\Services\survey123\RevisorFotosIA;
 use App\Services\survey123\SugerenciaDeDecision;
-use App\Services\survey123\UbicacionDelContrato;
 use Filament\Notifications\Notification;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
@@ -35,6 +32,8 @@ use Throwable;
  */
 class SurveyRegistroShow extends Component
 {
+    use ArmaDetalleDeRegistro;
+
     public SurveyRegistro $registro;
 
     public string $comentarioEvaluacion = '';
@@ -46,13 +45,6 @@ class SurveyRegistroShow extends Component
     public array $correccionesElegidas = [];
 
     public string $comentarioDecision = '';
-
-    /** Orden en que se muestran los tipos de foto. */
-    private const ORDEN_DE_FOTOS = [
-        'foto_fachada', 'foto_medidor', 'foto_ivt',
-        'foto_actividad', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3',
-        'foto_sonda_suspension', 'foto_caps_suspension',
-    ];
 
     public function mount(SurveyRegistro $registro): void
     {
@@ -111,32 +103,6 @@ class SurveyRegistroShow extends Component
         $this->correccionesElegidas = $this->hallazgosCorregibles()->where('severidad', '!=', 'error')->keys()->values()->all();
 
         Flux::toast(text: 'Decisión registrada.', variant: 'success');
-    }
-
-    /**
-     * A qué distancia de la visita está el punto del contrato según el GIS, si ya lo tenemos guardado.
-     *
-     * @return array{distancia: string, lejos: bool, url: string}|null
-     */
-    private function distanciaAlContrato(SurveyRegistro $registro): ?array
-    {
-        if ($registro->latitud === null || $registro->longitud === null) {
-            return null;
-        }
-
-        $punto = app(UbicacionDelContrato::class)->registrada($registro->company_id, (string) $registro->contrato);
-
-        if ($punto === null || ! $punto->encontrada) {
-            return null;
-        }
-
-        $metros = Geografia::distanciaMetros((float) $registro->latitud, (float) $registro->longitud, $punto->latitud, $punto->longitud);
-
-        return [
-            'distancia' => Geografia::legible($metros),
-            'lejos' => $metros > (float) config('survey_auditoria.parametros.distancia_contrato_max_m'),
-            'url' => "https://www.google.com/maps/place/{$punto->latitud},{$punto->longitud}",
-        ];
     }
 
     /**
@@ -247,7 +213,7 @@ class SurveyRegistroShow extends Component
             'listaFotos' => $this->listaDeVerificacion($registro),
             'grupos' => $this->gruposDeFotos($registro),
             'revisionIA' => $registro->revisionesIA()->with(['usuario.personal', 'evaluador.personal'])->latest()->first(),
-            'decisiones' => $registro->decisiones()->with('usuario')->get(),
+            'decisiones' => $registro->decisiones()->with('usuario.personal')->get(),
             'seguimiento' => $this->seguimientoDeCorrecciones($registro),
             'opcionesDeConclusion' => app(RegistradorDeDecision::class)->opcionesPara($registro),
             'sugerencia' => $this->sugerencia($registro),
@@ -268,51 +234,5 @@ class SurveyRegistroShow extends Component
             $registro->revisionesIA()->latest()->first(),
             array_keys(app(RegistradorDeDecision::class)->opcionesPara($registro)),
         );
-    }
-
-    /** @return array<int, array{campo: string, etiqueta: string, requeridas: int, subidas: int, completa: bool, aplica: bool, mensaje: string}> */
-    private function listaDeVerificacion(SurveyRegistro $registro): array
-    {
-        return app(RequisitosDeFotos::class)->evaluar($registro)['requisitos'];
-    }
-
-    /**
-     * Fotos agrupadas por tipo, marcando las repetidas dentro del registro y las usadas en otras visitas.
-     *
-     * @return Collection<string, Collection<int, SurveyAdjunto>>
-     */
-    private function gruposDeFotos(SurveyRegistro $registro): Collection
-    {
-        $repetidasAqui = $registro->adjuntos->whereNotNull('hash')->groupBy('hash')->filter(fn ($g) => $g->count() > 1)->keys();
-
-        $usadasEnOtros = SurveyAdjunto::query()
-            ->with('registro:id,orden_trabajo,object_id')
-            ->whereIn('hash', $registro->adjuntos->pluck('hash')->filter())
-            ->where('survey_registro_id', '!=', $registro->id)
-            ->get()
-            ->groupBy('hash')
-            ->map(fn (Collection $adjuntos): Collection => $adjuntos
-                ->pluck('registro')
-                ->filter()
-                ->unique('id')
-                ->values());
-
-        return $registro->adjuntos
-            ->sortBy('attachment_id')
-            ->each(function (SurveyAdjunto $a) use ($repetidasAqui, $usadasEnOtros): void {
-                $a->setAttribute('repetida_aqui', $repetidasAqui->contains($a->hash));
-                $a->setAttribute('visitas_donde_se_uso', $usadasEnOtros->get($a->hash, collect()));
-            })
-            ->groupBy(fn (SurveyAdjunto $a): string => $a->campo ?? 'otros')
-            ->sortBy(function ($grupo, string $campo): int {
-                $posicion = array_search($campo, self::ORDEN_DE_FOTOS, true);
-
-                return $posicion === false ? count(self::ORDEN_DE_FOTOS) : $posicion;
-            });
-    }
-
-    public function etiquetaFoto(string $campo): string
-    {
-        return app(RequisitosDeFotos::class)->etiqueta($campo);
     }
 }
