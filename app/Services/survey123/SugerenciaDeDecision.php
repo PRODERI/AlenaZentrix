@@ -50,7 +50,7 @@ class SugerenciaDeDecision
         if ($errores === []) {
             $leidos = (array) ($veredicto['datos_leidos'] ?? []);
 
-            foreach (['contrato_coincide' => 'el contrato', 'serie_coincide' => 'la serie del medidor', 'lectura_coincide' => 'la lectura del medidor'] as $campo => $dato) {
+            foreach (['contrato_coincide' => 'el contrato', 'serie_coincide' => 'la serie del medidor', 'lectura_coincide' => 'la lectura del medidor', 'sonda_coincide' => 'la serie de la sonda', 'caps_coincide' => 'la serie del Caps'] as $campo => $dato) {
                 if (($leidos[$campo] ?? null) === false) {
                     $errores[] = "IA: {$dato} que se lee en las fotos no coincide con lo reportado.";
                 }

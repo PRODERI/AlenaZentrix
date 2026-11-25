@@ -35,6 +35,10 @@
         <div><span class="text-zinc-500">Contrato leído:</span> {{ $d['contrato'] ?? '—' }} <span class="text-xs">({{ $si($d['contrato_coincide']) }})</span></div>
         <div><span class="text-zinc-500">Serie leída:</span> {{ $d['serie_medidor'] ?? '—' }} <span class="text-xs">({{ $si($d['serie_coincide']) }})</span></div>
         <div><span class="text-zinc-500">Lectura leída:</span> {{ $d['lectura_medidor'] ?? '—' }} <span class="text-xs">({{ $si($d['lectura_coincide']) }})</span></div>
+        @if (array_key_exists('sonda_coincide', $d))
+            <div><span class="text-zinc-500">Serie de la sonda leída:</span> {{ $d['serie_sonda'] ?? '—' }} <span class="text-xs">({{ $si($d['sonda_coincide']) }})</span></div>
+            <div><span class="text-zinc-500">Serie del Caps leída:</span> {{ $d['serie_caps'] ?? '—' }} <span class="text-xs">({{ $si($d['caps_coincide'] ?? null) }})</span></div>
+        @endif
     </div>
 
     <div class="text-sm">

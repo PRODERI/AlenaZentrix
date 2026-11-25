@@ -46,7 +46,7 @@ class RevisionFotosIA extends Model
     {
         $conHallazgos = collect($veredicto['hallazgos'] ?? [])->contains(fn (array $h): bool => in_array($h['severidad'] ?? null, ['error', 'alerta'], true));
         $fueraDeCampo = collect($veredicto['fotos'] ?? [])->contains(fn (array $f): bool => ($f['coincide_con_campo'] ?? true) === false);
-        $noCoinciden = collect($veredicto['datos_leidos'] ?? [])->only(['contrato_coincide', 'serie_coincide', 'lectura_coincide'])->contains(fn (mixed $coincide): bool => $coincide === false);
+        $noCoinciden = collect($veredicto['datos_leidos'] ?? [])->only(['contrato_coincide', 'serie_coincide', 'lectura_coincide', 'sonda_coincide', 'caps_coincide'])->contains(fn (mixed $coincide): bool => $coincide === false);
 
         return $conHallazgos || $fueraDeCampo || $noCoinciden || ($veredicto['fotos_repetidas'] ?? false) === true;
     }

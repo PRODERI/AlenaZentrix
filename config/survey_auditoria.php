@@ -114,7 +114,7 @@ return [
         'ia' => [
             'lado_maximo' => 1024,
             'lado_maximo_lectura' => 2048,
-            'campos_de_lectura' => ['foto_medidor', 'foto_ivt'],
+            'campos_de_lectura' => ['foto_medidor', 'foto_ivt', 'foto_sonda_suspension', 'foto_caps_suspension'],
         ],
     ],
 
