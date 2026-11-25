@@ -10,21 +10,28 @@
         <flux:heading size="xl">Auditoría de Suspensiones</flux:heading>
         <flux:text class="mt-1 text-sm">Suspensiones reportadas por los técnicos en campo. Asigna un auditor de campo para validarlas en sitio (plazo máximo de 48 horas).</flux:text>
 
-        <nav class="mt-4 inline-flex flex-wrap gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-700 dark:bg-zinc-800" aria-label="Vista de la lista" data-test="selector-de-vista">
-            @foreach ($vistas as $clave => $opcion)
-                @php $activa = $vista === $clave; @endphp
-                <a href="{{ route('operaciones.survey-auditoria.index', $clave === 'ejecutadas' ? [] : ['vista' => $clave]) }}" wire:navigate
-                    @if ($activa) aria-current="page" @endif
-                    class="flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition
-                        {{ $activa ? $opcion['activa'] : 'border-transparent text-zinc-600 hover:bg-white hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white' }}">
-                    <span class="size-2 rounded-full {{ $activa ? 'bg-white' : $opcion['punto'] }}" aria-hidden="true"></span>
-                    {{ $opcion['nombre'] }}
-                    @if ($sinDecision[$clave] > 0)
-                        <span class="rounded-full px-2 py-0.5 text-xs font-medium {{ $activa ? $opcion['conteo'] : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200' }}">{{ $sinDecision[$clave] }} sin decisión</span>
-                    @endif
-                </a>
-            @endforeach
-        </nav>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <nav class="inline-flex flex-wrap gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-700 dark:bg-zinc-800" aria-label="Vista de la lista" data-test="selector-de-vista">
+                @foreach ($vistas as $clave => $opcion)
+                    @php $activa = $vista === $clave; @endphp
+                    <a href="{{ route('operaciones.survey-auditoria.index', $clave === 'ejecutadas' ? [] : ['vista' => $clave]) }}" wire:navigate
+                        @if ($activa) aria-current="page" @endif
+                        class="flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition
+                            {{ $activa ? $opcion['activa'] : 'border-transparent text-zinc-600 hover:bg-white hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white' }}">
+                        <span class="size-2 rounded-full {{ $activa ? 'bg-white' : $opcion['punto'] }}" aria-hidden="true"></span>
+                        {{ $opcion['nombre'] }}
+                        @if ($sinDecision[$clave] > 0)
+                            <span class="rounded-full px-2 py-0.5 text-xs font-medium {{ $activa ? $opcion['conteo'] : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200' }}">{{ $sinDecision[$clave] }} sin decisión</span>
+                        @endif
+                    </a>
+                @endforeach
+            </nav>
+
+            <div class="flex flex-wrap items-center gap-2" data-test="acciones-de-la-pantalla">
+                {{ $this->sincronizarSurveyAction }}
+                {{ $this->dashboardAction }}
+            </div>
+        </div>
     </div>
 
     {{-- Estado de la sincronización: no bloquea nada y se actualiza solo mientras corre. --}}
