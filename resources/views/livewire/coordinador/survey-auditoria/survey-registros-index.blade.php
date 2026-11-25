@@ -1,7 +1,15 @@
 <div class="space-y-4">
-    <div>
-        <flux:heading size="xl">Auditoría de Suspensiones</flux:heading>
-        <flux:text class="mt-1 text-sm">Suspensiones reportadas por los técnicos en campo. Asigna un auditor de campo para validarlas en sitio (plazo máximo de 48 horas).</flux:text>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <flux:heading size="xl">Auditoría de Suspensiones · {{ $vista === 'no_ejecutadas' ? 'No ejecutadas' : 'Ejecutadas' }}</flux:heading>
+            <flux:text class="mt-1 text-sm">Suspensiones reportadas por los técnicos en campo. Asigna un auditor de campo para validarlas en sitio (plazo máximo de 48 horas).</flux:text>
+        </div>
+        <flux:button :href="route('operaciones.survey-auditoria.index', ['vista' => $otraVista])" icon="arrows-right-left" wire:navigate data-test="cambiar-vista">
+            {{ $otraVista === 'no_ejecutadas' ? 'Ver no ejecutadas' : 'Ver ejecutadas' }}
+            @if ($sinDecisionEnLaOtraVista > 0)
+                <flux:badge size="sm" color="amber" class="ml-1">{{ $sinDecisionEnLaOtraVista }} sin decisión</flux:badge>
+            @endif
+        </flux:button>
     </div>
 
     {{-- Estado de la sincronización: no bloquea nada y se actualiza solo mientras corre. --}}

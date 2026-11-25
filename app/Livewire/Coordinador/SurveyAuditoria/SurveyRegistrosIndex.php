@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Maatwebsite\Excel\Excel as TipoExcel;
 use Maatwebsite\Excel\Facades\Excel;
@@ -52,10 +53,43 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     use InteractsWithForms;
     use InteractsWithTable;
 
+    public const EJECUTADAS = 'ejecutadas';
+
+    public const NO_EJECUTADAS = 'no_ejecutadas';
+
+    /** Qué suspensiones muestra la lista: las ejecutadas (vista principal) o las no ejecutadas. */
+    #[Url]
+    public string $vista = self::EJECUTADAS;
+
+    public function mount(): void
+    {
+        if (! in_array($this->vista, [self::EJECUTADAS, self::NO_EJECUTADAS], true)) {
+            $this->vista = self::EJECUTADAS;
+        }
+    }
+
+    public function esNoEjecutadas(): bool
+    {
+        return $this->vista === self::NO_EJECUTADAS;
+    }
+
+    /**
+     * Las suspensiones de la vista. Las ejecutadas incluyen las que no dicen si se ejecutaron, para que no se pierdan.
+     *
+     * @param  Builder<SurveyRegistro>  $query
+     * @return Builder<SurveyRegistro>
+     */
+    public static function deLaVista(Builder $query, string $vista): Builder
+    {
+        return $vista === self::NO_EJECUTADAS
+            ? $query->where('suspension_ejecutada', false)
+            : $query->where(fn (Builder $q) => $q->where('suspension_ejecutada', true)->orWhereNull('suspension_ejecutada'));
+    }
+
     public function table(Table $table): Table
     {
         return $table
-            ->query(SurveyRegistro::query()->with(['ordenes', 'ultimaRevisionIA', 'ultimaDecision']))
+            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaRevisionIA', 'ultimaDecision']), $this->vista))
             ->columns([
                 Tables\Columns\TextColumn::make('orden_trabajo')
                     ->label('OT')
@@ -82,19 +116,24 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->label('Categoría')
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->formatStateUsing(fn (?string $state): string => $state ? ucfirst($state) : '—'),
-                Tables\Columns\IconColumn::make('suspension_ejecutada')
-                    ->label('Ejecutada')
-                    ->boolean(),
+                Tables\Columns\TextColumn::make('motivo_no_ejecucion')
+                    ->label('Motivo de no ejecución')
+                    ->visible(fn (): bool => $this->esNoEjecutadas())
+                    ->formatStateUsing(fn (?string $state): string => SurveyRegistro::MOTIVOS[$state] ?? ($state ?: '—'))
+                    ->placeholder('—'),
                 Tables\Columns\TextColumn::make('metodo_suspension')
                     ->label('Método')
+                    ->visible(fn (): bool => ! $this->esNoEjecutadas())
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->formatStateUsing(fn (?string $state): string => self::METODOS[$state] ?? '—'),
                 Tables\Columns\TextColumn::make('serie_medidor')
                     ->label('Serie medidor')
+                    ->visible(fn (): bool => ! $this->esNoEjecutadas())
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('lectura_medidor')
                     ->label('Lectura')
+                    ->visible(fn (): bool => ! $this->esNoEjecutadas())
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('estado')
@@ -139,15 +178,6 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->sortable(),
             ])
             ->filters([
-                Tables\Filters\TernaryFilter::make('suspension_ejecutada')
-                    ->label('Suspensión ejecutada')
-                    ->placeholder('Todas')
-                    ->trueLabel('Ejecutadas')
-                    ->falseLabel('No ejecutadas')
-                    ->queries(
-                        true: fn (Builder $query) => $query->where('suspension_ejecutada', true),
-                        false: fn (Builder $query) => $query->where('suspension_ejecutada', false),
-                    ),
                 Tables\Filters\TernaryFilter::make('con_errores')
                     ->label('Con errores')
                     ->queries(
@@ -342,8 +372,8 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         ->deselectRecordsAfterCompletion(),
                 ]),
             ])
-            ->emptyStateHeading('Sin registros de suspensiones')
-            ->emptyStateDescription('Aún no hay registros para auditar.')
+            ->emptyStateHeading(fn (): string => $this->esNoEjecutadas() ? 'Sin suspensiones no ejecutadas' : 'Sin suspensiones ejecutadas')
+            ->emptyStateDescription('Aún no hay registros para auditar en esta vista.')
             ->emptyStateIcon('heroicon-o-clipboard-document-check')
             ->defaultSort('fecha_registro', 'desc');
     }
@@ -409,16 +439,10 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
      */
     private function descripcionDeFiltros(): array
     {
-        $lineas = [];
+        $lineas = [$this->esNoEjecutadas() ? 'Solo suspensiones no ejecutadas' : 'Solo suspensiones ejecutadas'];
 
         if (filled($estado = $this->tableFilters['estado']['value'] ?? null)) {
             $lineas[] = 'Estado: '.(EstadoSurveyRegistro::tryFrom((string) $estado)?->label() ?? $estado);
-        }
-
-        $ejecutada = $this->tableFilters['suspension_ejecutada']['value'] ?? null;
-
-        if (filled($ejecutada)) {
-            $lineas[] = filter_var($ejecutada, FILTER_VALIDATE_BOOLEAN) ? 'Solo suspensiones ejecutadas' : 'Solo suspensiones no ejecutadas';
         }
 
         $conErrores = $this->tableFilters['con_errores']['value'] ?? null;
@@ -587,7 +611,11 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         $empresa = $this->empresaId();
         $estado = $empresa === null ? null : app(EstadoSincronizacion::class)->estado($empresa);
 
+        $otraVista = $this->esNoEjecutadas() ? self::EJECUTADAS : self::NO_EJECUTADAS;
+
         return view('livewire.coordinador.survey-auditoria.survey-registros-index', [
+            'otraVista' => $otraVista,
+            'sinDecisionEnLaOtraVista' => self::deLaVista(SurveyRegistro::query(), $otraVista)->whereDoesntHave('decisiones')->count(),
             'sincronizacion' => $estado,
             'sincronizando' => $this->sincronizacionEnCurso(),
             'esperaSegundos' => $this->segundosDeEsperaParaSincronizar(),
