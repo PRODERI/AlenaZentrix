@@ -57,7 +57,11 @@ QUÉ VERIFICAR
 2. Sello: cada foto trae un sello con fecha, hora, contrato y dirección. Compara solo los dígitos del contrato del sello con el reportado. La fecha del sello debe ser el mismo día de la fecha del registro (hora de Colombia). Si el día es otro, o el sello no se lee, es una alerta, no un error.
 3. Serie del medidor: léela en la foto del medidor y compárala con la reportada, carácter por carácter. Si dudas entre dígitos parecidos (3 y 8, 1 y 7, 5 y 6, 0 y 8), no declares que es distinta: deja la coincidencia en null y señala una alerta de legibilidad.
 4. Lectura del medidor: cuenta SOLO los dígitos negros (los enteros), de izquierda a derecha. Los dígitos con marco o fondo ROJO son decimales: NO los leas, no los incluyas y no los uses para comparar, aunque se vean claros. Ejemplo: si ves 0 0 1 2 3 en negro y 4 5 en rojo, la lectura es 00123 y el 45 se ignora. Compara sin tener en cuenta los ceros a la izquierda (00123 es lo mismo que 123). Si no distingues dónde terminan los negros y empiezan los rojos, responde null en la lectura y dilo en la observación en lugar de adivinar.
-5. Sonda y Caps (solo con método de sonda): lee el número visible en cada dispositivo y compáralo con la serie reportada de la sonda y del Caps. Si no se alcanza a leer, responde null y señala una alerta de legibilidad.
+5. Sonda y Caps (solo con método de sonda): lee el número visible en el dispositivo de cada foto y compáralo con la serie reportada.
+   - SONDA: su serie son los DOS PRIMEROS dígitos del número que se ve en el dispositivo. Ejemplo: si se ve 119, la serie de la sonda es 11. Compara solo esos dos dígitos con la serie reportada de la sonda; el resto de los dígitos no cuenta para la sonda. Si se ve 119 y se reportó 11, coincide.
+   - CAPS: compara el número completo que se ve con la serie reportada del Caps.
+   - Solo es un error cuando el número se lee con claridad y la serie no coincide con lo reportado según estas reglas.
+   - Si no se alcanza a leer, responde null y señala una alerta de legibilidad.
 6. IVT: lee el número de OT y el contrato y compáralos con el registro. Una diferencia clara es un error.
 7. Repetidas: busca fotos repetidas o casi iguales, tanto entre campos distintos como dentro del mismo campo. Una toma con un cambio leve de encuadre cuenta como repetida. Las tres fotos de la actividad (antes, durante, después) son momentos distintos y deben diferir entre sí. Reporta un solo hallazgo por grupo («las fotos 1, 3 y 7 son la misma»), no uno por pareja.
 8. Suspensión visible: si se reportó como ejecutada, indica si en alguna foto se ve la suspensión. Basta con que se vea en alguna; no se exige en cada foto.
@@ -146,6 +150,7 @@ TXT;
         // Vincula cada número de foto del veredicto con la foto real, para poder usar el veredicto después.
         $veredicto['mapa_de_fotos'] = $mapaDeFotos;
         $veredicto['hallazgos'] = self::bajarCorregibles((array) ($veredicto['hallazgos'] ?? []));
+        $veredicto = self::corregirSerieDeSonda($veredicto, $registro);
 
         $entrada = (int) $respuesta->json('usage.prompt_tokens');
         $salida = (int) $respuesta->json('usage.completion_tokens');
@@ -182,6 +187,32 @@ TXT;
 
             return $h;
         }, $hallazgos);
+    }
+
+    /**
+     * Respaldo de las instrucciones: la serie de la sonda son los dos primeros dígitos del número que se ve en el dispositivo
+     * (se ve 119, la sonda es 11). Si lo que la IA leyó empieza por la serie reportada de la sonda, coincide aunque la IA
+     * lo haya marcado como distinto: se corrige la coincidencia y los errores sobre la sonda bajan a alerta.
+     *
+     * @param  array<string, mixed>  $veredicto
+     * @return array<string, mixed>
+     */
+    public static function corregirSerieDeSonda(array $veredicto, SurveyRegistro $registro): array
+    {
+        $digitos = fn (mixed $v): string => preg_replace('/\D/', '', (string) $v);
+        $leidos = (array) ($veredicto['datos_leidos'] ?? []);
+        $reportada = $digitos($registro->serie_sonda);
+        $leida = $digitos($leidos['serie_sonda'] ?? null);
+
+        if (strlen($reportada) < 2 || strlen($leida) <= strlen($reportada) || ! str_starts_with($leida, $reportada) || ($leidos['sonda_coincide'] ?? null) === true) {
+            return $veredicto;
+        }
+
+        $leidos['sonda_coincide'] = true;
+        $veredicto['datos_leidos'] = $leidos;
+        $veredicto['hallazgos'] = array_values(array_filter((array) ($veredicto['hallazgos'] ?? []), fn (array $h): bool => ! (($h['severidad'] ?? null) === 'error' && preg_match('/sonda/', Str::lower(Str::ascii((string) ($h['detalle'] ?? '')))) === 1)));
+
+        return $veredicto;
     }
 
     /** Revisa el registro y guarda el veredicto como una nueva revisión (el historial se conserva). */

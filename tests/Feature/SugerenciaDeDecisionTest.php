@@ -111,3 +111,29 @@ test('la serie de la sonda o del Caps que no coincide es grave y la revisión lo
         ->and(RevisionFotosIA::hayObservaciones($veredicto))->toBeTrue()
         ->and(RevisionFotosIA::hayObservaciones(['datos_leidos' => ['sonda_coincide' => null, 'caps_coincide' => true]]))->toBeFalse();
 });
+
+test('la serie de la sonda son los dos primeros dígitos: si se ve 119 y se reportó 11, coincide', function () {
+    $registro = SurveyRegistro::factory()->create(['serie_sonda' => '11', 'serie_caps' => '119']);
+    $veredicto = [
+        'datos_leidos' => ['serie_sonda' => '119', 'serie_caps' => null, 'sonda_coincide' => false, 'caps_coincide' => null],
+        'hallazgos' => [
+            ['severidad' => 'error', 'detalle' => 'Foto 8 (foto_sonda_suspension): el número de sonda no coincide con el reportado. Se ve 119, se reportó 11.'],
+            ['severidad' => 'alerta', 'detalle' => 'Foto 3 repetida.'],
+        ],
+    ];
+
+    $corregido = RevisorFotosIA::corregirSerieDeSonda($veredicto, $registro);
+
+    expect($corregido['datos_leidos']['sonda_coincide'])->toBeTrue()
+        ->and(array_column($corregido['hallazgos'], 'detalle'))->toBe(['Foto 3 repetida.']);
+});
+
+test('un número que no empieza por la serie de la sonda sigue siendo un error', function () {
+    $registro = SurveyRegistro::factory()->create(['serie_sonda' => '11', 'serie_caps' => '119']);
+    $veredicto = [
+        'datos_leidos' => ['serie_sonda' => '779', 'sonda_coincide' => false],
+        'hallazgos' => [['severidad' => 'error', 'detalle' => 'El número de la sonda no coincide.']],
+    ];
+
+    expect(RevisorFotosIA::corregirSerieDeSonda($veredicto, $registro))->toBe($veredicto);
+});
