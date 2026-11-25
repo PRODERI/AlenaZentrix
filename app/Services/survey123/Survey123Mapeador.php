@@ -101,6 +101,29 @@ class Survey123Mapeador
     }
 
     /**
+     * Condición para pedirle al servicio solo los registros cuya actividad es la de suspensión, con los códigos que el propio
+     * formulario define para esa lista. Devuelve null si el formulario no trae la lista (entonces se filtra al guardar).
+     */
+    public function filtroSoloSuspension(): ?string
+    {
+        $campo = $this->campos['actividad'] ?? null;
+
+        $codigos = collect($this->dominios[$campo] ?? [])
+            ->filter(fn (string $nombre, int|string $codigo): bool => str_contains(self::normalizar($nombre.' '.$codigo), 'suspension'))
+            ->keys()
+            ->map(fn (int|string $codigo): string => "'".str_replace("'", "''", (string) $codigo)."'")
+            ->all();
+
+        return $campo === null || $codigos === [] ? null : "{$campo} IN (".implode(', ', $codigos).')';
+    }
+
+    /** @param array<string, mixed> $datos registro ya mapeado */
+    public static function esDeSuspension(array $datos): bool
+    {
+        return str_contains((string) ($datos['actividad'] ?? ''), 'suspension');
+    }
+
+    /**
      * @param  array<string, mixed>  $feature
      * @return array<string, mixed>
      */

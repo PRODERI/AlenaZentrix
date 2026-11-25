@@ -132,6 +132,53 @@ test('con alias repetidos, la sonda de la suspensión es la última pregunta del
     expect($datos['serie_sonda'])->toBe('222');
 });
 
+function metadatosConReconexion(): array
+{
+    $metadatos = metadatosSurvey();
+
+    foreach ($metadatos['fields'] as &$campo) {
+        if ($campo['name'] === 'actividad') {
+            $campo['domain']['codedValues'][] = ['code' => 'reconexion', 'name' => 'Reconexión'];
+        }
+    }
+
+    return $metadatos;
+}
+
+test('el filtro pide al servicio solo la actividad de suspensión, con los códigos del formulario', function () {
+    expect((new Survey123Mapeador(metadatosConReconexion()))->filtroSoloSuspension())->toBe("actividad IN ('suspension')");
+});
+
+test('si el formulario no trae la lista de actividades no hay filtro para el servicio', function () {
+    $metadatos = metadatosSurvey();
+    $metadatos['fields'] = array_values(array_filter($metadatos['fields'], fn (array $c): bool => $c['name'] !== 'actividad'));
+
+    expect((new Survey123Mapeador($metadatos))->filtroSoloSuspension())->toBeNull();
+});
+
+test('sincronizar consulta al servicio solo suspensiones y no guarda lo que no diga suspensión', function () {
+    $empresa = Company::factory()->create();
+    $reconexion = featureSurvey(3);
+    $reconexion['attributes']['actividad'] = 'reconexion';
+    $sinActividad = featureSurvey(4);
+    $sinActividad['attributes']['actividad'] = null;
+
+    Http::fake([
+        '*/sharing/rest/generateToken' => Http::response(['token' => 'tok-prueba']),
+        SERVICIO => Http::response(metadatosConReconexion()),
+        SERVICIO.'/query' => Http::response(['features' => [featureSurvey(2), $reconexion, $sinActividad]]),
+        SERVICIO.'/queryAttachments' => Http::response(['attachmentGroups' => []]),
+    ]);
+
+    $resumen = (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, null, false);
+
+    expect($resumen['nuevos'])->toBe(1)
+        ->and(SurveyRegistro::query()->withoutGlobalScopes()->pluck('global_id')->all())->toBe(['gid-2']);
+
+    Http::assertSent(fn ($peticion): bool => str_ends_with($peticion->url(), '/query')
+        && str_contains(urldecode((string) $peticion->body()), "actividad IN ('suspension')"));
+});
+
 test('sincronizar crea registros y copia las fotos a S3', function () {
     Storage::fake('s3');
     $empresa = Company::factory()->create();
