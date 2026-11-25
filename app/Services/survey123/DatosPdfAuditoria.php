@@ -154,7 +154,7 @@ class DatosPdfAuditoria
             'conclusion' => $decision->conclusion->label(),
             'color' => $decision->conclusion->color(),
             'fecha' => $decision->created_at->timezone($zona)->format('d/m/Y h:i a'),
-            'auditor' => $decision->usuario?->fullName() ?? 'Usuario eliminado',
+            'auditor' => $this->nombreDeQuienDecidio($decision),
             'correcciones' => collect($decision->correcciones ?? [])->pluck('mensaje')->filter()->values()->all(),
             'comentario' => filled($decision->comentario) ? $decision->comentario : null,
         ];
@@ -164,13 +164,19 @@ class DatosPdfAuditoria
     private function firma(DecisionAuditoria $decision, string $zona): array
     {
         return [
-            'nombre' => $decision->usuario?->personal
-                ? mb_convert_case($decision->usuario->fullName(), MB_CASE_TITLE, 'UTF-8')
-                : ($decision->usuario?->fullName() ?? 'Usuario eliminado'),
+            'nombre' => $this->nombreDeQuienDecidio($decision),
             'cargo' => $decision->usuario?->personal?->cargo,
             'email' => $decision->usuario?->email,
             'fecha' => $decision->created_at->timezone($zona)->format('d/m/Y h:i a'),
         ];
+    }
+
+    /** Nombre con la inicial de cada palabra en mayúscula; si el usuario no tiene datos personales, su correo tal cual. */
+    private function nombreDeQuienDecidio(DecisionAuditoria $decision): string
+    {
+        return $decision->usuario?->personal
+            ? mb_convert_case($decision->usuario->fullName(), MB_CASE_TITLE, 'UTF-8')
+            : ($decision->usuario?->fullName() ?? 'Usuario eliminado');
     }
 
     /** @return array{resultado: ?string, filas: array<int, array{variable: string, reportado: mixed, encontrado: mixed, coincide: ?bool}>}|null */

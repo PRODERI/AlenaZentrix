@@ -150,6 +150,8 @@ test('en la firma el nombre va con la inicial de cada palabra en mayúscula', fu
     $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
 
     expect($datos['firma']['nombre'])->toBe('Breyner José Ángel Angarita')
+        ->and($datos['ultimaDecision']['auditor'])->toBe('Breyner José Ángel Angarita')
+        ->and($datos['decisiones'][0]['auditor'])->toBe('Breyner José Ángel Angarita')
         ->and(view('pdf.auditoria-suspension', $datos)->render())->toContain('Breyner José Ángel Angarita');
 });
 
