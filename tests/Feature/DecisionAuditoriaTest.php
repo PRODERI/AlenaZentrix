@@ -291,11 +291,11 @@ test('la lista muestra «Corrección recibida» y se puede filtrar entre las rec
         ->assertCanSeeTableRecords([$esperando])->assertCanNotSeeTableRecords([$recibida, $otra]);
 });
 
-test('en el detalle la decisión va después de la revisión de las fotos con IA', function () {
+test('en el detalle la decisión va en el panel lateral, antes que la revisión de las fotos', function () {
     [$revisor, $registro] = revisorConRegistroAuditado();
 
     Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])
-        ->assertSeeInOrder(['Revisión de fotos', 'Decisión de la auditoría', 'Registrar decisión']);
+        ->assertSeeInOrder(['Decisión de la auditoría', 'Registrar decisión', 'Revisión de fotos']);
 });
 
 test('la lista principal muestra las ejecutadas y la otra vista las no ejecutadas, con el motivo y el conteo sin decisión', function () {
