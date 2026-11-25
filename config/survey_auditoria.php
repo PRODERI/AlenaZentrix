@@ -16,6 +16,9 @@ return [
      */
     'zona_horaria_excel' => 'America/Bogota',
 
+    /** Máximo de PDF que se pueden pedir de una vez en un ZIP (descarga masiva de la lista). */
+    'pdf_zip_maximo' => (int) env('SURVEY_PDF_ZIP_MAXIMO', 200),
+
     'reglas' => [
         'tecnico' => true,
         'contrato' => true,

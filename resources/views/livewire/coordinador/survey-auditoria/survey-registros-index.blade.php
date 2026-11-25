@@ -77,6 +77,19 @@
         @endif
     </div>
 
+    {{-- Aviso del ZIP de PDF: sigue visible tras recargar hasta que se descarga. --}}
+    <div @if ($esperandoZip && ! $zipListo) wire:poll.5s @endif data-test="zip-pdf-aviso">
+        @if ($zipListo)
+            <div role="status" class="flex flex-wrap items-center gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900 dark:border-green-800 dark:bg-green-950/30 dark:text-green-200">
+                <span class="font-semibold">Tu ZIP con {{ $zipListo['cantidad'] }} PDF está listo</span>
+                @if ($zipListo['omitidos'] > 0)
+                    <span class="text-xs">{{ $zipListo['omitidos'] }} no se pudieron generar (ver LEEME.txt dentro del ZIP).</span>
+                @endif
+                <button type="button" wire:click="descargarZip('{{ $zipListo['id'] }}')" class="ml-auto rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700">Descargar ZIP</button>
+            </div>
+        @endif
+    </div>
+
     @if ($avisoDeSincronizacion)
         <div data-test="aviso-sincronizacion" role="alert" class="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
             <span class="font-semibold">Atención:</span>

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\ConsultarUbicacionDelContratoJob;
+use App\Jobs\GenerarZipPdfAuditoriasJob;
 use App\Jobs\GenerarZipReportesRevisionMedidoresJob;
 use App\Jobs\ReauditarRegistrosJob;
 use App\Jobs\RevisarFotosIAJob;
@@ -41,6 +42,7 @@ class ColaDeTrabajos
         ReauditarRegistrosJob::class => 'Volver a auditar registros',
         ConsultarUbicacionDelContratoJob::class => 'Consultar el punto del contrato (GIS)',
         GenerarZipReportesRevisionMedidoresJob::class => 'ZIP de reportes de Revisión de Medidores',
+        GenerarZipPdfAuditoriasJob::class => 'ZIP de PDF de auditoría de suspensiones',
     ];
 
     /**
@@ -169,7 +171,7 @@ class ColaDeTrabajos
         });
 
         $registros = $this->registros($leidos->where('clase', RevisarFotosIAJob::class)->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'registroId'))->filter()->unique()->all());
-        $usuarios = $this->usuarios($leidos->where('clase', GenerarZipReportesRevisionMedidoresJob::class)->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'userId'))->filter()->unique()->all());
+        $usuarios = $this->usuarios($leidos->whereIn('clase', [GenerarZipReportesRevisionMedidoresJob::class, GenerarZipPdfAuditoriasJob::class])->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'userId'))->filter()->unique()->all());
 
         return $leidos->map(function (array $l) use ($registros, $usuarios): array {
             $detalle = null;
@@ -191,6 +193,7 @@ class ColaDeTrabajos
                     $detalle = isset($registro['orden_trabajo']) ? "OT {$registro['orden_trabajo']}" : null;
                     break;
                 case GenerarZipReportesRevisionMedidoresJob::class:
+                case GenerarZipPdfAuditoriasJob::class:
                     $empresa = $usuarios[$this->propiedad($l['comando'], 'userId')] ?? null;
                     break;
             }
