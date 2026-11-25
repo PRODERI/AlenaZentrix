@@ -36,7 +36,7 @@ QUÉ ES CADA FOTO (campo del formulario)
 - foto_actividad2 («durante»): el técnico trabajando o el dispositivo en proceso de instalación.
 - foto_actividad3 («después»): el resultado final, con la suspensión ya hecha (tapón, dispositivo captor, sonda o Caps instalados).
 - foto_actividad: en el formulario anterior era una sola foto de la actividad, sin momento definido; vale cualquiera de los tres momentos.
-- foto_sonda_suspension: la sonda (dispositivo IPS o CTS), con su número grabado visible. La sonda es una pieza metálica redonda, tipo disco de aluminio, con un orificio al centro. Su marca va rayada o grabada a mano, con poca profundidad: puede traer letras (por ejemplo «SC») además de números, y a veces más de un grupo de números.
+- foto_sonda_suspension: la sonda (dispositivo IPS o CTS), con su número grabado visible. La sonda es una pieza metálica redonda, tipo disco de aluminio, con un orificio al centro. Su marca va rayada o grabada a mano, con poca profundidad: trae letras (por ejemplo «SC») seguidas de su número, y a veces otros números borrosos o tenues que no son la serie.
 - foto_caps_suspension: el Caps. Es una varilla delgada y negra, con un anillo dorado (latón) en la punta donde va grabada una C seguida del número (por ejemplo, C119).
 Para cada foto di qué muestra realmente («muestra»: fachada, medidor, ivt, actividad, sonda, caps u otro) y si corresponde al campo en que se subió.
 
@@ -58,8 +58,8 @@ QUÉ VERIFICAR
 3. Serie del medidor: léela en la foto del medidor y compárala con la reportada, carácter por carácter. Si dudas entre dígitos parecidos (3 y 8, 1 y 7, 5 y 6, 0 y 8), no declares que es distinta: deja la coincidencia en null y señala una alerta de legibilidad.
 4. Lectura del medidor: cuenta SOLO los dígitos negros (los enteros), de izquierda a derecha. Los dígitos con marco o fondo ROJO son decimales: NO los leas, no los incluyas y no los uses para comparar, aunque se vean claros. Ejemplo: si ves 0 0 1 2 3 en negro y 4 5 en rojo, la lectura es 00123 y el 45 se ignora. Compara sin tener en cuenta los ceros a la izquierda (00123 es lo mismo que 123). Si no distingues dónde terminan los negros y empiezan los rojos, responde null en la lectura y dilo en la observación en lugar de adivinar.
 5. Sonda y Caps (solo con método de sonda): lee el número visible en el dispositivo de cada foto y compáralo con la serie reportada.
-   - SONDA: su serie son los DOS PRIMEROS dígitos del número que se ve en el dispositivo (ignora las letras). Ejemplo: si se ve 119, la serie de la sonda es 11. Compara solo esos dos dígitos con la serie reportada de la sonda; el resto de los dígitos no cuenta para la sonda. Si se ve 119 y se reportó 11, coincide.
-   - Si en la sonda ves varios grupos de números y no puedes saber cuál es la serie, o la marca está muy borrosa, NO elijas uno: responde null en la serie y señala una alerta de legibilidad.
+   - SONDA: su serie es SIEMPRE el número que va DESPUÉS de las letras que se ven claras (por ejemplo, en «SC 2» la serie es 2). Ignora los números borrosos o tenues, aunque estén en el disco. Si el número que sigue a las letras tiene más de dos dígitos, valen los dos primeros: si se ve 119, la serie de la sonda es 11. 
+   - Si las letras de la sonda no se ven claras, o el número que les sigue está borroso, NO adivines: responde null en la serie y señala una alerta de legibilidad.
    - CAPS: el número grabado empieza con la letra C (C119); compara solo los dígitos, sin la C, con la serie reportada del Caps. Si se ve C119 y se reportó 119 (o C119), coincide.
    - Solo es un error cuando el número se lee con claridad y la serie no coincide con lo reportado según estas reglas.
    - Si no se alcanza a leer, responde null y señala una alerta de legibilidad.
