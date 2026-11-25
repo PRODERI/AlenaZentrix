@@ -161,3 +161,27 @@ test('las fotos repetidas o parecidas no cuentan para la sugerencia, y el IVT o 
         ->and(sugerirPara(registroConHallazgos([]), ['datos_leidos' => ['ivt_coincide' => false]])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada)
         ->and(sugerirPara(registroConHallazgos([]), ['actividad_coherente' => false])['conclusion'])->toBe(ConclusionAuditoria::NoAprobada);
 });
+
+test('en el IVT, leer 45 cuando se reportó 145 es una alerta de letra manuscrita y no un error', function () {
+    $veredicto = [
+        'datos_leidos' => ['ivt_coincide' => false],
+        'hallazgos' => [
+            ['severidad' => 'error', 'detalle' => 'Foto 6 (foto_ivt): La serie del Caps reportada es 145 y se lee 45 en el IVT.'],
+            ['severidad' => 'error', 'detalle' => 'Foto 3 (foto_medidor): la lectura es 1060 y se reportó 1600.'],
+        ],
+    ];
+
+    $corregido = RevisorFotosIA::corregirLecturasDelIvt($veredicto);
+
+    expect(array_column($corregido['hallazgos'], 'severidad'))->toBe(['alerta', 'error'])
+        ->and($corregido['hallazgos'][0]['detalle'])->toContain('letra manuscrita')
+        ->and($corregido['datos_leidos']['ivt_coincide'])->toBeNull()
+        ->and(sugerirPara(registroConHallazgos([]), ['hallazgos' => [$corregido['hallazgos'][0]], 'datos_leidos' => $corregido['datos_leidos']])['conclusion'])
+        ->toBe(ConclusionAuditoria::AprobadaConCorrecciones);
+});
+
+test('en el IVT, un número claramente distinto sigue siendo error', function () {
+    $veredicto = ['datos_leidos' => ['ivt_coincide' => false], 'hallazgos' => [['severidad' => 'error', 'detalle' => 'Foto 6 (foto_ivt): el contrato del IVT es 291528 y se reportó 845001.']]];
+
+    expect(RevisorFotosIA::corregirLecturasDelIvt($veredicto))->toBe($veredicto);
+});

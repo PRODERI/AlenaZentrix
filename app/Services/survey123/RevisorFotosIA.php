@@ -70,7 +70,8 @@ QUÉ VERIFICAR
 3. Medidor:
    - SERIE: léela en la placa y compárala carácter por carácter con la reportada. Si dudas entre dígitos parecidos (3 y 8, 1 y 7, 5 y 6, 0 y 8), no la declares distinta: deja la coincidencia en null y señala una alerta de legibilidad.
    - LECTURA: toma SOLO los dígitos negros, de izquierda a derecha. Los dígitos del RECUADRO ROJO se omiten siempre. Luego quita los ceros que estén delante. Ejemplos: si se ve 00043 en negro y 555 en rojo, la lectura es 43. Si se ve 01060 en negro y 19 en rojo, la lectura es 1060. Compara así con la lectura reportada, sin ceros a la izquierda. Si no distingues dónde termina lo negro y empieza el recuadro rojo, responde null y dilo.
-4. IVT (ivt_coincide): compara con lo reportado la OT (casilla «O.T. No.»), el contrato, la fecha (mismo día del registro), la serie del medidor, la lectura (con la misma regla del punto 3), el tipo de trabajo y el resultado (una suspensión «Cumplida» corresponde a ejecutada), y, con método de sonda, el número del dispositivo que aparece en «Resultado de la visita», que es la serie del Caps. En taponamientos el IVT no trae nada de sonda ni de Caps: no lo señales. Cualquier diferencia clara es un error; lo que no se alcanza a leer es una alerta de legibilidad.
+4. IVT (ivt_coincide): compara con lo reportado la OT (casilla «O.T. No.»), el contrato, la fecha (mismo día del registro), la serie del medidor, la lectura (con la misma regla del punto 3), el tipo de trabajo y el resultado (una suspensión «Cumplida» corresponde a ejecutada), y, con método de sonda, el número del dispositivo que aparece en «Resultado de la visita», que es la serie del Caps. En taponamientos el IVT no trae nada de sonda ni de Caps: no lo señales.
+   LETRA MANUSCRITA: el IVT se llena a mano y suele venir girado. Lee cada número completo, dígito por dígito, desde el primero (por ejemplo «Cts #145» es 145: el número va después del «#» y no termina hasta el último dígito). Antes de declarar una diferencia, vuelve a leer el número. Si lo que lees difiere de lo reportado solo en que le falta o le sobra un dígito al principio o al final (lees 45 y se reportó 145), o en un dígito que se confunde a mano (1 y 7, 4 y 9, 5 y 6, 3 y 8, 0 y 6), trátalo como una alerta de legibilidad, no como un error, y deja ivt_coincide en null. Cualquier diferencia clara es un error; lo que no se alcanza a leer es una alerta de legibilidad.
 5. Sello: compara el contrato del último renglón del sello con el contrato reportado (solo los dígitos). Si es otro contrato, es un error. Si la fecha del sello es de otro día que el registro, o el sello no se lee, es una alerta.
 6. Contenido de las fotos obligatorias: si una foto obligatoria no muestra lo que pide su campo (por ejemplo, en foto_sonda_suspension no se ve una sonda, o en foto_ivt no hay un IVT), es un ERROR: equivale a que falte esa foto. Si es una foto de la actividad la que no corresponde, es solo una alerta.
 
@@ -156,6 +157,7 @@ TXT;
         // Vincula cada número de foto del veredicto con la foto real, para poder usar el veredicto después.
         $veredicto['mapa_de_fotos'] = $mapaDeFotos;
         $veredicto['hallazgos'] = self::bajarCorregibles((array) ($veredicto['hallazgos'] ?? []));
+        $veredicto = self::corregirLecturasDelIvt($veredicto);
         $veredicto = self::corregirSeriesDeSondaYCaps($veredicto, $registro);
 
         $entrada = (int) $respuesta->json('usage.prompt_tokens');
@@ -198,6 +200,57 @@ TXT;
 
             return $h;
         }, $sinRepetidas));
+    }
+
+    /**
+     * Respaldo de las instrucciones para el IVT, que se llena a mano. Si un error del IVT compara dos números y uno está
+     * contenido en el otro (se lee 45 y se reportó 145), lo más probable es que la IA no leyó un dígito: pasa a alerta de
+     * legibilidad. Si con eso ya no queda ningún error del IVT, la coincidencia del IVT queda sin definir (null).
+     *
+     * @param  array<string, mixed>  $veredicto
+     * @return array<string, mixed>
+     */
+    public static function corregirLecturasDelIvt(array $veredicto): array
+    {
+        $esDelIvt = fn (array $h): bool => preg_match('/\bivt\b|foto_ivt/', Str::lower(Str::ascii((string) ($h['detalle'] ?? '')))) === 1;
+        $corregidos = 0;
+
+        $hallazgos = array_map(function (array $h) use ($esDelIvt, &$corregidos): array {
+            if (($h['severidad'] ?? null) !== 'error' || ! $esDelIvt($h)) {
+                return $h;
+            }
+
+            preg_match_all('/\d+/', (string) $h['detalle'], $numeros);
+            $numeros = array_values(array_unique(array_filter($numeros[0], fn (string $n): bool => strlen($n) >= 2)));
+
+            foreach ($numeros as $a) {
+                foreach ($numeros as $b) {
+                    if ($a !== $b && strlen($a) < strlen($b) && str_contains($b, $a)) {
+                        $corregidos++;
+                        $h['severidad'] = 'alerta';
+                        $h['detalle'] = rtrim((string) $h['detalle'], '. ').'. Posible error de lectura de la letra manuscrita: verificar a ojo.';
+
+                        return $h;
+                    }
+                }
+            }
+
+            return $h;
+        }, (array) ($veredicto['hallazgos'] ?? []));
+
+        if ($corregidos === 0) {
+            return $veredicto;
+        }
+
+        $veredicto['hallazgos'] = $hallazgos;
+
+        $quedanErroresDelIvt = collect($hallazgos)->contains(fn (array $h): bool => ($h['severidad'] ?? null) === 'error' && $esDelIvt($h));
+
+        if (! $quedanErroresDelIvt && is_array($veredicto['datos_leidos'] ?? null)) {
+            $veredicto['datos_leidos']['ivt_coincide'] = null;
+        }
+
+        return $veredicto;
     }
 
     /**
