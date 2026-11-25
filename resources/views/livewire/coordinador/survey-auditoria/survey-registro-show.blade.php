@@ -361,7 +361,7 @@
                         @if ($revisionIA->usuario) por {{ $revisionIA->usuario->fullName() }} @endif
                     </flux:text>
                     @include('livewire.partials.veredicto-fotos-ia', ['revision' => [
-                        'veredicto' => $revisionIA->veredicto,
+                        'veredicto' => \App\Services\survey123\NombresDeFotosRevision::enVeredicto($registro, (array) $revisionIA->veredicto),
                         'modelo' => $revisionIA->modelo,
                         'fotos' => $revisionIA->fotos,
                         'tokens_entrada' => $revisionIA->tokens_entrada,

@@ -39,6 +39,13 @@ class RequisitosDeFotos
     /** Fotos obligatorias: si faltan (cuando aplican) es siempre un error. Las de la actividad son complementarias. */
     public const OBLIGATORIAS = ['foto_fachada', 'foto_medidor', 'foto_ivt', 'foto_sonda_suspension', 'foto_caps_suspension'];
 
+    /** Orden en que se muestran y se nombran los tipos de foto. */
+    public const ORDEN = [
+        'foto_fachada', 'foto_medidor', 'foto_ivt',
+        'foto_actividad', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3',
+        'foto_sonda_suspension', 'foto_caps_suspension',
+    ];
+
     /** Todos los nombres de foto de la actividad, de ambas versiones del formulario. */
     public const CAMPOS_ACTIVIDAD = ['foto_actividad', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3'];
 

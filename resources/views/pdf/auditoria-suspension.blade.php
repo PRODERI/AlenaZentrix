@@ -588,10 +588,6 @@
                                 <div class="contador-numero" style="color:#f97316;">{{ $totalAlertas }}</div>
                                 <div class="contador-etiqueta">ALERTAS</div>
                             </td>
-                            <td>
-                                <div style="padding-top:8px;"><span class="badge badge-blue">{{ $registro->estado?->label() ?? '—' }}</span></div>
-                                <div class="contador-etiqueta" style="margin-top:4px;">ESTADO</div>
-                            </td>
                         </tr>
                     </table>
                     @forelse ($hallazgos as $h)

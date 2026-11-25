@@ -256,8 +256,10 @@ class AuditoriaSurveyRegistro
             $tocaUnaObligatoria = $grupo->contains(fn (SurveyAdjunto $a): bool => in_array($a->campo, RequisitosDeFotos::OBLIGATORIAS, true));
 
             if ($grupo->count() > 1 && $tocaUnaObligatoria) {
-                $fotos = $grupo->countBy('nombre')->map(fn (int $veces, string $nombre): string => $veces > 1 ? "{$nombre} ({$veces} veces)" : $nombre);
-                $h[] = $this->hallazgo('fotos_repetidas', self::ERROR, 'fotos', 'Hay fotos repetidas dentro del mismo registro: '.$fotos->implode(', ').'.');
+                $campos = $grupo->sortBy(fn (SurveyAdjunto $a): int => array_flip(RequisitosDeFotos::ORDEN)[$a->campo] ?? count(RequisitosDeFotos::ORDEN))
+                    ->countBy(fn (SurveyAdjunto $a): string => app(RequisitosDeFotos::class)->etiqueta($a->campo))
+                    ->map(fn (int $veces, string $etiqueta): string => $veces > 1 ? "{$etiqueta} ({$veces} veces)" : $etiqueta);
+                $h[] = $this->hallazgo('fotos_repetidas', self::ERROR, 'fotos', 'La misma foto se usó en: '.$campos->values()->join(', ', ' y ').'.');
             }
         }
 

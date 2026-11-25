@@ -76,11 +76,11 @@ test('las fotos repetidas dentro del mismo registro son un error', function () {
     expect(reglasDe($registro))->toContain('fotos_repetidas');
 });
 
-test('la foto repetida con el mismo nombre se nombra una sola vez con cuántas veces se repite', function () {
+test('la foto repetida se nombra por los campos del formulario donde se usó, no por el archivo', function () {
     $registro = SurveyRegistro::factory()->create();
     agregarFotos($registro);
 
-    foreach (['foto_fachada', 'foto_medidor', 'foto_actividad1'] as $campo) {
+    foreach (['foto_medidor', 'foto_actividad1', 'foto_actividad3'] as $campo) {
         SurveyAdjunto::query()->create([
             'survey_registro_id' => $registro->id, 'attachment_id' => random_int(1, 10_000_000),
             'campo' => $campo, 'nombre' => 'TimePhoto_1.jpg', 'hash' => 'mismo-hash',
@@ -89,7 +89,23 @@ test('la foto repetida con el mismo nombre se nombra una sola vez con cuántas v
 
     $mensaje = collect(app(AuditoriaSurveyRegistro::class)->auditar($registro->fresh()))->firstWhere('regla', 'fotos_repetidas')['mensaje'];
 
-    expect($mensaje)->toBe('Hay fotos repetidas dentro del mismo registro: TimePhoto_1.jpg (3 veces).');
+    expect($mensaje)->toBe('La misma foto se usó en: Medidor, Actividad · antes y Actividad · después.');
+});
+
+test('la foto repetida dentro del mismo campo dice cuántas veces', function () {
+    $registro = SurveyRegistro::factory()->create();
+    agregarFotos($registro);
+
+    foreach (['foto_fachada', 'foto_fachada', 'foto_medidor'] as $campo) {
+        SurveyAdjunto::query()->create([
+            'survey_registro_id' => $registro->id, 'attachment_id' => random_int(1, 10_000_000),
+            'campo' => $campo, 'nombre' => 'TimePhoto_1.jpg', 'hash' => 'mismo-hash',
+        ]);
+    }
+
+    $mensaje = collect(app(AuditoriaSurveyRegistro::class)->auditar($registro->fresh()))->firstWhere('regla', 'fotos_repetidas')['mensaje'];
+
+    expect($mensaje)->toBe('La misma foto se usó en: Fachada (2 veces) y Medidor.');
 });
 
 test('la foto repetida solo entre fotos de actividad no genera hallazgo', function () {

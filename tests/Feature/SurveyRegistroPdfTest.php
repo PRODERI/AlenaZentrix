@@ -165,6 +165,46 @@ test('las alertas de la revisión de fotos se listan con los hallazgos y suman e
     $this->actingAs($usuario)->get(route('operaciones.survey-auditoria.pdf', $registro))->assertOk();
 });
 
+test('la revisión de fotos nombra cada foto por su campo y no por el número que le dio la IA', function () {
+    [, $registro] = auditorConRegistroParaPdf();
+    $adjunto = fn (string $campo) => SurveyAdjunto::query()->create([
+        'survey_registro_id' => $registro->id, 'attachment_id' => random_int(1, 1_000_000_000), 'campo' => $campo, 'nombre' => "{$campo}.jpg",
+    ]);
+    $antes = $adjunto('foto_actividad1');
+    $despues = $adjunto('foto_actividad3');
+    $fachada1 = $adjunto('foto_fachada');
+    $fachada2 = $adjunto('foto_fachada');
+
+    RevisionFotosIA::query()->forceCreate([
+        'survey_registro_id' => $registro->id, 'modelo' => 'gpt-prueba', 'detalle_imagen' => 'low', 'instrucciones_hash' => sha1('x'),
+        'veredicto' => [
+            'resumen' => 'Las fotos 1 y 2 se parecen.',
+            'hallazgos' => [
+                ['severidad' => 'alerta', 'detalle' => 'Foto 2 es una repetición de la Foto 1, ambas son actividad antes de la suspensión.'],
+                ['severidad' => 'alerta', 'detalle' => 'Foto 4 (foto_fachada): está borrosa; la foto 3 se ve bien. Foto 9 no existe.'],
+            ],
+            'mapa_de_fotos' => [1 => $antes->id, 2 => $despues->id, 3 => $fachada1->id, 4 => $fachada2->id],
+        ],
+        'con_observaciones' => true, 'fotos' => 4, 'tokens_entrada' => 10, 'tokens_salida' => 5,
+    ]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    $mensajes = collect($datos['hallazgos'])->where('origen', 'Revisión de fotos')->pluck('mensaje')->all();
+
+    expect($mensajes)->toBe([
+        'La foto «Actividad · después» es una repetición de la foto «Actividad · antes», ambas son actividad antes de la suspensión.',
+        'La foto «Fachada 2»: está borrosa; la foto «Fachada 1» se ve bien. Foto 9 no existe.',
+    ])->and($datos['revisionFotos']['resumen'])->toBe('Las fotos «Actividad · antes» y «Actividad · después» se parecen.');
+});
+
+test('el PDF no muestra el estado interno del registro', function () {
+    [, $registro] = auditorConRegistroParaPdf();
+
+    $html = view('pdf.auditoria-suspension', app(DatosPdfAuditoria::class)->armar($registro->fresh()))->render();
+
+    expect($html)->toContain('ALERTAS')->not->toContain('>ESTADO<');
+});
+
 test('arma la comparación del auditor desde el reporte de la visita', function () {
     [$usuario, $registro] = auditorConRegistroParaPdf();
     $orden = OrdenJob::factory()->create(['company_id' => $usuario->company_id, 'survey_registro_id' => $registro->id]);

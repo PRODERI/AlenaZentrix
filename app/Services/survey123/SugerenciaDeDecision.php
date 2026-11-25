@@ -42,7 +42,7 @@ class SugerenciaDeDecision
             }
         }
 
-        $veredicto = (array) ($revision?->veredicto ?? []);
+        $veredicto = NombresDeFotosRevision::enVeredicto($registro, (array) ($revision?->veredicto ?? []));
 
         foreach ($veredicto['hallazgos'] ?? [] as $hallazgo) {
             $detalle = 'Revisión de fotos: '.($hallazgo['detalle'] ?? '');
