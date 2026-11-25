@@ -369,15 +369,40 @@ test('el detalle muestra a qué distancia está el punto del contrato, en rojo s
     puntoDelContratoA($empresa, 350, '600002');
 
     Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $cerca])
-        ->assertSee('A 120 m del punto del contrato')->assertSee('text-green-700', false)->assertSee('ver punto');
+        ->assertSee('A 120 m en línea recta del punto del contrato')->assertSee('text-green-700', false);
     Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $lejos])
-        ->assertSee('A 350 m del punto del contrato')->assertSee('text-red-600', false);
+        ->assertSee('A 350 m en línea recta del punto del contrato')->assertSee('text-red-600', false);
 });
 
-test('el detalle no dice nada del punto del contrato si no lo tenemos', function () {
+test('un solo enlace abre en Google Maps la ruta del técnico al punto del contrato', function () {
+    $empresa = empresaConGis();
+    $usuario = coordinadorDeLaEmpresa($empresa);
+    $registro = registroDeVisita($empresa, '600001');
+    puntoDelContratoA($empresa, 120, '600001');
+    $punto = app(UbicacionDelContrato::class)->registrada($empresa->id, '600001');
+
+    $ruta = 'https://www.google.com/maps/dir/?'.http_build_query([
+        'api' => 1,
+        'origin' => "{$registro->latitud},{$registro->longitud}",
+        'destination' => "{$punto->latitud},{$punto->longitud}",
+        'travelmode' => 'walking',
+    ]);
+
+    Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->assertSee('Ver técnico y contrato en el mapa')
+        ->assertSee(e($ruta), false)
+        ->assertDontSee('Ver en el mapa')
+        ->assertDontSee('ver punto');
+});
+
+test('el detalle no dice nada del punto del contrato si no lo tenemos y el mapa muestra solo al técnico', function () {
     $empresa = empresaConGis();
     $usuario = coordinadorDeLaEmpresa($empresa);
     $registro = registroDeVisita($empresa);
 
-    Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $registro])->assertDontSee('del punto del contrato');
+    Livewire::actingAs($usuario)->test(SurveyRegistroShow::class, ['registro' => $registro])
+        ->assertDontSee('del punto del contrato')
+        ->assertSee('Ver en el mapa')
+        ->assertSee("maps/place/{$registro->latitud},{$registro->longitud}", false)
+        ->assertDontSee('maps/dir/', false);
 });

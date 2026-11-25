@@ -15,9 +15,10 @@ trait ArmaDetalleDeRegistro
     private const ORDEN_DE_FOTOS = RequisitosDeFotos::ORDEN;
 
     /**
-     * A qué distancia de la visita está el punto del contrato según el GIS, si ya lo tenemos guardado.
+     * A qué distancia en línea recta de la visita está el punto del contrato según el GIS, si ya lo tenemos guardado.
+     * `ruta` abre «Cómo llegar» de Google Maps con la ubicación del técnico de origen y el punto del contrato de destino.
      *
-     * @return array{distancia: string, lejos: bool, url: string}|null
+     * @return array{distancia: string, lejos: bool, ruta: string}|null
      */
     private function distanciaAlContrato(SurveyRegistro $registro): ?array
     {
@@ -36,7 +37,12 @@ trait ArmaDetalleDeRegistro
         return [
             'distancia' => Geografia::legible($metros),
             'lejos' => $metros > (float) config('survey_auditoria.parametros.distancia_contrato_max_m'),
-            'url' => "https://www.google.com/maps/place/{$punto->latitud},{$punto->longitud}",
+            'ruta' => 'https://www.google.com/maps/dir/?'.http_build_query([
+                'api' => 1,
+                'origin' => "{$registro->latitud},{$registro->longitud}",
+                'destination' => "{$punto->latitud},{$punto->longitud}",
+                'travelmode' => 'walking',
+            ]),
         ];
     }
 
