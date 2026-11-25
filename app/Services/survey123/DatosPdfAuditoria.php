@@ -135,7 +135,7 @@ class DatosPdfAuditoria
             return null;
         }
 
-        $veredicto = (array) $revision->veredicto;
+        $veredicto = NombresDeFotosRevision::enVeredicto($registro, (array) $revision->veredicto);
 
         return [
             'con_observaciones' => (bool) $revision->con_observaciones,

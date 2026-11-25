@@ -12,12 +12,7 @@ use Illuminate\Support\Collection;
  */
 trait ArmaDetalleDeRegistro
 {
-    /** Orden en que se muestran los tipos de foto. */
-    private const ORDEN_DE_FOTOS = [
-        'foto_fachada', 'foto_medidor', 'foto_ivt',
-        'foto_actividad', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3',
-        'foto_sonda_suspension', 'foto_caps_suspension',
-    ];
+    private const ORDEN_DE_FOTOS = RequisitosDeFotos::ORDEN;
 
     /**
      * A qué distancia de la visita está el punto del contrato según el GIS, si ya lo tenemos guardado.
