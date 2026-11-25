@@ -187,7 +187,7 @@ class HojaInformeExport implements FromArray, WithCharts, WithColumnWidths, With
         $reglas = $this->resumen->reglasConMasHallazgos(8);
 
         foreach ($reglas as [$regla, $severidad, $hallazgos, $afectados]) {
-            $fila = $agregar([(AjusteAuditoria::REGLAS[$regla]['nombre'] ?? null) ?? ucfirst(str_replace('_', ' ', (string) $regla)), null, null, null, null, null, $severidad, null, $hallazgos, null, $afectados]);
+            $fila = $agregar([AjusteAuditoria::nombre((string) $regla), null, null, null, null, null, $severidad, null, $hallazgos, null, $afectados]);
             $this->combinadas[$fila] = [1, 6];
         }
 

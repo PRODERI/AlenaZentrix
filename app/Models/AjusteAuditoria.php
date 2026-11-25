@@ -46,12 +46,17 @@ class AjusteAuditoria extends Model
         'suspension' => ['nombre' => 'Datos de la suspensión', 'detalle' => 'Ejecución, método y motivo de no ejecución.'],
         'serie_sonda_caps' => ['nombre' => 'Series de la sonda y del caps', 'detalle' => 'Que estén cuando el método las exige.'],
         'justificacion' => ['nombre' => 'Justificación', 'detalle' => 'Que esté y concuerde con el método registrado.'],
-        'fotos_minimas' => ['nombre' => 'Fotos mínimas', 'detalle' => 'Que estén las fotos requeridas (fachada, medidor, IVT y actividad).'],
+        'fotos_actividad' => ['nombre' => 'Fotos de la actividad', 'detalle' => 'Que estén las fotos de la actividad (antes, durante y después). Las obligatorias (fachada, medidor, IVT, sonda y Caps) siempre son error y no se configuran aquí.'],
         'fotos_repetidas' => ['nombre' => 'Fotos repetidas', 'detalle' => 'Que no haya la misma foto repetida en el registro o usada en otras visitas.'],
         'ubicacion' => ['nombre' => 'Ubicación', 'detalle' => 'Que las coordenadas existan y sean posibles en Colombia.'],
         'punto_repetido' => ['nombre' => 'Mismo punto en contratos distintos', 'detalle' => 'Que no coincida con la ubicación de otro contrato.'],
         'ubicacion_contrato' => ['nombre' => 'Ubicación del contrato', 'detalle' => 'Que la visita esté cerca del punto que el GIS de Surtigas tiene para el contrato (solo empresas con el GIS habilitado).'],
         'fotos_parecidas' => ['nombre' => 'Fotos muy parecidas', 'detalle' => 'Que no haya fotos casi idénticas en el registro: misma escena y mismo ángulo, aunque sean archivos distintos.'],
+    ];
+
+    /** Reglas que no se configuran: siempre conservan su gravedad. Las fotos obligatorias que faltan son siempre error. */
+    public const REGLAS_FIJAS = [
+        'fotos_minimas' => ['nombre' => 'Fotos obligatorias', 'detalle' => 'Que estén la fachada, el medidor, el IVT y, con sonda, la sonda y el Caps.'],
     ];
 
     protected $table = 'ajustes_auditoria';
@@ -77,6 +82,12 @@ class AjusteAuditoria extends Model
             self::sugeridos(),
             is_array($guardado) ? array_intersect_key($guardado, self::REGLAS) : [],
         );
+    }
+
+    /** Nombre de una regla para mostrar, sea configurable o fija. */
+    public static function nombre(string $regla): string
+    {
+        return (self::REGLAS + self::REGLAS_FIJAS)[$regla]['nombre'] ?? ucfirst(str_replace('_', ' ', $regla));
     }
 
     /** @return array<string, string> */

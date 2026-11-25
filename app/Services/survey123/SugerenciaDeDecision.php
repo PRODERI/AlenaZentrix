@@ -16,6 +16,9 @@ class SugerenciaDeDecision
     /** Motivos que se listan; el resto se resume en «y N más». */
     private const MOTIVOS_VISIBLES = 5;
 
+    /** Reglas que se muestran como alerta pero no cuentan para la sugerencia: las fotos repetidas o parecidas. */
+    public const REGLAS_INFORMATIVAS = ['fotos_repetidas', 'fotos_parecidas'];
+
     /**
      * @param  array<int, string>  $opcionesDisponibles  valores de conclusión que se pueden elegir ahora
      * @return array{conclusion: ConclusionAuditoria, motivos: array<int, string>, ia: array{conclusion: ConclusionAuditoria, razon: ?string}|null, coincide: bool|null, hay_revision_ia: bool}
@@ -26,6 +29,10 @@ class SugerenciaDeDecision
         $alertas = [];
 
         foreach ($registro->hallazgos ?? [] as $hallazgo) {
+            if (in_array($hallazgo['regla'] ?? null, self::REGLAS_INFORMATIVAS, true)) {
+                continue;
+            }
+
             $mensaje = (string) ($hallazgo['mensaje'] ?? '');
 
             if (($hallazgo['severidad'] ?? null) === AuditoriaSurveyRegistro::ERROR) {
@@ -50,13 +57,15 @@ class SugerenciaDeDecision
         if ($errores === []) {
             $leidos = (array) ($veredicto['datos_leidos'] ?? []);
 
-            foreach (['contrato_coincide' => 'el contrato', 'serie_coincide' => 'la serie del medidor', 'lectura_coincide' => 'la lectura del medidor', 'sonda_coincide' => 'la serie de la sonda', 'caps_coincide' => 'la serie del Caps'] as $campo => $dato) {
+            foreach (['contrato_coincide' => 'el contrato', 'serie_coincide' => 'la serie del medidor', 'lectura_coincide' => 'la lectura del medidor', 'sonda_coincide' => 'la serie de la sonda', 'caps_coincide' => 'la serie del Caps', 'ivt_coincide' => 'el IVT (sus datos)'] as $campo => $dato) {
                 if (($leidos[$campo] ?? null) === false) {
                     $errores[] = "IA: {$dato} que se lee en las fotos no coincide con lo reportado.";
                 }
             }
 
-            if ($registro->suspension_ejecutada === true && ($veredicto['suspension_visible'] ?? null) === false) {
+            if (($veredicto['actividad_coherente'] ?? null) === false) {
+                $errores[] = 'IA: lo que muestran las fotos no es coherente con la actividad reportada.';
+            } elseif ($registro->suspension_ejecutada === true && ($veredicto['suspension_visible'] ?? null) === false) {
                 $errores[] = 'IA: la suspensión se reportó como ejecutada y no se ve en ninguna foto.';
             }
         }

@@ -153,7 +153,7 @@ class EstadisticasAuditoria
 
     private function nombreDeRegla(string $regla): string
     {
-        return AjusteAuditoria::REGLAS[$regla]['nombre'] ?? ucfirst(str_replace('_', ' ', $regla));
+        return AjusteAuditoria::nombre($regla);
     }
 
     /**

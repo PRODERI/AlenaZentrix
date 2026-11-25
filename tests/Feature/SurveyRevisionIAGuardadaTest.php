@@ -241,7 +241,7 @@ test('la IA recibe la categoría, la actividad y las series de la sonda y del Ca
 test('las instrucciones recomendadas cubren la sonda, el Caps, los tres momentos de la actividad y el caso no ejecutada', function () {
     $prompt = RevisorFotosIA::INSTRUCCIONES_RECOMENDADAS;
 
-    foreach (['foto_sonda_suspension', 'foto_caps_suspension', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3', 'taponamiento_multifamiliar', 'SI LA SUSPENSIÓN NO SE EJECUTÓ', 'SOLO los dígitos negros', 'CONCLUSIÓN SUGERIDA'] as $clave) {
+    foreach (['foto_sonda_suspension', 'foto_caps_suspension', 'foto_actividad1', 'foto_actividad2', 'foto_actividad3', 'taponamiento_multifamiliar', 'Si no se ejecutó', 'RECUADRO ROJO se omiten', 'ÚLTIMO renglón', 'O.T. No.', 'CONCLUSIÓN SUGERIDA'] as $clave) {
         expect($prompt)->toContain($clave);
     }
 });

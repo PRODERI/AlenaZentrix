@@ -35,6 +35,9 @@
         <div><span class="text-zinc-500">Contrato leído:</span> {{ $d['contrato'] ?? '—' }} <span class="text-xs">({{ $si($d['contrato_coincide']) }})</span></div>
         <div><span class="text-zinc-500">Serie leída:</span> {{ $d['serie_medidor'] ?? '—' }} <span class="text-xs">({{ $si($d['serie_coincide']) }})</span></div>
         <div><span class="text-zinc-500">Lectura leída:</span> {{ $d['lectura_medidor'] ?? '—' }} <span class="text-xs">({{ $si($d['lectura_coincide']) }})</span></div>
+        @if (array_key_exists('ivt_coincide', $d))
+            <div><span class="text-zinc-500">Datos del IVT:</span> <span class="text-xs">({{ $si($d['ivt_coincide']) }})</span></div>
+        @endif
         @if (array_key_exists('sonda_coincide', $d))
             <div><span class="text-zinc-500">Serie de la sonda leída:</span> {{ $d['serie_sonda'] ?? '—' }} <span class="text-xs">({{ $si($d['sonda_coincide']) }})</span></div>
             <div><span class="text-zinc-500">Serie del Caps leída:</span> {{ $d['serie_caps'] ?? '—' }} <span class="text-xs">({{ $si($d['caps_coincide'] ?? null) }})</span></div>
@@ -44,6 +47,9 @@
     <div class="text-sm">
         Fotos repetidas: <strong>{{ $v['fotos_repetidas'] ? 'sí' : 'no' }}</strong> ·
         Suspensión visible: <strong>{{ $v['suspension_visible'] === null ? 'no se sabe' : ($v['suspension_visible'] ? 'sí' : 'no') }}</strong>
+        @if (array_key_exists('actividad_coherente', $v))
+            · Actividad coherente con lo reportado: <strong>{{ $v['actividad_coherente'] === null ? 'no se sabe' : ($v['actividad_coherente'] ? 'sí' : 'no') }}</strong>
+        @endif
     </div>
 
     @if ($v['hallazgos'])

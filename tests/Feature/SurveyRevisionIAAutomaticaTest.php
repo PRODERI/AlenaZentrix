@@ -168,7 +168,8 @@ test('la revisión marca si tiene observaciones según el veredicto', function (
         ->and(RevisionFotosIA::hayObservaciones($conProblema))->toBeTrue()
         ->and(RevisionFotosIA::hayObservaciones($conAlerta))->toBeTrue()
         ->and(RevisionFotosIA::hayObservaciones($noCoincide))->toBeTrue()
-        ->and(RevisionFotosIA::hayObservaciones($repetidas))->toBeTrue();
+        ->and(RevisionFotosIA::hayObservaciones($repetidas))->toBeFalse() // las repetidas no importan
+        ->and(RevisionFotosIA::hayObservaciones(['actividad_coherente' => false] + $limpio))->toBeTrue();
 });
 
 test('la lista muestra la columna de IA y filtra por sin revisar, con y sin observaciones', function () {
