@@ -397,3 +397,18 @@ test('quien solo puede ver no tiene el botón de cambiar la decisión', function
         ->assertDontSee('Cambiar decisión')
         ->call('cambiarDecision')->assertForbidden();
 });
+
+test('el motivo de no ejecución muestra lo que reportó el técnico y no un motivo de la sugerencia', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $registro->forceFill(['suspension_ejecutada' => false, 'motivo_no_ejecucion' => 'predio_cerrado'])->save();
+    (new AuditoriaSurveyRegistro)->auditarYGuardar($registro);
+    $registro = $registro->fresh();
+    $ultimoMotivo = collect($registro->hallazgos)->last()['mensaje'];
+
+    $html = Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro])->html();
+    $datos = substr($html, strpos($html, 'Motivo de no ejecución'), 400);
+
+    expect($registro->hallazgos)->not->toBeEmpty()
+        ->and($datos)->toContain('Predio cerrado o desocupado')
+        ->and($datos)->not->toContain($ultimoMotivo);
+});
