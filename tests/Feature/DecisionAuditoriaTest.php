@@ -299,14 +299,15 @@ test('la lista principal muestra las ejecutadas y la otra vista las no ejecutada
         ->assertSet('vista', 'ejecutadas')
         ->assertCanSeeTableRecords([$ejecutada, $sinDato])->assertCanNotSeeTableRecords([$noEjecutada])
         ->assertTableColumnHidden('motivo_no_ejecucion')
-        ->assertSee('Ver no ejecutadas')
-        ->assertSee('1 sin decisión');
+        ->assertSeeInOrder(['Ejecutadas', '3 sin decisión', 'No ejecutadas', '1 sin decisión'])
+        ->assertSeeHtml('aria-current="page"')
+        ->assertSeeHtml('border-t-green-600');
 
     Livewire::withQueryParams(['vista' => 'no_ejecutadas'])->actingAs($revisor)->test(SurveyRegistrosIndex::class)
         ->assertCanSeeTableRecords([$noEjecutada])->assertCanNotSeeTableRecords([$ejecutada, $sinDato])
         ->assertTableColumnVisible('motivo_no_ejecucion')
         ->assertSee('Predio cerrado o desocupado')
-        ->assertSee('Ver ejecutadas');
+        ->assertSeeHtml('border-t-amber-500');
 
     Livewire::withQueryParams(['vista' => 'cualquier-cosa'])->actingAs($revisor)->test(SurveyRegistrosIndex::class)
         ->assertSet('vista', 'ejecutadas');

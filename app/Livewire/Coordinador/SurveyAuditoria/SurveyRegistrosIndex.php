@@ -611,11 +611,10 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         $empresa = $this->empresaId();
         $estado = $empresa === null ? null : app(EstadoSincronizacion::class)->estado($empresa);
 
-        $otraVista = $this->esNoEjecutadas() ? self::EJECUTADAS : self::NO_EJECUTADAS;
-
         return view('livewire.coordinador.survey-auditoria.survey-registros-index', [
-            'otraVista' => $otraVista,
-            'sinDecisionEnLaOtraVista' => self::deLaVista(SurveyRegistro::query(), $otraVista)->whereDoesntHave('decisiones')->count(),
+            'sinDecision' => collect([self::EJECUTADAS, self::NO_EJECUTADAS])
+                ->mapWithKeys(fn (string $vista): array => [$vista => self::deLaVista(SurveyRegistro::query(), $vista)->whereDoesntHave('decisiones')->count()])
+                ->all(),
             'sincronizacion' => $estado,
             'sincronizando' => $this->sincronizacionEnCurso(),
             'esperaSegundos' => $this->segundosDeEsperaParaSincronizar(),
