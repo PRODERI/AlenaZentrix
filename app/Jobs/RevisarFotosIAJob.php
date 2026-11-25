@@ -37,8 +37,9 @@ class RevisarFotosIAJob implements ShouldQueue
 
     /**
      * @param  bool  $automatica  true cuando la lanza la sincronización: respeta el interruptor de Configuración.
+     * @param  bool  $forzar  true para revisar de nuevo aunque no hayan llegado fotos (por ejemplo, con instrucciones nuevas).
      */
-    public function __construct(public readonly string $registroId, public readonly bool $automatica = true) {}
+    public function __construct(public readonly string $registroId, public readonly bool $automatica = true, public readonly bool $forzar = false) {}
 
     /** @return array<int, object> */
     public function middleware(): array
@@ -60,7 +61,7 @@ class RevisarFotosIAJob implements ShouldQueue
 
         $ultimaFoto = $registro->adjuntos()->max('created_at');
 
-        if ($ultimaFoto === null || $this->yaRevisadoConEstasFotos($registro, (string) $ultimaFoto)) {
+        if ($ultimaFoto === null || (! $this->forzar && $this->yaRevisadoConEstasFotos($registro, (string) $ultimaFoto))) {
             return;
         }
 
