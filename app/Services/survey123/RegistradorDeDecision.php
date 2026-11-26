@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
  */
 class RegistradorDeDecision
 {
+    public function __construct(private ControlDeCorrecciones $controlDeCorrecciones) {}
+
     /**
      * @param  array<int, array{regla?: string|null, mensaje: string}>  $correcciones  lo que se pidió corregir
      */
@@ -26,6 +28,7 @@ class RegistradorDeDecision
 
         return DB::transaction(function () use ($registro, $conclusion, $correcciones, $comentario, $usuarioId): DecisionAuditoria {
             $ultima = DecisionAuditoria::query()->where('survey_registro_id', $registro->id)->lockForUpdate()->max('ronda');
+            $seguimiento = $this->seguimientoDeLaRondaAnterior($registro);
 
             // Con una decisión nueva, lo que el técnico envió antes ya quedó revisado.
             $registro->forceFill(['correccion_recibida_en' => null])->saveQuietly();
@@ -38,7 +41,7 @@ class RegistradorDeDecision
                 'correcciones' => $conclusion === ConclusionAuditoria::AprobadaConCorrecciones ? $correcciones : null,
                 'comentario' => filled($comentario) ? trim($comentario) : null,
                 'user_id' => $usuarioId,
-            ]);
+            ] + $seguimiento);
         });
     }
 
@@ -64,6 +67,26 @@ class RegistradorDeDecision
     public function estaCerrado(SurveyRegistro $registro): bool
     {
         return $this->conclusionVigente($registro)?->cierraElRegistro() ?? false;
+    }
+
+    /**
+     * Si la ronda anterior pidió correcciones, deja constancia en la nueva de cuándo llegó el cambio del técnico y de
+     * cuáles correcciones estaban resueltas al decidir; ese dato del registro se borra al registrar la decisión.
+     *
+     * @return array{correccion_recibida_en?: mixed, estado_correcciones?: array<int, array{mensaje: string, regla: ?string, resuelta: bool}>}
+     */
+    private function seguimientoDeLaRondaAnterior(SurveyRegistro $registro): array
+    {
+        $anterior = $this->controlDeCorrecciones->decisionVigente($registro);
+
+        if ($anterior?->conclusion !== ConclusionAuditoria::AprobadaConCorrecciones) {
+            return [];
+        }
+
+        return [
+            'correccion_recibida_en' => $registro->newQueryWithoutScopes()->whereKey($registro->getKey())->value('correccion_recibida_en'),
+            'estado_correcciones' => $this->controlDeCorrecciones->estadoDeCorrecciones($registro, $anterior),
+        ];
     }
 
     private function conclusionVigente(SurveyRegistro $registro): ?ConclusionAuditoria

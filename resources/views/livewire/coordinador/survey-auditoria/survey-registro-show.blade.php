@@ -449,6 +449,22 @@
                             @if ($decision->comentario)
                                 <p class="mt-2 whitespace-pre-line text-xs text-zinc-600 dark:text-zinc-300">{{ $decision->comentario }}</p>
                             @endif
+                            @if ($decision->estado_correcciones !== null)
+                                <div class="mt-2 border-t border-zinc-200 pt-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
+                                    <p>
+                                        @if ($decision->correccion_recibida_en)
+                                            Al decidir, el técnico había enviado la corrección el {{ $decision->correccion_recibida_en->format('d/m/Y h:i a') }}.
+                                        @else
+                                            Al decidir, no había llegado ningún cambio del técnico.
+                                        @endif
+                                    </p>
+                                    <ul class="mt-1 space-y-0.5">
+                                        @foreach ($decision->estado_correcciones as $estado)
+                                            <li>{{ $estado['resuelta'] ? 'Corregida' : 'Pendiente' }}: {{ $estado['mensaje'] }}</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
