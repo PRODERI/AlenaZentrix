@@ -16,11 +16,17 @@ class DecisionAuditoria extends Model
 
     protected $table = 'decisiones_auditoria';
 
-    protected $fillable = ['survey_registro_id', 'company_id', 'ronda', 'conclusion', 'correcciones', 'comentario', 'user_id'];
+    protected $fillable = ['survey_registro_id', 'company_id', 'ronda', 'conclusion', 'correcciones', 'comentario', 'correccion_recibida_en', 'estado_correcciones', 'user_id'];
 
     protected function casts(): array
     {
-        return ['conclusion' => ConclusionAuditoria::class, 'correcciones' => 'array', 'ronda' => 'integer'];
+        return [
+            'conclusion' => ConclusionAuditoria::class,
+            'correcciones' => 'array',
+            'estado_correcciones' => 'array',
+            'correccion_recibida_en' => 'datetime',
+            'ronda' => 'integer',
+        ];
     }
 
     /** @return BelongsTo<SurveyRegistro, $this> */

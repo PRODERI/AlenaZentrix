@@ -272,6 +272,59 @@ test('al registrar una decisión nueva se borra la marca de corrección recibida
     expect($registro->fresh()->correccion_recibida_en)->toBeNull();
 });
 
+test('la ronda que cierra las correcciones guarda cuándo llegó la corrección y qué estaba resuelto al decidir', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $regla = collect($registro->hallazgos)->first()['regla'];
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [
+        ['regla' => $regla, 'mensaje' => 'Sigue pendiente'],
+        ['regla' => 'regla_que_ya_no_aplica', 'mensaje' => 'Ya quedó resuelta'],
+    ], null, $revisor->id);
+
+    $this->travelTo(now()->setDateTime(2026, 11, 20, 9, 30));
+    app(ControlDeCorrecciones::class)->registrarCambio($registro->fresh());
+    $this->travelBack();
+
+    $cierre = $servicio->registrar($registro->fresh(), ConclusionAuditoria::AprobadaTrasCorreccion, [], 'Quedó corregida', $revisor->id)->fresh();
+
+    expect($cierre->correccion_recibida_en->format('Y-m-d H:i'))->toBe('2026-11-20 09:30')
+        ->and(collect($cierre->estado_correcciones)->pluck('resuelta', 'mensaje')->all())->toBe(['Sigue pendiente' => false, 'Ya quedó resuelta' => true])
+        ->and($registro->fresh()->correccion_recibida_en)->toBeNull();
+
+    // Lo guardado no cambia aunque después cambien los hallazgos del registro.
+    $registro->forceFill(['hallazgos' => []])->saveQuietly();
+    expect(collect($cierre->fresh()->estado_correcciones)->pluck('resuelta')->all())->toBe([false, true]);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Al decidir, el técnico había enviado la corrección el 20/11/2026 09:30 am')
+        ->assertSee('Pendiente: Sigue pendiente')->assertSee('Corregida: Ya quedó resuelta');
+});
+
+test('si se decide sin que haya llegado la corrección, la ronda lo deja dicho', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+    $servicio->registrar($registro, ConclusionAuditoria::AprobadaConCorrecciones, [['regla' => 'x', 'mensaje' => 'Corregir']], null, $revisor->id);
+
+    $cierre = $servicio->registrar($registro->fresh(), ConclusionAuditoria::NoAprobada, [], 'No corrigió', $revisor->id)->fresh();
+
+    expect($cierre->correccion_recibida_en)->toBeNull()
+        ->and($cierre->estado_correcciones)->toHaveCount(1);
+
+    Livewire::actingAs($revisor)->test(SurveyRegistroShow::class, ['registro' => $registro->fresh()])
+        ->assertSee('Al decidir, no había llegado ningún cambio del técnico.');
+});
+
+test('las rondas que no siguen a un pedido de correcciones no guardan seguimiento', function () {
+    [$revisor, $registro] = revisorConRegistroAuditado();
+    $servicio = app(RegistradorDeDecision::class);
+
+    $primera = $servicio->registrar($registro, ConclusionAuditoria::Aprobada, [], null, $revisor->id)->fresh();
+    $segunda = $servicio->registrar($registro->fresh(), ConclusionAuditoria::NoAprobada, [], 'Cambio', $revisor->id)->fresh();
+
+    expect($primera->estado_correcciones)->toBeNull()->and($primera->correccion_recibida_en)->toBeNull()
+        ->and($segunda->estado_correcciones)->toBeNull()->and($segunda->correccion_recibida_en)->toBeNull();
+});
+
 test('la lista muestra «Corrección recibida» y se puede filtrar entre las recibidas y las que siguen esperando', function () {
     [$revisor, $recibida] = revisorConRegistroAuditado();
     $esperando = SurveyRegistro::factory()->create(['company_id' => $revisor->company_id]);
