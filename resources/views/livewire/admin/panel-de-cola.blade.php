@@ -29,6 +29,24 @@
         @endforeach
     </div>
 
+    @if ($zipsListos->isNotEmpty())
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="zips-listos">
+            <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Listos para descargar</h3>
+            <flux:text class="mb-3 mt-1 text-xs">ZIP de PDF de auditoría de suspensiones que generaste. Se borran al descargarlos, o solos a las 2 horas.</flux:text>
+            <div class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                @foreach ($zipsListos as $zip)
+                    <div class="flex flex-wrap items-center justify-between gap-3 py-2 text-sm" wire:key="zip-{{ $zip['nombre'] }}">
+                        <div class="min-w-0">
+                            <div class="font-medium">ZIP de PDF de auditoría de suspensiones</div>
+                            <div class="text-xs text-zinc-500">{{ $zip['tamano'] }} · listo {{ $zip['creado']->diffForHumans() }}</div>
+                        </div>
+                        <flux:button size="sm" variant="primary" icon="arrow-down-tray" :href="$zip['url']">Descargar</flux:button>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
         <h3 class="mb-3 text-base font-semibold text-zinc-900 dark:text-white">Pendientes</h3>
 
