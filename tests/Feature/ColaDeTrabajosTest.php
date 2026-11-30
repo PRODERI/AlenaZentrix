@@ -1,6 +1,8 @@
 <?php
 
+use App\Jobs\ArmarZipPdfAuditoriasJob;
 use App\Jobs\ConsultarUbicacionDelContratoJob;
+use App\Jobs\GenerarPdfParaZipAuditoriaJob;
 use App\Jobs\GenerarZipReportesRevisionMedidoresJob;
 use App\Jobs\ReauditarRegistrosJob;
 use App\Jobs\RevisarFotosIAJob;
@@ -90,6 +92,21 @@ test('cada empresa ve solo sus trabajos pendientes, con su detalle, y los del si
         ->and($resultado['del_sistema'])->toBe(1);
 
     expect(app(ColaDeTrabajos::class)->pendientes($b->id)['trabajos'])->toHaveCount(3);
+});
+
+test('los PDF del ZIP de auditoría se ven con su OT y el armado final en la empresa del usuario', function () {
+    $empresa = Company::factory()->create();
+    $usuario = User::factory()->create(['company_id' => $empresa->id]);
+    $registro = SurveyRegistro::factory()->create(['company_id' => $empresa->id, 'orden_trabajo' => '310333333']);
+
+    ponerEnCola(new GenerarPdfParaZipAuditoriaJob($registro->id, $usuario->id, 'carpeta', 'a.pdf'));
+    ponerEnCola(new ArmarZipPdfAuditoriasJob('carpeta', 'z.zip', $usuario->id));
+
+    $trabajos = app(ColaDeTrabajos::class)->pendientes($empresa->id)['trabajos'];
+
+    expect($trabajos->pluck('nombre')->all())->toBe(['PDF para el ZIP de auditoría', 'Armar el ZIP de PDF de auditoría'])
+        ->and($trabajos->first()['detalle'])->toBe('OT 310333333')
+        ->and(app(ColaDeTrabajos::class)->pendientes(Company::factory()->create()->id)['trabajos'])->toBeEmpty();
 });
 
 test('cada trabajo se clasifica como en proceso, programado o esperando', function () {
