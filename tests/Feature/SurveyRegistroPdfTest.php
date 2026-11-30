@@ -97,7 +97,7 @@ test('incluye las fotos del disco y omite en silencio la que falta', function ()
         ->and($datos['grupos'][0]['fotos'][0]['src'])->toStartWith('data:image/jpeg;base64,');
 
     $tamano = getimagesizefromstring(base64_decode(substr($datos['grupos'][0]['fotos'][0]['src'], strlen('data:image/jpeg;base64,'))));
-    expect(max($tamano[0], $tamano[1]))->toBeLessThanOrEqual(1200);
+    expect(max($tamano[0], $tamano[1]))->toBe(700);
 
     $this->actingAs($usuario)->get(route('operaciones.survey-auditoria.pdf', $registro))->assertOk();
 });
