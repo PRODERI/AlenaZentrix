@@ -1,6 +1,8 @@
 <?php
 
 use App\Console\Commands\LimpiarZipsAuditoria;
+use App\Jobs\ArmarZipPdfAuditoriasJob;
+use App\Jobs\GenerarPdfParaZipAuditoriaJob;
 use App\Jobs\GenerarZipPdfAuditoriasJob;
 use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
 use App\Models\Company;
@@ -13,6 +15,7 @@ use App\Services\survey123\DatosPdfAuditoria;
 use Database\Seeders\PermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -264,4 +267,68 @@ test('el aviso aparece tras recargar mientras la notificación no se lea y se ma
 
     expect($usuario->fresh()->unreadNotifications()->count())->toBe(0);
     Livewire::actingAs($usuario)->test(SurveyRegistrosIndex::class)->assertDontSee('Tu ZIP con');
+});
+
+// ── El ZIP se arma por partes ────────────────────────────────────────────────
+
+test('el job reparte el ZIP en una cadena: un trabajo por PDF, en orden de OT, y uno final que lo arma', function () {
+    Bus::fake();
+    $usuario = usuarioDePdfMasivo();
+    [$b, $a] = registrosEjecutados($usuario, ['4002', '4001']);
+
+    app()->call([new GenerarZipPdfAuditoriasJob([$b->id, $a->id], $usuario->id), 'handle']);
+
+    Bus::assertChained([
+        fn (GenerarPdfParaZipAuditoriaJob $job): bool => $job->registroId === $a->id && $job->nombre === 'auditoria-suspension-4001.pdf',
+        fn (GenerarPdfParaZipAuditoriaJob $job): bool => $job->registroId === $b->id && $job->nombre === 'auditoria-suspension-4002.pdf',
+        fn (ArmarZipPdfAuditoriasJob $job): bool => $job->userId === $usuario->id && str_starts_with($job->rutaZip, "zips-auditoria/{$usuario->id}/"),
+    ]);
+});
+
+test('cada paso tiene reintentos, para que un reinicio del trabajador no tumbe el ZIP', function () {
+    expect((new GenerarPdfParaZipAuditoriaJob('r', 'u', 'c', 'a.pdf'))->tries)->toBe(3)
+        ->and((new ArmarZipPdfAuditoriasJob('c', 'z.zip', 'u'))->tries)->toBe(3)
+        ->and((new GenerarZipPdfAuditoriasJob(['r'], 'u'))->tries)->toBe(3);
+});
+
+test('repetir un paso de PDF tras un reinicio no duplica el archivo y el ZIP sale completo', function () {
+    $usuario = usuarioDePdfMasivo();
+    [$a] = registrosEjecutados($usuario, ['4001']);
+    $carpeta = "zips-auditoria/{$usuario->id}/partes-prueba";
+    $rutaZip = "zips-auditoria/{$usuario->id}/auditoria-suspensiones-prueba.zip";
+
+    $paso = new GenerarPdfParaZipAuditoriaJob($a->id, $usuario->id, $carpeta, 'auditoria-suspension-4001.pdf');
+    app()->call([$paso, 'handle']);
+    app()->call([$paso, 'handle']);
+    app()->call([new ArmarZipPdfAuditoriasJob($carpeta, $rutaZip, $usuario->id), 'handle']);
+
+    $zip = new ZipArchive;
+    $zip->open(Storage::disk('local')->path($rutaZip));
+    expect($zip->numFiles)->toBe(1)->and($zip->getNameIndex(0))->toBe('auditoria-suspension-4001.pdf');
+    $zip->close();
+    Storage::disk('local')->assertMissing($carpeta);
+});
+
+test('si la cadena falla se borran los PDF a medio armar y se avisa al usuario', function () {
+    $usuario = usuarioDePdfMasivo();
+    $carpeta = "zips-auditoria/{$usuario->id}/partes-prueba";
+    Storage::disk('local')->put("{$carpeta}/auditoria-suspension-4001.pdf", '%PDF');
+
+    GenerarZipPdfAuditoriasJob::avisarFallo($usuario->id, new RuntimeException('el trabajador murió'), $carpeta);
+
+    Storage::disk('local')->assertMissing($carpeta);
+    expect($usuario->notifications()->get()->pluck('data.title')->all())->toContain('No se pudo generar el ZIP de PDF');
+});
+
+test('la limpieza borra las carpetas temporales abandonadas y deja las que siguen trabajando', function () {
+    $disco = Storage::disk('local');
+    $disco->put('zips-auditoria/u1/partes-vieja/a.pdf', 'x');
+    $disco->put('zips-auditoria/u1/partes-viva/a.pdf', 'x');
+    touch($disco->path('zips-auditoria/u1/partes-vieja/a.pdf'), now()->subHours(13)->getTimestamp());
+    touch($disco->path('zips-auditoria/u1/partes-vieja'), now()->subHours(13)->getTimestamp());
+
+    $this->artisan(LimpiarZipsAuditoria::class)->assertSuccessful();
+
+    $disco->assertMissing('zips-auditoria/u1/partes-vieja');
+    $disco->assertExists('zips-auditoria/u1/partes-viva/a.pdf');
 });

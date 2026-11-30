@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Jobs\ArmarZipPdfAuditoriasJob;
 use App\Jobs\ConsultarUbicacionDelContratoJob;
+use App\Jobs\GenerarPdfParaZipAuditoriaJob;
 use App\Jobs\GenerarZipPdfAuditoriasJob;
 use App\Jobs\GenerarZipReportesRevisionMedidoresJob;
 use App\Jobs\ReauditarRegistrosJob;
@@ -43,6 +45,8 @@ class ColaDeTrabajos
         ConsultarUbicacionDelContratoJob::class => 'Consultar el punto del contrato (GIS)',
         GenerarZipReportesRevisionMedidoresJob::class => 'ZIP de reportes de Revisión de Medidores',
         GenerarZipPdfAuditoriasJob::class => 'ZIP de PDF de auditoría de suspensiones',
+        GenerarPdfParaZipAuditoriaJob::class => 'PDF para el ZIP de auditoría',
+        ArmarZipPdfAuditoriasJob::class => 'Armar el ZIP de PDF de auditoría',
     ];
 
     /**
@@ -170,8 +174,8 @@ class ColaDeTrabajos
             return ['fila' => $fila, 'clase' => $clase, 'comando' => $comando];
         });
 
-        $registros = $this->registros($leidos->where('clase', RevisarFotosIAJob::class)->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'registroId'))->filter()->unique()->all());
-        $usuarios = $this->usuarios($leidos->whereIn('clase', [GenerarZipReportesRevisionMedidoresJob::class, GenerarZipPdfAuditoriasJob::class])->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'userId'))->filter()->unique()->all());
+        $registros = $this->registros($leidos->whereIn('clase', [RevisarFotosIAJob::class, GenerarPdfParaZipAuditoriaJob::class])->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'registroId'))->filter()->unique()->all());
+        $usuarios = $this->usuarios($leidos->whereIn('clase', [GenerarZipReportesRevisionMedidoresJob::class, GenerarZipPdfAuditoriasJob::class, ArmarZipPdfAuditoriasJob::class])->map(fn (array $l): ?string => $this->propiedad($l['comando'], 'userId'))->filter()->unique()->all());
 
         return $leidos->map(function (array $l) use ($registros, $usuarios): array {
             $detalle = null;
@@ -188,12 +192,14 @@ class ColaDeTrabajos
                     $detalle = $contrato === null ? null : "Contrato {$contrato}";
                     break;
                 case RevisarFotosIAJob::class:
+                case GenerarPdfParaZipAuditoriaJob::class:
                     $registro = $registros[$this->propiedad($l['comando'], 'registroId')] ?? null;
                     $empresa = $registro['company_id'] ?? null;
                     $detalle = isset($registro['orden_trabajo']) ? "OT {$registro['orden_trabajo']}" : null;
                     break;
                 case GenerarZipReportesRevisionMedidoresJob::class:
                 case GenerarZipPdfAuditoriasJob::class:
+                case ArmarZipPdfAuditoriasJob::class:
                     $empresa = $usuarios[$this->propiedad($l['comando'], 'userId')] ?? null;
                     break;
             }

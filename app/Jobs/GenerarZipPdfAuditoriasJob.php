@@ -4,31 +4,28 @@ namespace App\Jobs;
 
 use App\Models\SurveyRegistro;
 use App\Models\User;
-use App\Notifications\ZipPdfAuditoriasListoNotification;
-use App\Services\survey123\DatosPdfAuditoria;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Notifications\Notification as AvisoFilament;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
-use ZipArchive;
 
 /**
- * Genera un ZIP con el PDF de cada registro pedido y avisa al usuario cuando está listo.
- * Solo toma registros de la empresa del usuario que lo pidió.
+ * Prepara el ZIP con el PDF de cada registro pedido y lo reparte en una cadena de trabajos cortos: uno por PDF
+ * ({@see GenerarPdfParaZipAuditoriaJob}) y uno final que arma el ZIP y avisa ({@see ArmarZipPdfAuditoriasJob}).
+ * Así un reinicio del trabajador solo repite un PDF y no tumba el ZIP entero. Solo toma registros de la empresa del usuario.
  */
 class GenerarZipPdfAuditoriasJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 1;
+    public int $tries = 3;
 
-    public int $timeout = 1800;
+    public int $timeout = 120;
 
     public const CARPETA = 'zips-auditoria';
 
@@ -38,83 +35,61 @@ class GenerarZipPdfAuditoriasJob implements ShouldQueue
         private string $userId,
     ) {}
 
-    public function handle(DatosPdfAuditoria $datos): void
+    public function handle(): void
     {
-        ini_set('memory_limit', '512M');
-
         $usuario = User::query()->withoutGlobalScopes()->find($this->userId);
 
         if ($usuario === null || $usuario->company_id === null) {
             throw new RuntimeException('El usuario que pidió el ZIP ya no existe.');
         }
 
-        $disco = Storage::disk('local');
-        $ruta = self::CARPETA."/{$usuario->id}/auditoria-suspensiones-".now()->format('YmdHis').'-'.uniqid().'.zip';
-        $disco->makeDirectory(dirname($ruta));
-        $absoluta = $disco->path($ruta);
-
-        $zip = new ZipArchive;
-
-        if ($zip->open($absoluta, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-            throw new RuntimeException('No se pudo crear el archivo ZIP.');
-        }
-
-        $incluidos = 0;
-        $fallidos = [];
-        $nombres = [];
-
-        SurveyRegistro::query()
+        $registros = SurveyRegistro::query()
             ->withoutGlobalScopes()
             ->where('company_id', $usuario->company_id)
             ->whereIn('id', $this->registroIds)
             ->orderBy('orden_trabajo')
-            ->chunk(10, function ($registros) use ($zip, $datos, &$incluidos, &$fallidos, &$nombres): void {
-                foreach ($registros as $registro) {
-                    try {
-                        $contenido = Pdf::loadView('pdf.auditoria-suspension', $datos->armar($registro))
-                            ->setPaper('A4', 'portrait')
-                            ->output();
+            ->get(['id', 'orden_trabajo']);
 
-                        $zip->addFromString($this->nombreUnico($registro, $nombres), $contenido);
-                        $incluidos++;
-                    } catch (Throwable $e) {
-                        $fallidos[] = (string) $registro->orden_trabajo;
-                        Log::warning("No se pudo generar el PDF de la OT {$registro->orden_trabajo}", ['error' => $e->getMessage()]);
-                    } finally {
-                        unset($contenido);
-                        gc_collect_cycles();
-                    }
-                }
-            });
-
-        if ($fallidos !== []) {
-            $lineas = array_map(fn (string $ot): string => "No se pudo generar: OT {$ot}", $fallidos);
-            $zip->addFromString('LEEME.txt', implode(PHP_EOL, $lineas).PHP_EOL);
-        }
-
-        if (! $zip->close()) {
-            throw new RuntimeException('No se pudo guardar el archivo ZIP.');
-        }
-
-        if ($incluidos === 0 && $fallidos === []) {
-            $disco->delete($ruta);
+        if ($registros->isEmpty()) {
             throw new RuntimeException('No hay registros para generar el ZIP.');
         }
 
-        $url = URL::temporarySignedRoute(
-            'operaciones.survey-auditoria.zip-descarga',
-            now()->addMinutes(60),
-            ['path' => $ruta],
-        );
+        $marca = now()->format('YmdHis').'-'.uniqid();
+        $carpeta = self::CARPETA."/{$usuario->id}/partes-{$marca}";
+        $rutaZip = self::CARPETA."/{$usuario->id}/auditoria-suspensiones-{$marca}.zip";
+        Storage::disk('local')->makeDirectory($carpeta);
 
-        $usuario->notify(new ZipPdfAuditoriasListoNotification($url, $incluidos, count($fallidos)));
+        $nombres = [];
+        $pasos = $registros
+            ->map(fn (SurveyRegistro $registro): GenerarPdfParaZipAuditoriaJob => new GenerarPdfParaZipAuditoriaJob(
+                $registro->id, $usuario->id, $carpeta, $this->nombreUnico($registro, $nombres),
+            ))
+            ->all();
+
+        $userId = $usuario->id;
+
+        Bus::chain([...$pasos, new ArmarZipPdfAuditoriasJob($carpeta, $rutaZip, $userId)])
+            ->catch(function (Throwable $e) use ($userId, $carpeta): void {
+                GenerarZipPdfAuditoriasJob::avisarFallo($userId, $e, $carpeta);
+            })
+            ->dispatch();
     }
 
     public function failed(?Throwable $exception): void
     {
+        self::avisarFallo($this->userId, $exception);
+    }
+
+    /** Registra el fallo, borra los PDF a medio armar y avisa al usuario que pidió el ZIP. */
+    public static function avisarFallo(string $userId, ?Throwable $exception, ?string $carpeta = null): void
+    {
         Log::error('Falló el ZIP de PDF de auditoría de suspensiones', ['error' => $exception?->getMessage()]);
 
-        $usuario = User::query()->withoutGlobalScopes()->find($this->userId);
+        if ($carpeta !== null) {
+            Storage::disk('local')->deleteDirectory($carpeta);
+        }
+
+        $usuario = User::query()->withoutGlobalScopes()->find($userId);
 
         if ($usuario === null) {
             return;

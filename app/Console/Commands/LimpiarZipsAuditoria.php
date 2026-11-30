@@ -26,8 +26,39 @@ class LimpiarZipsAuditoria extends Command
             }
         }
 
-        $this->info("ZIP borrados: {$borrados}.");
+        $carpetasBorradas = $this->borrarPartesAbandonadas();
+
+        $this->info("ZIP borrados: {$borrados}. Carpetas temporales borradas: {$carpetasBorradas}.");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Borra las carpetas temporales de PDF (partes-*) de cadenas que no terminaron: las que llevan 12 horas sin cambios.
+     * Una cadena viva escribe un PDF cada pocos segundos, así que nunca llega a ese plazo.
+     */
+    private function borrarPartesAbandonadas(): int
+    {
+        $disco = Storage::disk('local');
+        $limite = now()->subHours(12)->getTimestamp();
+        $borradas = 0;
+
+        foreach ($disco->allDirectories(GenerarZipPdfAuditoriasJob::CARPETA) as $carpeta) {
+            if (! str_starts_with(basename($carpeta), 'partes-')) {
+                continue;
+            }
+
+            $ultimoCambio = collect($disco->files($carpeta))
+                ->map(fn (string $archivo): int => $disco->lastModified($archivo))
+                ->push((int) filemtime($disco->path($carpeta)))
+                ->max();
+
+            if ($ultimoCambio < $limite) {
+                $disco->deleteDirectory($carpeta);
+                $borradas++;
+            }
+        }
+
+        return $borradas;
     }
 }
