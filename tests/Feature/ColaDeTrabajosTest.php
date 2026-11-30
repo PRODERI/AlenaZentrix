@@ -12,7 +12,9 @@ use App\Models\User;
 use App\Services\ColaDeTrabajos;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -345,4 +347,38 @@ test('el botón Olvidar pide confirmación y la confirmación olvida solo ese tr
         ->call('confirmar');
 
     expect(DB::table('failed_jobs')->pluck('uuid')->all())->toBe([$dos]);
+});
+
+// ── ZIP listos para descargar ────────────────────────────────────────────────
+
+test('la pantalla muestra con botón de descarga los ZIP de auditoría del usuario y no los de otros', function () {
+    Storage::fake('local');
+    $admin = administradorDeLaCola();
+    $otro = administradorDeLaCola(Company::find($admin->company_id));
+    Storage::disk('local')->put("zips-auditoria/{$admin->id}/auditoria-suspensiones-propio.zip", 'zip');
+    Storage::disk('local')->put("zips-auditoria/{$otro->id}/auditoria-suspensiones-ajeno.zip", 'zip');
+
+    $pantalla = Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->assertSee('Listos para descargar')
+        ->assertSee('Descargar');
+
+    $zips = $pantalla->viewData('zipsListos');
+    expect($zips)->toHaveCount(1)
+        ->and($zips->first()['nombre'])->toBe('auditoria-suspensiones-propio.zip')
+        ->and($zips->first()['url'])->toStartWith(route('operaciones.survey-auditoria.zip-descarga'))
+        ->and($zips->first()['url'])->toContain('signature=')
+        ->and(Request::create($zips->first()['url'])->hasValidSignature())->toBeTrue();
+});
+
+test('cuando el ZIP ya se descargó y se borró, la sección de descargas desaparece', function () {
+    Storage::fake('local');
+    $admin = administradorDeLaCola();
+    $ruta = "zips-auditoria/{$admin->id}/auditoria-suspensiones-propio.zip";
+    Storage::disk('local')->put($ruta, 'zip');
+
+    $pantalla = Livewire::actingAs($admin)->test(PanelDeCola::class)->assertSee('Listos para descargar');
+
+    Storage::disk('local')->delete($ruta);
+
+    $pantalla->call('$refresh')->assertDontSee('Listos para descargar');
 });

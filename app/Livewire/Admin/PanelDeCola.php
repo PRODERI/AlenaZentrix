@@ -2,12 +2,17 @@
 
 namespace App\Livewire\Admin;
 
+use App\Jobs\GenerarZipPdfAuditoriasJob;
 use App\Services\ColaDeTrabajos;
 use App\Services\TenantService;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -196,7 +201,29 @@ class PanelDeCola extends Component
             'fallidos' => $fallidos,
             'alertaDeEspera' => $minutosEsperando >= self::MINUTOS_DE_ALERTA ? $minutosEsperando : null,
             'filasVisibles' => self::FILAS_VISIBLES,
+            'zipsListos' => $this->zipsListos(),
         ]);
+    }
+
+    /**
+     * ZIP de PDF de auditoría que generó el usuario y aún no ha descargado. Al descargarlo se borra del disco y deja de aparecer.
+     *
+     * @return Collection<int, array{nombre: string, tamano: string, creado: Carbon, url: string}>
+     */
+    private function zipsListos(): Collection
+    {
+        $disco = Storage::disk('local');
+
+        return collect($disco->files(GenerarZipPdfAuditoriasJob::CARPETA.'/'.auth()->id()))
+            ->filter(fn (string $ruta): bool => str_ends_with($ruta, '.zip'))
+            ->map(fn (string $ruta): array => [
+                'nombre' => basename($ruta),
+                'tamano' => number_format($disco->size($ruta) / 1048576, 1, ',', '.').' MB',
+                'creado' => Carbon::createFromTimestamp($disco->lastModified($ruta)),
+                'url' => URL::temporarySignedRoute('operaciones.survey-auditoria.zip-descarga', now()->addMinutes(60), ['path' => $ruta]),
+            ])
+            ->sortByDesc('creado')
+            ->values();
     }
 
     private function autorizar(): string
