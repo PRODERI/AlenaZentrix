@@ -18,9 +18,9 @@ class DatosPdfAuditoria
 {
     use ArmaDetalleDeRegistro;
 
-    private const LADO_MAXIMO_FOTO = 1200;
+    private const LADO_MAXIMO_FOTO = 700;
 
-    private const CALIDAD_FOTO = 75;
+    private const CALIDAD_FOTO = 65;
 
     /** @return array<string, mixed> */
     public function armar(SurveyRegistro $registro): array
@@ -217,7 +217,7 @@ class DatosPdfAuditoria
         }
     }
 
-    /** Reduce la imagen a un máximo de 1200 px y la recomprime en JPEG para acotar la memoria de dompdf. */
+    /** Reduce la imagen a un máximo de 700 px (en el PDF se ve a unos 2,4 pulgadas) y la recomprime en JPEG para que el PDF pese poco. */
     private function reducirABase64(string $contenido): ?string
     {
         $imagen = @imagecreatefromstring($contenido);
