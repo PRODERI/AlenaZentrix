@@ -3,10 +3,12 @@
 namespace App\Livewire\Admin;
 
 use App\Jobs\GenerarZipPdfAuditoriasJob;
+use App\Notifications\ZipPdfAuditoriasListoNotification;
 use App\Services\ColaDeTrabajos;
 use App\Services\TenantService;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Carbon;
@@ -205,24 +207,57 @@ class PanelDeCola extends Component
         ]);
     }
 
+    /** Marca como leído el aviso de ese ZIP y abre su descarga, que borra el archivo al enviarlo. */
+    public function descargarZip(string $notificacionId): mixed
+    {
+        $this->autorizar();
+
+        $zip = $this->zipsListos()->firstWhere('id', $notificacionId);
+
+        if ($zip === null) {
+            Flux::toast(text: 'Ese ZIP ya se descargó o se borró.', variant: 'warning');
+
+            return null;
+        }
+
+        auth()->user()->unreadNotifications()->whereKey($notificacionId)->first()?->markAsRead();
+
+        return $this->redirect(URL::temporarySignedRoute('operaciones.survey-auditoria.zip-descarga', now()->addMinutes(5), ['path' => $zip['ruta']]));
+    }
+
     /**
-     * ZIP de PDF de auditoría que generó el usuario y aún no ha descargado. Al descargarlo se borra del disco y deja de aparecer.
+     * ZIP de PDF de auditoría que generó el usuario y que aún esperan su descarga, del más nuevo al más viejo. Sale de los avisos
+     * sin leer cuyo archivo sigue en el disco: al descargarlo se borra y deja de aparecer.
      *
-     * @return Collection<int, array{nombre: string, tamano: string, creado: Carbon, url: string}>
+     * @return Collection<int, array{id: string, ruta: string, cantidad: int, omitidos: int, tamano: string, creado: Carbon}>
      */
     private function zipsListos(): Collection
     {
         $disco = Storage::disk('local');
+        $carpeta = GenerarZipPdfAuditoriasJob::CARPETA.'/'.auth()->id().'/';
 
-        return collect($disco->files(GenerarZipPdfAuditoriasJob::CARPETA.'/'.auth()->id()))
-            ->filter(fn (string $ruta): bool => str_ends_with($ruta, '.zip'))
-            ->map(fn (string $ruta): array => [
-                'nombre' => basename($ruta),
-                'tamano' => number_format($disco->size($ruta) / 1048576, 1, ',', '.').' MB',
-                'creado' => Carbon::createFromTimestamp($disco->lastModified($ruta)),
-                'url' => URL::temporarySignedRoute('operaciones.survey-auditoria.zip-descarga', now()->addMinutes(60), ['path' => $ruta]),
-            ])
-            ->sortByDesc('creado')
+        return auth()->user()->unreadNotifications()
+            ->where('type', ZipPdfAuditoriasListoNotification::class)
+            ->latest()
+            ->get()
+            ->map(function (DatabaseNotification $aviso) use ($disco, $carpeta): ?array {
+                parse_str((string) parse_url((string) ($aviso->data['url'] ?? ''), PHP_URL_QUERY), $consulta);
+                $ruta = is_string($consulta['path'] ?? null) ? $consulta['path'] : '';
+
+                if (! str_starts_with($ruta, $carpeta) || str_contains($ruta, '..') || ! $disco->exists($ruta)) {
+                    return null;
+                }
+
+                return [
+                    'id' => $aviso->id,
+                    'ruta' => $ruta,
+                    'cantidad' => (int) ($aviso->data['cantidad'] ?? 0),
+                    'omitidos' => (int) ($aviso->data['omitidos'] ?? 0),
+                    'tamano' => number_format($disco->size($ruta) / 1048576, 1, ',', '.').' MB',
+                    'creado' => $aviso->created_at,
+                ];
+            })
+            ->filter()
             ->values();
     }
 

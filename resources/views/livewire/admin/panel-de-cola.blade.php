@@ -32,15 +32,20 @@
     @if ($zipsListos->isNotEmpty())
         <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="zips-listos">
             <h3 class="text-base font-semibold text-zinc-900 dark:text-white">Listos para descargar</h3>
-            <flux:text class="mb-3 mt-1 text-xs">ZIP de PDF de auditoría de suspensiones que generaste. Se borran al descargarlos, o solos a las 2 horas.</flux:text>
+            <flux:text class="mb-3 mt-1 text-xs">ZIP de PDF de auditoría de suspensiones que generaste, del más nuevo al más viejo. Cada uno se borra al descargarlo, o solo a las 2 horas.</flux:text>
             <div class="divide-y divide-zinc-100 dark:divide-zinc-800">
                 @foreach ($zipsListos as $zip)
-                    <div class="flex flex-wrap items-center justify-between gap-3 py-2 text-sm" wire:key="zip-{{ $zip['nombre'] }}">
+                    <div class="flex flex-wrap items-center justify-between gap-3 py-2 text-sm" wire:key="zip-{{ $zip['id'] }}">
                         <div class="min-w-0">
-                            <div class="font-medium">ZIP de PDF de auditoría de suspensiones</div>
-                            <div class="text-xs text-zinc-500">{{ $zip['tamano'] }} · listo {{ $zip['creado']->diffForHumans() }}</div>
+                            <div class="font-medium">ZIP con {{ $zip['cantidad'] }} PDF de auditoría de suspensiones</div>
+                            <div class="text-xs text-zinc-500">
+                                Listo el {{ $zip['creado']->format('d/m/Y') }} a las {{ $zip['creado']->format('H:i') }} ({{ $zip['creado']->diffForHumans() }}) · {{ $zip['tamano'] }}
+                                @if ($zip['omitidos'] > 0)
+                                    · <span class="text-amber-700">{{ $zip['omitidos'] }} no se pudieron generar (ver LEEME.txt)</span>
+                                @endif
+                            </div>
                         </div>
-                        <flux:button size="sm" variant="primary" icon="arrow-down-tray" :href="$zip['url']">Descargar</flux:button>
+                        <flux:button size="sm" variant="primary" icon="arrow-down-tray" wire:click="descargarZip('{{ $zip['id'] }}')">Descargar</flux:button>
                     </div>
                 @endforeach
             </div>

@@ -9,12 +9,14 @@ use App\Livewire\Admin\PanelDeCola;
 use App\Models\Company;
 use App\Models\SurveyRegistro;
 use App\Models\User;
+use App\Notifications\ZipPdfAuditoriasListoNotification;
 use App\Services\ColaDeTrabajos;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -351,34 +353,80 @@ test('el botón Olvidar pide confirmación y la confirmación olvida solo ese tr
 
 // ── ZIP listos para descargar ────────────────────────────────────────────────
 
-test('la pantalla muestra con botón de descarga los ZIP de auditoría del usuario y no los de otros', function () {
+/** Deja un ZIP terminado del usuario en el disco con su aviso sin leer, como lo hace el job. */
+function zipListoDe(User $usuario, string $nombre, int $cantidad, int $omitidos = 0): string
+{
+    $ruta = "zips-auditoria/{$usuario->id}/{$nombre}.zip";
+    Storage::disk('local')->put($ruta, 'zip');
+    $usuario->notify(new ZipPdfAuditoriasListoNotification(
+        URL::temporarySignedRoute('operaciones.survey-auditoria.zip-descarga', now()->addMinutes(60), ['path' => $ruta]),
+        $cantidad,
+        $omitidos,
+    ));
+
+    return $ruta;
+}
+
+test('la pantalla lista cada ZIP listo del usuario con cuántos PDF trae, del más nuevo al más viejo, y no los de otros', function () {
     Storage::fake('local');
     $admin = administradorDeLaCola();
     $otro = administradorDeLaCola(Company::find($admin->company_id));
-    Storage::disk('local')->put("zips-auditoria/{$admin->id}/auditoria-suspensiones-propio.zip", 'zip');
-    Storage::disk('local')->put("zips-auditoria/{$otro->id}/auditoria-suspensiones-ajeno.zip", 'zip');
+
+    $this->travelTo(now()->subMinutes(30));
+    zipListoDe($admin, 'viejo', 3);
+    $this->travelBack();
+    zipListoDe($admin, 'nuevo', 12, 2);
+    zipListoDe($otro, 'ajeno', 5);
 
     $pantalla = Livewire::actingAs($admin)->test(PanelDeCola::class)
         ->assertSee('Listos para descargar')
-        ->assertSee('Descargar');
+        ->assertSee('ZIP con 12 PDF')
+        ->assertSee('ZIP con 3 PDF')
+        ->assertSee('2 no se pudieron generar')
+        ->assertDontSee('ZIP con 5 PDF');
 
-    $zips = $pantalla->viewData('zipsListos');
-    expect($zips)->toHaveCount(1)
-        ->and($zips->first()['nombre'])->toBe('auditoria-suspensiones-propio.zip')
-        ->and($zips->first()['url'])->toStartWith(route('operaciones.survey-auditoria.zip-descarga'))
-        ->and($zips->first()['url'])->toContain('signature=')
-        ->and(Request::create($zips->first()['url'])->hasValidSignature())->toBeTrue();
+    expect($pantalla->viewData('zipsListos')->pluck('cantidad')->all())->toBe([12, 3]);
 });
 
-test('cuando el ZIP ya se descargó y se borró, la sección de descargas desaparece', function () {
+test('descargar uno abre su enlace firmado, lo marca como leído y deja los demás esperando', function () {
     Storage::fake('local');
     $admin = administradorDeLaCola();
-    $ruta = "zips-auditoria/{$admin->id}/auditoria-suspensiones-propio.zip";
-    Storage::disk('local')->put($ruta, 'zip');
+    $rutaVieja = zipListoDe($admin, 'viejo', 3);
+    zipListoDe($admin, 'nuevo', 12);
+    $vieja = $admin->unreadNotifications()->get()->first(fn ($n) => $n->data['cantidad'] === 3);
 
-    $pantalla = Livewire::actingAs($admin)->test(PanelDeCola::class)->assertSee('Listos para descargar');
+    $pantalla = Livewire::actingAs($admin)->test(PanelDeCola::class)->call('descargarZip', $vieja->id);
 
+    $destino = $pantalla->effects['redirect'];
+    expect($destino)->toStartWith(route('operaciones.survey-auditoria.zip-descarga'))
+        ->and(Request::create($destino)->hasValidSignature())->toBeTrue()
+        ->and(Request::create($destino)->query('path'))->toBe($rutaVieja)
+        ->and($vieja->fresh()->read_at)->not->toBeNull()
+        ->and(Livewire::actingAs($admin)->test(PanelDeCola::class)->viewData('zipsListos')->pluck('cantidad')->all())->toBe([12]);
+});
+
+test('un ZIP que ya se borró del disco no aparece y no se puede descargar', function () {
+    Storage::fake('local');
+    $admin = administradorDeLaCola();
+    $ruta = zipListoDe($admin, 'borrado', 4);
     Storage::disk('local')->delete($ruta);
+    $aviso = $admin->unreadNotifications()->first();
 
-    $pantalla->call('$refresh')->assertDontSee('Listos para descargar');
+    Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->assertDontSee('Listos para descargar')
+        ->call('descargarZip', $aviso->id)
+        ->assertNoRedirect();
+});
+
+test('no se puede descargar con el aviso de otro usuario', function () {
+    Storage::fake('local');
+    $admin = administradorDeLaCola();
+    $otro = administradorDeLaCola(Company::find($admin->company_id));
+    zipListoDe($otro, 'ajeno', 5);
+
+    Livewire::actingAs($admin)->test(PanelDeCola::class)
+        ->call('descargarZip', $otro->unreadNotifications()->first()->id)
+        ->assertNoRedirect();
+
+    expect($otro->unreadNotifications()->count())->toBe(1);
 });
