@@ -200,7 +200,7 @@ test('el service worker muestra el aviso y abre solo rutas del propio sitio', fu
     expect($sw)->toContain("addEventListener('push'")
         ->and($sw)->toContain("addEventListener('notificationclick'")
         ->and($sw)->toContain('destino.origin !== self.location.origin')
-        ->and($sw)->toContain("const VERSION = 'v2'");
+        ->and($sw)->toContain("const VERSION = 'v3'");
 });
 
 test('el botón de avisos explica el motivo real del fallo en lugar de un mensaje genérico', function () {

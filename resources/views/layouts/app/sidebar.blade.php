@@ -64,10 +64,18 @@
             <flux:sidebar.group :heading="__('Mis Tareas')" class="grid">
                 <flux:sidebar.item icon="clipboard-document-check"
                     :href="route('tecnico.mis-ordenes')"
-                    :current="request()->routeIs('tecnico.*')"
+                    :current="request()->routeIs('tecnico.*') && ! request()->routeIs('tecnico.sin-senal.*')"
                     wire:navigate>
                     {{ __('Mis Órdenes') }}
                 </flux:sidebar.item>
+                @can('mis-ordenes.reportar')
+                    {{-- Página aparte (sin wire:navigate): funciona sin señal desde el celular. --}}
+                    <flux:sidebar.item icon="signal-slash"
+                        :href="route('tecnico.sin-senal.pagina')"
+                        data-test="enlace-sin-senal">
+                        {{ __('Visitas sin señal') }}
+                    </flux:sidebar.item>
+                @endcan
             </flux:sidebar.group>
             @endcan
 

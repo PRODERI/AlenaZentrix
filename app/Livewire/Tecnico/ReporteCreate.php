@@ -24,6 +24,7 @@ use App\Models\TipoNotificacionAlerta;
 use App\Models\TipoRegulador;
 use App\Models\ubicacion;
 use App\Services\coordinador\DataGisServices;
+use App\Services\RegistroReporteAuditoriaCampo;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms;
@@ -1308,32 +1309,9 @@ class ReporteCreate extends Component implements HasActions, HasForms
 
     /** @param array<string, mixed> $data */
     private function submitAuditoriaCampo(array $data): void
-    {   // Para el servicio de Auditoría de Campo, el proceso de guardado es similar a los servicios genéricos pero con un esquema específico para auditoría y sin lógica de comercio o ubicación
-        $datosServicio = $data;
-        // Eliminar campos que no son parte de datos_servicio para guardarlos en columnas específicas del reporte
-        unset($datosServicio['observaciones'], $datosServicio['imagenes'], $datosServicio['geo_referencia']);
-        // Crear ubicación con latitud, longitud y dirección de la orden
-        $ubicacionRecord = ubicacion::create([
-            'latitud' => $this->latitud,
-            'longitud' => $this->longitud,
-            'direccion' => $this->orden->direccion ?? null,
-        ]);
-        // Crear el reporte con los datos del formulario y las relaciones con orden y personal
-        reportes::create([
-            'orden_job_id' => $this->orden->id,
-            'personals_id' => auth()->user()->personals_id,
-            'numero_orden' => $this->orden->numero_orden,
-            'observaciones' => $data['observaciones'] ?? null,
-            'imagenes' => $data['imagenes'] ?? null,
-            'geo_referencia' => $data['geo_referencia'] ?? null,
-            'ubicacions_id' => $ubicacionRecord->id,
-            'datos_servicio' => $datosServicio,
-            'actividades' => $data['actividades'] ?? null,
-        ]);
-        // Actualizar estado de la orden a EnRevision para que el coordinador pueda revisarla
-        $this->orden->update(['estado' => EstadoOrden::EnRevision]);
-        // Notificar al coordinador que hay un nuevo reporte para revisar
-        $this->notificarCoordinador();
+    {
+        // Guarda el reporte, pasa la orden a revisión y avisa al coordinador (igual que el modo sin señal).
+        app(RegistroReporteAuditoriaCampo::class)->registrar($this->orden, $data, auth()->user()->personals_id, $this->latitud, $this->longitud);
         // Limpiar borrador del formulario
         $this->dispatch('borrador-limpiar');
         // Redirigir al técnico a sus órdenes después de enviar el reporte

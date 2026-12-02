@@ -103,3 +103,12 @@ const chartValueLabelsPlugin = {
 };
 
 window.filamentChartJsGlobalPlugins = [chartValueLabelsPlugin];
+
+// Modo sin señal: descarga las visitas del auditor y envía lo pendiente cuando hay señal.
+import { iniciarModoSinSenal } from './sin-senal/en-la-app.js';
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarModoSinSenal);
+} else {
+    iniciarModoSinSenal();
+}

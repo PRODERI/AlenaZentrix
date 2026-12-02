@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AvisoSuscripcionController;
 use App\Http\Controllers\OrdenReferenciaController;
+use App\Http\Controllers\Tecnico\VisitasSinSenalController;
 use App\Livewire\Auditor\AuditoriaRevisar;
 use App\Livewire\Tecnico\MisOrdenesIndex;
 use App\Livewire\Tecnico\OrdenShow;
@@ -22,4 +23,17 @@ Route::middleware(['auth', 'verified', 'permission:mis-ordenes.ver'])
         Route::get('ordenes/{orden}/referencia/mapa', [OrdenReferenciaController::class, 'mapa'])->name('ordenes.referencia.mapa');
         Route::get('ordenes/{orden}/reportar', ReporteCreate::class)->name('ordenes.reportar');
         Route::get('ordenes/{orden}/reporte/editar', ReporteEdit::class)->name('ordenes.reporte.editar');
+
+        // Modo sin señal de la Visita de Calidad — Suspensiones.
+        Route::middleware('permission:mis-ordenes.reportar')
+            ->prefix('sin-senal')
+            ->name('sin-senal.')
+            ->controller(VisitasSinSenalController::class)
+            ->group(function () {
+                Route::get('/', 'pagina')->name('pagina');
+                Route::get('sesion', 'sesion')->name('sesion');
+                Route::get('visitas', 'visitas')->name('visitas');
+                Route::post('visitas/{orden}/fotos', 'subirFoto')->middleware('throttle:120,1')->name('fotos');
+                Route::post('visitas/{orden}/reporte', 'enviar')->middleware('throttle:30,1')->name('enviar');
+            });
     });

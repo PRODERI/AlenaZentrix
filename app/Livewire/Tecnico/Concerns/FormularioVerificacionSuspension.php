@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Tecnico\Concerns;
 
-use App\Models\SurveyRegistro;
 use App\Models\TipoAnomalia;
 use App\Services\survey123\VerificacionCampoSuspension as Verificacion;
 use Filament\Forms;
@@ -342,14 +341,7 @@ trait FormularioVerificacionSuspension
     /** Motivo y justificación con que el técnico reportó que no ejecutó la suspensión. */
     private function reporteDelTecnicoNoEjecutado(): string
     {
-        $registro = $this->orden->surveyRegistro;
-        $motivo = SurveyRegistro::MOTIVOS[$registro?->motivo_no_ejecucion] ?? $registro?->motivo_no_ejecucion;
-
-        return collect([
-            'No ejecutó la suspensión.',
-            filled($motivo) ? "Motivo: {$motivo}." : null,
-            filled($registro?->justificacion) ? "Justificación: {$registro->justificacion}" : null,
-        ])->filter()->implode(' ');
+        return Verificacion::reporteDelTecnicoNoEjecutado($this->orden->surveyRegistro);
     }
 
     /**
