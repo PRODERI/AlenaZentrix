@@ -681,9 +681,6 @@ async function controlDeArchivos(campo, orden, cantidadDeFotos, alCambiar) {
         archivosGuardados.length < maximo
             ? el('div', { class: 'flex gap-2' }, entrada('📷 Tomar foto', true), conDocumentos ? entrada('📄 Adjuntar documento', false) : null)
             : null,
-        el('p', { class: 'text-xs text-zinc-500' }, archivosGuardados.length === 0
-            ? `Máximo ${maximo} ${unidad}.`
-            : `Llevas ${archivosGuardados.length}. Máximo ${maximo}.`),
     );
 }
 
