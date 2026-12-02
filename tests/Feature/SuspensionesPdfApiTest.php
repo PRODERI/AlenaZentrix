@@ -102,15 +102,27 @@ test('API suspensiones no ejecutada exige motivo y acepta sin metodo ni series',
         ->assertCreated();
 });
 
-test('API suspensiones con sonda exige series', function () {
+test('API suspensiones con sonda rechaza series que no son numéricas', function () {
     $user = User::factory()->create();
     $token = $user->createToken('test')->plainTextToken;
     $orden = ordenSuspensiones($user);
 
     $this->withToken($token)
-        ->postJson("/api/tecnico/ordenes/{$orden->id}/reporte", payloadSuspensiones($user, ['serie_sonda' => null, 'serie_caps' => 'abc']))
+        ->postJson("/api/tecnico/ordenes/{$orden->id}/reporte", payloadSuspensiones($user, ['serie_sonda' => 'xyz', 'serie_caps' => 'abc']))
         ->assertStatus(422)
         ->assertJsonValidationErrors(['serie_sonda', 'serie_caps']);
+});
+
+test('API suspensiones con sonda acepta el reporte sin series ni fotos de la sonda', function () {
+    $user = User::factory()->create();
+    $token = $user->createToken('test')->plainTextToken;
+    $orden = ordenSuspensiones($user);
+
+    $this->withToken($token)
+        ->postJson("/api/tecnico/ordenes/{$orden->id}/reporte", payloadSuspensiones($user, ['serie_sonda' => null, 'serie_caps' => null]))
+        ->assertCreated();
+
+    expect($orden->fresh()->reportes()->first()->datos_servicio['metodo_suspension'])->toBe('sonda_ips');
 });
 
 test('API suspensiones ejecutada exige datos y fotos del medidor', function () {

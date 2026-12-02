@@ -542,15 +542,13 @@ class ReporteController extends Controller
         $fotoPath = $this->reglaPathDeLaEmpresa($request, $this->rutasGuardadas($reporte));
         $anomaliasGuardadas = (array) (($reporte?->datos_servicio ?? [])['anomalias_medidor'] ?? []);
 
-        $esSonda = $request->boolean('suspension_ejecutada')
-            && in_array($request->input('metodo_suspension'), ['sonda_ips', 'sonda_cts'], true);
-
         return [
             'categoria_campo' => ['required', 'in:comercial,residencial,industrial'],
             'suspension_ejecutada' => ['required', 'boolean'],
             'metodo_suspension' => ['required_if:suspension_ejecutada,true,1', 'nullable', 'in:sonda_ips,sonda_cts,taponamiento_acometida,taponamiento_multifamiliar'],
-            'serie_sonda' => [$esSonda ? 'required' : 'nullable', 'string', 'regex:/^\d+$/', 'max:50'],
-            'serie_caps' => [$esSonda ? 'required' : 'nullable', 'string', 'regex:/^\d+$/', 'max:50'],
+            // Opcionales aun con sonda: solo el técnico de suspensión la manipula y el CAPS suele estar enterrado.
+            'serie_sonda' => ['nullable', 'string', 'regex:/^\d+$/', 'max:50'],
+            'serie_caps' => ['nullable', 'string', 'regex:/^\d+$/', 'max:50'],
             'motivo_no_ejecucion' => ['required_if:suspension_ejecutada,false,0', 'nullable', 'in:no_ubico_direccion,predio_cerrado,usuario_impide,riesgo_sitio,redes_terraza,usuario_taponado'],
             'fotos_fachada' => ['required', 'array', 'min:3', 'max:20'],
             'fotos_fachada.*' => ['string', $fotoPath],

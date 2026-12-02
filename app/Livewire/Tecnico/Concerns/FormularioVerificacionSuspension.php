@@ -163,13 +163,13 @@ trait FormularioVerificacionSuspension
                         ->label('Serie de la sonda')
                         ->numeric()
                         ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->required()
+                        ->helperText('Opcional: solo el técnico de suspensión manipula la sonda.')
                         ->visible($conSonda),
                     Forms\Components\TextInput::make('serie_caps')
                         ->label('Serie del CAPS')
                         ->numeric()
                         ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->required()
+                        ->helperText('Opcional: el CAPS suele estar enterrado en el medidor.')
                         ->visible($conSonda),
                     Forms\Components\Select::make('hallazgo_no_suspendido')
                         ->label('¿Qué encontraste?')
@@ -311,9 +311,8 @@ trait FormularioVerificacionSuspension
                         ->helperText('Primer plano en el que se lean bien los números.')
                         ->required()
                         ->visible($conAccesoAlMedidor),
-                    $foto('fotos_dispositivo', 'Fotos de la sonda y del CAPS', 1)
-                        ->helperText('Que se lea la serie de cada uno.')
-                        ->required()
+                    $foto('fotos_dispositivo', 'Fotos de la sonda y del CAPS', 0)
+                        ->helperText('Opcional. Si las tomas, que se lea la serie de cada uno.')
                         ->visible($conSonda),
                     $foto('fotos_suspension', 'Fotos de la suspensión encontrada', 1)
                         ->required()

@@ -131,16 +131,10 @@ function datosDelReporte(OrdenJob $orden): array
     return reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
 }
 
-it('crea un reporte con el servicio suspendido con sonda y exige las series y su foto', function () {
+it('crea un reporte con el servicio suspendido con sonda y guarda las series y su foto', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
     $base = camposSuspendido(['metodo_suspension' => 'sonda_ips', 'observaciones' => 'Sin novedad']);
-
-    Livewire::actingAs($user)
-        ->test(ReporteCreate::class, ['orden' => $orden])
-        ->fillForm($base)
-        ->call('submit')
-        ->assertHasFormErrors(['serie_sonda' => 'required', 'serie_caps' => 'required', 'fotos_dispositivo' => 'required']);
 
     crearSuspension($user, $orden, [...$base, 'serie_sonda' => '12345', 'serie_caps' => '67890', 'fotos_dispositivo' => fotosSuspensiones('d')]);
 
@@ -163,6 +157,21 @@ it('crea un reporte con el servicio suspendido con sonda y exige las series y su
         ->and($datos)->not->toHaveKey('fotos_no_ejecucion')
         ->and($datos)->not->toHaveKey('hablo_con_usuario')
         ->and($reporte->observaciones)->toBe('Sin novedad')
+        ->and($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision);
+});
+
+it('con sonda las series y la foto de la sonda y del CAPS son opcionales', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+
+    crearSuspension($user, $orden, camposSuspendido(['metodo_suspension' => 'sonda_cts']));
+
+    $datos = datosDelReporte($orden);
+
+    expect($datos['metodo_suspension'])->toBe('sonda_cts')
+        ->and($datos['serie_sonda'] ?? null)->toBeNull()
+        ->and($datos['serie_caps'] ?? null)->toBeNull()
+        ->and($datos['fotos_dispositivo'] ?? [])->toBeEmpty()
         ->and($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision);
 });
 
