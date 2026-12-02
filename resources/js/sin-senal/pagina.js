@@ -652,7 +652,7 @@ async function controlDeArchivos(campo, orden, cantidadDeFotos, alCambiar) {
         texto,
         el('input', {
             type: 'file',
-            accept: conCamara || !conDocumentos ? 'image/*' : `image/*,${DOCUMENTOS}`,
+            accept: conCamara ? 'image/*' : DOCUMENTOS,
             class: 'sr-only',
             multiple: !conCamara && maximo > 1,
             capture: conCamara ? 'environment' : null,
@@ -676,10 +676,14 @@ async function controlDeArchivos(campo, orden, cantidadDeFotos, alCambiar) {
                 }, '×'),
             )))
             : null,
+        // Como en el formulario web, las fotos se toman con la cámara (no desde la galería).
+        // Donde la web acepta documentos, se pueden adjuntar PDF, Word, Excel o PowerPoint.
         archivosGuardados.length < maximo
-            ? el('div', { class: 'flex gap-2' }, entrada('📷 Tomar foto', true), entrada(conDocumentos ? 'Elegir foto o documento' : 'Elegir de la galería', false))
+            ? el('div', { class: 'flex gap-2' }, entrada('📷 Tomar foto', true), conDocumentos ? entrada('📄 Adjuntar documento', false) : null)
             : null,
-        el('p', { class: 'text-xs text-zinc-500' }, `${archivosGuardados.length} de ${maximo} ${unidad}`),
+        el('p', { class: 'text-xs text-zinc-500' }, archivosGuardados.length === 0
+            ? `Máximo ${maximo} ${unidad}.`
+            : `Llevas ${archivosGuardados.length}. Máximo ${maximo}.`),
     );
 }
 
