@@ -628,21 +628,46 @@
                         <td class="col2-val-r">{{ $datosReporte['categoria_campo'] ?? '—' }}</td>
                     </tr>
                     @foreach ($datosReporte['verificacion'] ?? [] as $grupoVerificacion => $filasVerificacion)
+                        @php
+                            if ($grupoVerificacion === 'Medidor' && filled($datosReporte['anomalias_medidor'] ?? null)) {
+                                $filasVerificacion[] = ['etiqueta' => 'Anomalías', 'valor' => $datosReporte['anomalias_medidor']];
+                            }
+                            $filasDelPdf = [];
+                            $parPendiente = null;
+                            foreach ($filasVerificacion as $filaVerificacion) {
+                                if (mb_strlen((string) $filaVerificacion['valor']) > 40) {
+                                    $filasDelPdf[] = [$filaVerificacion];
+                                    continue;
+                                }
+                                if ($parPendiente === null) {
+                                    $parPendiente = count($filasDelPdf);
+                                    $filasDelPdf[] = [$filaVerificacion];
+                                } else {
+                                    $filasDelPdf[$parPendiente][] = $filaVerificacion;
+                                    $parPendiente = null;
+                                }
+                            }
+                        @endphp
                         <tr>
-                            <td colspan="5" style="padding-top: 5px; font-weight: bold; color: #003E72;">{{ $grupoVerificacion }}</td>
+                            <td colspan="5" style="padding-top: 8px; padding-bottom: 2px; font-weight: bold; color: #003E72; border-bottom: 1px solid #c9d6e3;">{{ $grupoVerificacion }}</td>
                         </tr>
-                        @foreach ($filasVerificacion as $filaVerificacion)
+                        @foreach ($filasDelPdf as $filaDelPdf)
                             <tr>
-                                <td class="col2-lbl">{{ $filaVerificacion['etiqueta'] }}</td>
-                                <td class="col2-val" colspan="4">{{ $filaVerificacion['valor'] }}</td>
+                                <td class="col2-lbl">{{ $filaDelPdf[0]['etiqueta'] }}</td>
+                                @if (count($filaDelPdf) === 2)
+                                    <td class="col2-val">{{ $filaDelPdf[0]['valor'] }}</td>
+                                    <td class="col2-sep"></td>
+                                    <td class="col2-lbl-r">{{ $filaDelPdf[1]['etiqueta'] }}</td>
+                                    <td class="col2-val-r">{{ $filaDelPdf[1]['valor'] }}</td>
+                                @elseif (mb_strlen((string) $filaDelPdf[0]['valor']) > 40)
+                                    <td class="col2-val" colspan="4">{{ $filaDelPdf[0]['valor'] }}</td>
+                                @else
+                                    <td class="col2-val">{{ $filaDelPdf[0]['valor'] }}</td>
+                                    <td class="col2-sep"></td>
+                                    <td colspan="2"></td>
+                                @endif
                             </tr>
                         @endforeach
-                        @if ($grupoVerificacion === 'Medidor' && filled($datosReporte['anomalias_medidor'] ?? null))
-                            <tr>
-                                <td class="col2-lbl">Anomalías:</td>
-                                <td class="col2-val" colspan="4">{{ $datosReporte['anomalias_medidor'] }}</td>
-                            </tr>
-                        @endif
                     @endforeach
                 </table>
             </div>

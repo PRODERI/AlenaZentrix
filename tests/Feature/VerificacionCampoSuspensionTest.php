@@ -284,6 +284,7 @@ test('el pdf muestra la verificación en campo y las fotos nuevas', function () 
         ->toContain('Contacto con el usuario')
         ->toContain('¿Le dejaron aviso de suspensión?')
         ->toContain('LECTURA DEL MEDIDOR')
+        ->toMatch('/class="col2-lbl-r">\s*Método encontrado/')
         ->not->toContain('DATOS DE LA SUSPENSIÓN')
         ->not->toContain('JUSTIFICACIÓN DE NO EJECUCIÓN');
 });

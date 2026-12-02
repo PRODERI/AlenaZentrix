@@ -349,11 +349,6 @@ trait FormularioVerificacionSuspension
                     $foto('fotos_no_ejecucion', 'Evidencia fotográfica de lo encontrado', 1)
                         ->required()
                         ->visible(fn ($get): bool => $noVerificado($get) || $noSuspendido($get)),
-                    Forms\Components\TagsInput::make('urls_evidencia')
-                        ->label('URLs de evidencia / documentos')
-                        ->placeholder('Pega una URL y presiona Enter')
-                        ->hint('Agrega links a documentos, Google Drive, etc.')
-                        ->columnSpanFull(),
                 ]),
         ];
     }
