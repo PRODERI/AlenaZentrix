@@ -514,7 +514,9 @@ it('muestra los datos y comentarios de la orden en crear y editar', function () 
         ->assertSee('Villa Sol')
         ->assertSee('Observaciones / indicaciones del coordinador')
         ->assertSee('Suspender por mora acumulada')
-        ->assertSee('Medidor en patio trasero');
+        ->assertSee('Medidor en patio trasero')
+        ->assertSeeHtml('data-test="info-orden-suspension"')
+        ->assertSeeInOrder(['Contrato', 'Nombre del Técnico', 'Nombre del Usuario', 'Dirección', 'Barrio / Municipio']);
 
     reportes::create([
         'orden_job_id' => $orden->id,
