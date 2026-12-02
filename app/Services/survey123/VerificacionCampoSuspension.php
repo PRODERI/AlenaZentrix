@@ -2,6 +2,8 @@
 
 namespace App\Services\survey123;
 
+use App\Models\SurveyRegistro;
+
 /**
  * Preguntas de la visita de verificación en campo (Visita de Calidad — Suspensiones): opciones,
  * limpieza de lo que no aplica según las respuestas y resumen legible para revisión, PDF e informes.
@@ -83,6 +85,18 @@ class VerificacionCampoSuspension
     public static function esFormatoNuevo(array $datos): bool
     {
         return array_key_exists('predio_verificado', $datos);
+    }
+
+    /** Motivo y justificación con que el técnico reportó que no ejecutó la suspensión. */
+    public static function reporteDelTecnicoNoEjecutado(?SurveyRegistro $registro): string
+    {
+        $motivo = SurveyRegistro::MOTIVOS[$registro?->motivo_no_ejecucion] ?? $registro?->motivo_no_ejecucion;
+
+        return collect([
+            'No ejecutó la suspensión.',
+            filled($motivo) ? "Motivo: {$motivo}." : null,
+            filled($registro?->justificacion) ? "Justificación: {$registro->justificacion}" : null,
+        ])->filter()->implode(' ');
     }
 
     public static function tieneRiesgo(array $datos): bool

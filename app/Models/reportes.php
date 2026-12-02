@@ -22,6 +22,7 @@ class reportes extends Model
         'company_id',
         'comercios_id',
         'orden_job_id',
+        'envio_sin_senal_id',
         'personals_id',
         'numero_orden',
         'numero_medidor',

@@ -16,6 +16,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Alena">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+@auth
+    @can('mis-ordenes.reportar')
+        {{-- Activa el modo sin señal: descarga las visitas y envía lo pendiente cuando hay señal. --}}
+        <meta name="alena-sin-senal" content="{{ auth()->id() }}">
+    @endcan
+@endauth
 <script data-navigate-once>
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));

@@ -23,6 +23,18 @@
         img { width: 96px; height: 96px; border-radius: 20px; }
         h1 { margin: 20px 0 8px; font-size: 1.4rem; }
         p { margin: 0 0 24px; line-height: 1.5; color: #475569; }
+        a[href] {
+            display: block;
+            margin-bottom: 12px;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #ffffff;
+            background: #f59e0b;
+            text-decoration: none;
+        }
+        a[hidden] { display: none; }
         button {
             border: 0;
             border-radius: 10px;
@@ -39,8 +51,20 @@
     <main>
         <img src="/icons/icon-192.png" alt="Alena Zentrix">
         <h1>Sin conexión</h1>
-        <p>No hay internet en este momento. Si estabas llenando un reporte, tu borrador sigue guardado en este dispositivo. Vuelve a intentarlo cuando recuperes la señal.</p>
+        <p id="mensaje">No hay internet en este momento. Si estabas llenando un reporte, tu borrador sigue guardado en este dispositivo. Vuelve a intentarlo cuando recuperes la señal.</p>
+        <a id="abrir-sin-senal" href="/tecnico/sin-senal" hidden>Llenar visitas sin señal</a>
         <button type="button" onclick="location.reload()">Reintentar</button>
     </main>
+    <script>
+        // Si este celular tiene guardada la página de visitas sin señal, se ofrece abrirla.
+        if ('caches' in window) {
+            caches.match('/tecnico/sin-senal', { cacheName: 'alena-sin-senal-pagina' }).then((pagina) => {
+                if (pagina) {
+                    document.getElementById('abrir-sin-senal').hidden = false;
+                    document.getElementById('mensaje').textContent = 'No hay internet en este momento. Puedes llenar tus visitas descargadas: se guardan en este celular y se envían solas cuando vuelva la señal.';
+                }
+            });
+        }
+    </script>
 </body>
 </html>

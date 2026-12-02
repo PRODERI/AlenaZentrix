@@ -2,19 +2,14 @@
 
 namespace App\Livewire\Tecnico;
 
-use App\Enums\EstadoOrden;
 use App\Enums\TipoServicio;
 use App\Filament\Forms\Components\SignaturePad;
 use App\Livewire\Tecnico\Concerns\FormularioVerificacionSuspension;
-use App\Mail\IncidenciaDetectada;
-use App\Mail\ReporteEnRevision;
 use App\Models\comercio;
 use App\Models\Convencion;
-use App\Models\CorreoAlerta;
 use App\Models\MarcaMedidor;
 use App\Models\MarcaRegulador;
 use App\Models\OrdenJob;
-use App\Models\reportes;
 use App\Models\ResultadoReporte;
 use App\Models\TipoAnomalia;
 use App\Models\TipoComercio;
@@ -22,8 +17,8 @@ use App\Models\TipoImposibilidad;
 use App\Models\TipologiaOrden;
 use App\Models\TipoNotificacionAlerta;
 use App\Models\TipoRegulador;
-use App\Models\ubicacion;
 use App\Services\coordinador\DataGisServices;
+use App\Services\RegistroReporteTecnico;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms;
@@ -34,11 +29,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use League\Flysystem\UnableToCheckExistence;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -1066,70 +1057,10 @@ class ReporteCreate extends Component implements HasActions, HasForms
             }
         }
 
-        match ($this->orden->tipo_servicio) {
-            TipoServicio::Fraudes,
-            TipoServicio::RevisionMedidores => $this->submitFraudes($data),
-            TipoServicio::Investigacion => $this->submitServicioGenerico($data),
-            TipoServicio::GestionLegal => $this->submitServicioGenerico($data),
-            TipoServicio::Vigilancia => $this->submitVigilancia($data),
-            TipoServicio::Gestion_Riesgo => $this->submitServicioGenerico($data),
-            TipoServicio::AuditoriaCampo => $this->submitAuditoriaCampo($data),
-        };
-    }
+        // Guarda según el tipo de servicio (igual que el modo sin señal): ver RegistroReporteTecnico.
+        app(RegistroReporteTecnico::class)->registrar($this->orden, $data, auth()->user()->personals_id, $this->latitud, $this->longitud);
 
-    /** @param array<string, mixed> $data */
-    private function submitFraudes(array $data): void
-    {
-        // Crear comercio si el tipo de investigado es comercio
-        $comercioRecord = comercio::create([
-            'nombre_comercio' => $data['nombre_comercio'],
-            'tipo_comercio_id' => $data['tipo_comercio_id'],
-        ]);
-        // Normalizar imágenes para guardarlas en el reporte
-        $imagenes = $this->normalizarImagenes($data);
-        // Extraer foto de detector de fuga para posibles notificaciones e incidencias, pero no guardarla directamente en el reporte (se guarda en imágenes si viene en el formulario)
-        $fotoDetectorFuga = $this->extraerFotoDetectorFuga($data);
-        // Cargar contenido y mime type de la foto del detector de fuga para usar en notificaciones e incidencias si es necesario
-        $fotoDetectorData = $this->cargarFotoDetectorData($fotoDetectorFuga);
-        // Cargar mime type de la foto del detector de fuga para usar en notificaciones e incidencias si es necesario
-        $fotoDetectorMimeType = $this->cargarFotoDetectorMimeType($fotoDetectorFuga);
-        // Eliminar campos específicos de comercio e imagen del detector de fuga para no guardarlos directamente en el reporte (comercio se relaciona por ID, foto_detector_fuga se normaliza en imágenes)
-        unset($data['nombre_comercio'], $data['tipo_comercio_id'], $data['foto_detector_fuga']);
-        // Crear ubicación con latitud, longitud y dirección de la orden
-        $ubicacionRecord = ubicacion::create([
-            'latitud' => $this->latitud,
-            'longitud' => $this->longitud,
-            'direccion' => $this->orden->direccion,
-        ]);
-        // Crear el reporte con los datos del formulario, las imágenes normalizadas, y las relaciones con orden, personal, ubicación y comercio
-        $reporte = reportes::create([
-            ...$data,
-            'imagenes' => $imagenes,
-            'orden_job_id' => $this->orden->id,
-            'personals_id' => auth()->user()->personals_id,
-            'numero_orden' => $this->orden->numero_orden,
-            'ubicacions_id' => $ubicacionRecord->id,
-            'comercios_id' => $comercioRecord->id,
-            'actividades' => $data['actividades'] ?? null,
-        ]);
-        // Actualizar estado de la orden a EnRevision para que el coordinador pueda revisarla
-        $this->orden->update(['estado' => EstadoOrden::EnRevision]);
-        // Notificar al coordinador que hay un nuevo reporte para revisar
-        $this->notificarCoordinador();
-        // Si hay fuga de gas, exceso de capacidad o bypass, notificar incidencias a los correos activos
         $this->dispatch('borrador-limpiar');
-        // Verificar si el reporte tiene anomalia de tipo bypass para incluirlo en las condiciones de notificación de incidencias
-        $bypassId = TipoAnomalia::where('activo', true)->where('nombre', 'Bypass')->value('id');
-        // Verificar si el reporte tiene la anomalia de bypass seleccionada
-        $hasBypass = $bypassId
-            && ! empty($data['anomalia'])
-            && is_array($data['anomalia'])
-            && in_array($bypassId, $data['anomalia'], true);
-        // Notificar incidencias si hay fuga de gas, exceso de capacidad o bypass
-        if ($data['hay_fuga_gas'] || $data['excede_capacidad'] || $hasBypass) {
-            $this->notificarIncidencias($reporte, $data, $fotoDetectorFuga, $fotoDetectorData, $fotoDetectorMimeType);
-        }
-        // Limpiar borrador del formulario
         $this->redirect(route('tecnico.mis-ordenes'), navigate: true);
     }
 
@@ -1155,269 +1086,6 @@ class ReporteCreate extends Component implements HasActions, HasForms
         }
 
         return $value;
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array<int, string>|null
-     */
-    private function normalizarImagenes(array $data): ?array
-    {
-        $imagenes = [];
-
-        // Si vienen imágenes desde el formulario, agregarlas al arreglo de imágenes normalizadas
-        if (! empty($data['imagenes']) && is_array($data['imagenes'])) {
-            $imagenes = array_values($data['imagenes']);
-        }
-
-        if (! empty($data['foto_detector_fuga'])) {
-            $fotoDetectorFuga = $data['foto_detector_fuga'];
-
-            if (is_array($fotoDetectorFuga)) {
-                $imagenes = array_merge($imagenes, array_values($fotoDetectorFuga));
-            } elseif (is_string($fotoDetectorFuga)) {
-                $imagenes[] = $fotoDetectorFuga;
-            }
-        }
-
-        return $imagenes !== [] ? $imagenes : null;
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private function extraerFotoDetectorFuga(array $data): ?string
-    {
-        // Si no viene el campo de foto del detector de fuga, retornar null
-        if (empty($data['foto_detector_fuga'])) {
-            return null;
-        }
-
-        $fotoDetectorFuga = $data['foto_detector_fuga'];
-
-        if (is_array($fotoDetectorFuga)) {
-            $fotoDetectorFuga = reset($fotoDetectorFuga);
-        }
-
-        return is_string($fotoDetectorFuga) && $fotoDetectorFuga !== '' ? $fotoDetectorFuga : null;
-    }
-
-    private function cargarFotoDetectorData(?string $fotoDetectorFuga): ?string
-    {
-
-        // Si no hay foto del detector de fuga, retornar null
-        if (! $fotoDetectorFuga) {
-            return null;
-        }
-
-        try {
-            return Storage::disk('s3')->exists($fotoDetectorFuga)
-                ? Storage::disk('s3')->get($fotoDetectorFuga)
-                : null;
-        } catch (UnableToCheckExistence) {
-            return null;
-        }
-    }
-
-    private function cargarFotoDetectorMimeType(?string $fotoDetectorFuga): ?string
-    {
-        // Si no hay foto del detector de fuga, retornar null
-        if (! $fotoDetectorFuga) {
-            return null;
-        }
-
-        try {
-            return Storage::disk('s3')->exists($fotoDetectorFuga)
-                ? Storage::disk('s3')->mimeType($fotoDetectorFuga)
-                : null;
-        } catch (UnableToCheckExistence) {
-            return null;
-        }
-    }
-
-    /** @param array<string, mixed> $data */
-    private function submitServicioGenerico(array $data): void
-    {
-        // Para servicios de Investigación, Gestión Legal y Gestión de Riesgo, el proceso de guardado es similar sin lógica específica de comercio o ubicación
-        $datosServicio = $data;
-        // Eliminar campos que no son parte de datos_servicio para guardarlos en columnas específicas del reporte
-        unset($datosServicio['observaciones'], $datosServicio['imagenes'], $datosServicio['video'], $datosServicio['geo_referencia'], $datosServicio['actividades']);
-        // Crear ubicación con latitud, longitud y dirección de la orden
-        $ubicacionRecord = ubicacion::create([
-            'latitud' => $this->latitud,
-            'longitud' => $this->longitud,
-            'direccion' => $this->orden->direccion ?? null,
-        ]);
-
-        // Crear el reporte con los datos del formulario y las relaciones con orden y personal
-        reportes::create([
-            'orden_job_id' => $this->orden->id,
-            'personals_id' => auth()->user()->personals_id,
-            'numero_orden' => $this->orden->numero_orden,
-            'observaciones' => $data['observaciones'] ?? null,
-            'imagenes' => $data['imagenes'] ?? null,
-            'video' => $data['video'] ?? null,
-            'geo_referencia' => $data['geo_referencia'] ?? null,
-            'datos_servicio' => $datosServicio,
-            'ubicacions_id' => $ubicacionRecord->id,
-            'actividades' => $data['actividades'] ?? null,
-        ]);
-
-        // Actualizar estado de la orden a EnRevision para que el coordinador pueda revisarla
-        $this->orden->update(['estado' => EstadoOrden::EnRevision]);
-        // Notificar al coordinador que hay un nuevo reporte para revisar
-        $this->notificarCoordinador();
-        // Limpiar borrador del formulario
-        $this->dispatch('borrador-limpiar');
-        // Redirigir al técnico a sus órdenes después de enviar el reporte
-        $this->redirect(route('tecnico.mis-ordenes'), navigate: true);
-    }
-
-    /** @param array<string, mixed> $data */
-    private function submitVigilancia(array $data): void
-    {
-        // Para el servicio de Vigilancia, el proceso de guardado es similar a los servicios genéricos pero sin actualizar el estado de la orden (permanece EnProgreso) y sin notificar al coordinador
-        $datosServicio = $data;
-        // Eliminar campos que no son parte de datos_servicio para guardarlos en columnas específicas del reporte
-        unset($datosServicio['observaciones'], $datosServicio['imagenes'], $datosServicio['video'], $datosServicio['geo_referencia'], $datosServicio['actividades']);
-        // Crear ubicación con latitud, longitud y dirección de la orden
-        $ubicacionRecord = ubicacion::create([
-            'latitud' => $this->latitud,
-            'longitud' => $this->longitud,
-            'direccion' => $this->orden->direccion ?? null,
-        ]);
-        // Crear el reporte con los datos del formulario y las relaciones con orden y personal
-        reportes::create([
-            'orden_job_id' => $this->orden->id,
-            'personals_id' => auth()->user()->personals_id,
-            'numero_orden' => $this->orden->numero_orden,
-            'observaciones' => $data['observaciones'] ?? null,
-            'imagenes' => $data['imagenes'] ?? null,
-            'video' => $data['video'] ?? null,
-            'geo_referencia' => $data['geo_referencia'] ?? null,
-            'datos_servicio' => $datosServicio,
-            'ubicacions_id' => $ubicacionRecord->id,
-            'actividades' => $data['actividades'] ?? null,
-        ]);
-
-        // Vigilancia permanece EnProgreso hasta que el investigador la cierre manualmente
-        $this->dispatch('borrador-limpiar');
-        // Redirigir al técnico a sus órdenes después de enviar el reporte
-        $this->redirect(route('tecnico.mis-ordenes'), navigate: true);
-    }
-
-    /** @param array<string, mixed> $data */
-    private function submitAuditoriaCampo(array $data): void
-    {   // Para el servicio de Auditoría de Campo, el proceso de guardado es similar a los servicios genéricos pero con un esquema específico para auditoría y sin lógica de comercio o ubicación
-        $datosServicio = $data;
-        // Eliminar campos que no son parte de datos_servicio para guardarlos en columnas específicas del reporte
-        unset($datosServicio['observaciones'], $datosServicio['imagenes'], $datosServicio['geo_referencia']);
-        // Crear ubicación con latitud, longitud y dirección de la orden
-        $ubicacionRecord = ubicacion::create([
-            'latitud' => $this->latitud,
-            'longitud' => $this->longitud,
-            'direccion' => $this->orden->direccion ?? null,
-        ]);
-        // Crear el reporte con los datos del formulario y las relaciones con orden y personal
-        reportes::create([
-            'orden_job_id' => $this->orden->id,
-            'personals_id' => auth()->user()->personals_id,
-            'numero_orden' => $this->orden->numero_orden,
-            'observaciones' => $data['observaciones'] ?? null,
-            'imagenes' => $data['imagenes'] ?? null,
-            'geo_referencia' => $data['geo_referencia'] ?? null,
-            'ubicacions_id' => $ubicacionRecord->id,
-            'datos_servicio' => $datosServicio,
-            'actividades' => $data['actividades'] ?? null,
-        ]);
-        // Actualizar estado de la orden a EnRevision para que el coordinador pueda revisarla
-        $this->orden->update(['estado' => EstadoOrden::EnRevision]);
-        // Notificar al coordinador que hay un nuevo reporte para revisar
-        $this->notificarCoordinador();
-        // Limpiar borrador del formulario
-        $this->dispatch('borrador-limpiar');
-        // Redirigir al técnico a sus órdenes después de enviar el reporte
-        $this->redirect(route('tecnico.mis-ordenes'), navigate: true);
-    }
-
-    /** Avisa al coordinador que el técnico envió el reporte para revisión. */
-    protected function notificarCoordinador(): void
-    {
-        // Obtener el correo del coordinador a partir del usuario que creó la orden y el técnico asignado a la orden para incluir su nombre en la notificación
-        $email = $this->orden->creadoPor?->email;
-        $tecnico = $this->orden->personal;
-        // Si no se encuentra el correo del coordinador o el técnico asignado, no se puede enviar la notificación
-        if (! $email || ! $tecnico) {
-            return;
-        }
-
-        // Enviar correo al coordinador notificando que hay un nuevo reporte para revisar, incluyendo el número de orden y el nombre del técnico en el asunto y cuerpo del correo
-        try {
-            Mail::to($email)->send(new ReporteEnRevision($this->orden, $tecnico));
-        } catch (\Exception $e) {
-            Log::error('No se pudo notificar al coordinador sobre el reporte.', [
-                'orden' => $this->orden->numero_orden,
-                'email' => $email,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
-    /**
-     * Envía alertas a todos los correos activos cuando se detecta fuga de gas o exceso de capacidad.
-     * Solo aplica a órdenes de tipo Fraudes.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    protected function notificarIncidencias(
-        reportes $reporte,
-        array $data,
-        ?string $fotoDetectorFuga = null,
-        ?string $fotoDetectorData = null,
-        ?string $fotoDetectorMimeType = null,
-    ): void {
-        $correos = CorreoAlerta::where('activo', true)->pluck('email');
-
-        if ($correos->isEmpty()) {
-            return;
-        }
-
-        $incidencias = [];
-
-        if ($data['hay_fuga_gas']) {
-            $incidencias[] = 'Hay Fuga de Gas';
-        }
-
-        if ($data['excede_capacidad']) {
-            $incidencias[] = 'Excede Capacidad';
-        }
-
-        if (! empty($data['anomalia']) && is_array($data['anomalia'])) {
-            $bypassId = TipoAnomalia::where('activo', true)->where('nombre', 'Bypass')->value('id');
-
-            if ($bypassId && in_array($bypassId, $data['anomalia'], true)) {
-                $incidencias[] = 'Bypass';
-            }
-        }
-
-        foreach ($correos as $email) {
-            try {
-                Mail::to($email)->send(new IncidenciaDetectada(
-                    $this->orden,
-                    $incidencias,
-                    $fotoDetectorFuga,
-                    $fotoDetectorData,
-                    $fotoDetectorMimeType,
-                    $fotoDetectorFuga ? basename($fotoDetectorFuga) : null,
-                ));
-            } catch (\Exception $e) {
-                Log::error('No se pudo enviar alerta de incidencia.', [
-                    'orden' => $this->orden->numero_orden,
-                    'email' => $email,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
     }
 
     public function buscarUbicacionGis(): void
