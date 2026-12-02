@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\EstadoAuditoria;
 use App\Enums\EstadoOrden;
 use App\Enums\TipoServicio;
 use App\Livewire\Tecnico\MisOrdenesIndex;
+use App\Models\auditoria;
 use App\Models\OrdenJob;
 use App\Models\personals;
 use App\Models\reportes;
@@ -198,4 +200,44 @@ test('una pestaña desconocida en la dirección vuelve a pendientes', function (
         ->withQueryParams(['pestana' => 'otra'])
         ->test(MisOrdenesIndex::class)
         ->assertSet('pestana', MisOrdenesIndex::PENDIENTES);
+});
+
+test('no ofrece registrar auditoría en una visita de calidad de suspensiones completada', function () {
+    $user = crearTecnico();
+    $orden = OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'tipo_auditoria_campo' => 'visita_calidad_suspensiones',
+        'estado' => EstadoOrden::Completada->value,
+    ]);
+    $reporte = reportes::create([
+        'orden_job_id' => $orden->id,
+        'personals_id' => $user->personals_id,
+        'numero_orden' => $orden->numero_orden,
+    ]);
+    auditoria::create(['reportes_id' => $reporte->id, 'estado' => EstadoAuditoria::PendienteAuditoria]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class, ['pestana' => MisOrdenesIndex::COMPLETADAS])
+        ->assertTableActionHidden('registrar_auditoria', $orden->fresh());
+});
+
+test('sí ofrece registrar auditoría en otros subtipos completados con auditoría pendiente', function () {
+    $user = crearTecnico();
+    $orden = OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'tipo_auditoria_campo' => 'visita_calidad_emergencia',
+        'estado' => EstadoOrden::Completada->value,
+    ]);
+    $reporte = reportes::create([
+        'orden_job_id' => $orden->id,
+        'personals_id' => $user->personals_id,
+        'numero_orden' => $orden->numero_orden,
+    ]);
+    auditoria::create(['reportes_id' => $reporte->id, 'estado' => EstadoAuditoria::PendienteAuditoria]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class, ['pestana' => MisOrdenesIndex::COMPLETADAS])
+        ->assertTableActionVisible('registrar_auditoria', $orden->fresh());
 });

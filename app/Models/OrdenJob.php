@@ -135,7 +135,8 @@ class OrdenJob extends Model
             if (
                 $model->wasChanged('estado') &&
                 $model->estado === EstadoOrden::Completada &&
-                $model->resultado === 'positivo'
+                $model->resultado === 'positivo' &&
+                $model->requiereAuditoria()
             ) {
                 $reporte = $model->reportes()->latest()->first();
 
@@ -220,6 +221,15 @@ class OrdenJob extends Model
         }
 
         return abs($referencia - $registrada) < 0.0001;
+    }
+
+    /**
+     * Si al completarse la orden se debe registrar una auditoría. La Visita de Calidad de
+     * Suspensiones ya es en sí una auditoría de la suspensión, así que auditarla sería redundante.
+     */
+    public function requiereAuditoria(): bool
+    {
+        return $this->tipo_auditoria_campo !== 'visita_calidad_suspensiones';
     }
 
     /**

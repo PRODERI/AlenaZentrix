@@ -4,6 +4,7 @@ use App\Enums\EstadoOrden;
 use App\Enums\PrioridadOrden;
 use App\Enums\TipoServicio;
 use App\Livewire\Coordinador\ReporteRevisar;
+use App\Models\auditoria;
 use App\Models\Company;
 use App\Models\OrdenJob;
 use App\Models\reportes;
@@ -188,4 +189,39 @@ it('evidenciasUrls clasifies images and documents by extension', function () {
         ->and($evidencias[0]['nombre'])->toBe('foto-1.png')
         ->and($evidencias[1]['es_imagen'])->toBeFalse()
         ->and($evidencias[1]['nombre'])->toBe('manual.pdf');
+});
+
+it('no crea auditoría al completar una visita de calidad de suspensiones, pero sí en los demás subtipos', function (string $subtipo, bool $creaAuditoria) {
+    $orden = OrdenJob::factory()->create([
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'tipo_auditoria_campo' => $subtipo,
+        'estado' => EstadoOrden::EnRevision->value,
+        'resultado' => 'positivo',
+    ]);
+    $reporte = reportes::create([
+        'orden_job_id' => $orden->id,
+        'numero_orden' => $orden->numero_orden,
+    ]);
+
+    $orden->update(['estado' => EstadoOrden::Completada]);
+
+    expect(auditoria::where('reportes_id', $reporte->id)->exists())->toBe($creaAuditoria)
+        ->and($orden->requiereAuditoria())->toBe($creaAuditoria);
+})->with([
+    'suspensiones' => ['visita_calidad_suspensiones', false],
+    'emergencia' => ['visita_calidad_emergencia', true],
+]);
+
+it('el comando de auditorías faltantes omite las visitas de calidad de suspensiones', function () {
+    $orden = OrdenJob::factory()->create([
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'tipo_auditoria_campo' => 'visita_calidad_suspensiones',
+        'estado' => EstadoOrden::Completada->value,
+        'resultado' => 'positivo',
+    ]);
+    reportes::create(['orden_job_id' => $orden->id, 'numero_orden' => $orden->numero_orden]);
+
+    $this->artisan('app:generate-missing-auditorias')->assertSuccessful();
+
+    expect(auditoria::count())->toBe(0);
 });

@@ -263,7 +263,7 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
                     ->icon('heroicon-o-shield-check')
                     ->color('warning')
                     ->visible(function (OrdenJob $record): bool {
-                        if ($record->estado !== EstadoOrden::Completada) {
+                        if ($record->estado !== EstadoOrden::Completada || ! $record->requiereAuditoria()) {
                             return false;
                         }
 

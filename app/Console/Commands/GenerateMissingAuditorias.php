@@ -19,7 +19,8 @@ class GenerateMissingAuditorias extends Command
         // Obtener todas las órdenes completadas con resultado positivo
         $ordenes = OrdenJob::where('estado', EstadoOrden::Completada)
             ->where('resultado', 'positivo')
-            ->get();
+            ->get()
+            ->filter(fn (OrdenJob $orden): bool => $orden->requiereAuditoria());
 
         if ($ordenes->isEmpty()) {
             $this->info('✓ No se encontraron órdenes completadas.');
