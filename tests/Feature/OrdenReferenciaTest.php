@@ -105,7 +105,7 @@ test('la orden ofrece abrir el punto de la visita en Google Maps', function () {
 
     $this->actingAs($auditor)->get(route('tecnico.ordenes.show', $orden))
         ->assertOk()
-        ->assertSee('Cómo llegar en Google Maps')
+        ->assertSee('Cómo llegar')
         ->assertSee('https://www.google.com/maps/search/?api=1&amp;query=10.4073330,-75.4880480', false);
 });
 
@@ -114,7 +114,7 @@ test('sin coordenadas no aparece el botón de Google Maps', function () {
 
     $this->actingAs($auditor)->get(route('tecnico.ordenes.show', $orden))
         ->assertOk()
-        ->assertDontSee('Cómo llegar en Google Maps');
+        ->assertDontSee('Cómo llegar');
 });
 
 test('el auditor recibe la foto de fachada, y solo la de fachada', function () {

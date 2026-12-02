@@ -41,7 +41,7 @@
                                     href="https://www.google.com/maps/search/?api=1&query={{ $orden->surveyRegistro->latitud }},{{ $orden->surveyRegistro->longitud }}"
                                     target="_blank" rel="noopener noreferrer" icon="map-pin" variant="primary" size="sm"
                                     class="mt-3 w-full sm:w-auto" data-test="abrir-google-maps">
-                                    Cómo llegar en Google Maps
+                                    Cómo llegar
                                 </flux:button>
                             </figure>
                         @endif
