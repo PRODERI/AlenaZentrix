@@ -75,3 +75,44 @@ textarea:focus[data-flux-control],
 select:focus[data-flux-control] {
     @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
 }
+
+/* Mis Órdenes: en el celular cada orden es una tarjeta compacta; en pantallas anchas se ve la tabla. */
+.mis-ordenes .fi-ta-cell-tarjeta-movil .fi-ta-cell-label {
+    display: none;
+}
+
+@media (width < 40rem) {
+    .mis-ordenes .fi-ta-ctn {
+        box-shadow: none;
+        background: transparent;
+        border: 0;
+    }
+
+    .mis-ordenes .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody {
+        border: 0;
+    }
+
+    .mis-ordenes .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody > tr.orden-fila {
+        margin-bottom: 0.75rem;
+        border: 1px solid var(--color-zinc-200);
+        border-radius: 0.75rem;
+        background: var(--color-white);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+    }
+
+    .dark .mis-ordenes .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody > tr.orden-fila {
+        border-color: var(--color-zinc-700);
+        background: var(--color-zinc-900);
+    }
+
+    .mis-ordenes .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody > tr > td.fi-ta-cell.columna-escritorio {
+        display: none;
+    }
+}
+
+@media (width >= 40rem) {
+    .mis-ordenes .fi-ta-table > tbody > tr > td.fi-ta-cell.fi-ta-cell-tarjeta-movil,
+    .mis-ordenes .fi-ta-table > thead > tr > th.fi-ta-header-cell-tarjeta-movil {
+        display: none;
+    }
+}

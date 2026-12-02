@@ -89,3 +89,53 @@ test('las acciones se ven como botones con relleno y anchos en el celular', func
         ->assertSeeHtml('max-sm:w-full')
         ->assertSee('Iniciar');
 });
+
+test('en el celular cada orden se muestra en una tarjeta compacta con sus datos', function () {
+    $user = crearTecnico();
+    OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::Asignada->value,
+        'cliente' => 'ERICA PATRICIA JIMENEZ',
+        'direccion' => 'URB FLOR DEL CAMPO MZ 4B',
+        'contrato' => '4925947',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class)
+        ->assertSeeHtml('data-test="orden-tarjeta-movil"')
+        ->assertSeeHtml('orden-fila')
+        ->assertSeeHtml('columna-escritorio')
+        ->assertSeeInOrder(['ERICA PATRICIA JIMENEZ', 'URB FLOR DEL CAMPO MZ 4B', 'Contrato', '4925947']);
+});
+
+test('la fecha límite se marca vencida, próxima o normal según el día y el estado', function () {
+    $this->travelTo(now()->setDate(2026, 12, 10)->setTime(9, 0));
+
+    $orden = fn (string $fecha, EstadoOrden $estado = EstadoOrden::Asignada): OrdenJob => new OrdenJob([
+        'fecha_limite' => $fecha,
+        'estado' => $estado->value,
+    ]);
+
+    expect($orden('2026-12-09')->vencimiento())->toBe('vencida')
+        ->and($orden('2026-12-10')->vencimiento())->toBe('proxima')
+        ->and($orden('2026-12-11')->vencimiento())->toBe('proxima')
+        ->and($orden('2026-12-12')->vencimiento())->toBeNull()
+        ->and($orden('2026-12-01', EstadoOrden::EnRevision)->vencimiento())->toBeNull()
+        ->and($orden('2026-12-01', EstadoOrden::Completada)->vencimiento())->toBeNull();
+});
+
+test('la tarjeta muestra en rojo la fecha de una orden vencida', function () {
+    $user = crearTecnico();
+    OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::Asignada->value,
+        'fecha_limite' => now()->subDays(2),
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class)
+        ->assertSeeHtml('data-test="fecha-limite-vencida"')
+        ->assertSee('Venció');
+});
