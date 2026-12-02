@@ -1,4 +1,4 @@
-<div class="space-y-6">
+<div class="space-y-4 sm:space-y-6">
 
     {{-- Header --}}
     <div class="flex items-center justify-between">
@@ -11,14 +11,14 @@
         </flux:button>
     </div>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
 
         {{-- Columna principal --}}
-        <div class="space-y-6 lg:col-span-2">
+        <div class="space-y-4 sm:space-y-6 lg:col-span-2">
 
             {{-- Para ubicar el predio: foto de fachada y mapa, solo en órdenes de auditoría de suspensiones --}}
             @if ($conFachada || $conMapa)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="referencia-del-predio">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="referencia-del-predio">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Ubicación del predio</h3>
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         @if ($conFachada)
@@ -58,10 +58,10 @@
                     $orden->medidor ||
                     $orden->tipo_medidor ||
                     $orden->ciclo)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Datos del Punto de Servicio</h3>
-                    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:gap-x-6" data-test="datos-punto-servicio">
 
                         @if ($orden->contrato)
                             <div>
@@ -72,7 +72,7 @@
                         @endif
 
                         @if ($orden->cliente)
-                            <div>
+                            <div class="col-span-2 sm:col-span-1">
                                 <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Cliente</dt>
                                 <dd class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-white">
                                     {{ $orden->cliente }}
@@ -81,7 +81,7 @@
                         @endif
 
                         @if ($orden->direccion)
-                            <div>
+                            <div class="col-span-2 sm:col-span-1">
                                 <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Dirección</dt>
                                 <dd class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-white">
                                     {{ $orden->direccion }}
@@ -117,7 +117,7 @@
                         @endif
 
                         @if ($orden->ciclo)
-                            <div class="sm:col-span-2">
+                            <div class="col-span-2">
                                 <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Ciclo</dt>
                                 <dd class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-white">{{ $orden->ciclo }}
                                 </dd>
@@ -130,24 +130,21 @@
 
             {{-- Datos del tecnico --}}
             @if ($orden->tecnico)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-                    <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                    </h3>
-                    Datos del Técnico</h3>
-                    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"></dl>
-                    <div>
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="datos-del-tecnico">
+                    <h3 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 sm:mb-4 dark:text-zinc-400">
+                        Datos del Técnico</h3>
+                    <dl>
                         <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Nombre del Técnico</dt>
                         <dd class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-white">
                             {{ $orden->tecnico }}
                         </dd>
-                    </div>
                     </dl>
                 </div>
             @endif
 
             {{-- comentarios usuario --}}
             @if ($orden->comentario_usuario)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         {{ $orden->tipo_auditoria_campo === 'visita_calidad_suspensiones' ? 'Observaciones / indicaciones' : 'Comentarios del Usuario' }}</h3>
                     <p class="mb-2 whitespace-pre-line font-semibold text-zinc-900 dark:text-white">{{ $orden->comentario_usuario }}</p>
@@ -156,17 +153,16 @@
 
             {{-- comentarios tecnico --}}
             @if ($orden->comentario_tecnico)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                    </h3>
-                    Comentarios del Técnico en la Solicitud</h3>
+                        Comentarios del Técnico en la Solicitud</h3>
                     <p class="mb-2 font-semibold text-zinc-900 dark:text-white">{{ $orden->comentario_tecnico }}</p>
                 </div>
             @endif
 
             {{-- Descripción --}}
             @if ($orden->antecedente)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Antecedentes de la Orden</h3>
                     <p class="mb-2 font-semibold text-zinc-900 dark:text-white">{{ $orden->antecedente }}</p>
@@ -175,7 +171,7 @@
 
             {{-- Objetivo --}}
             @if ($orden->objetivo)
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Objetivo de la Orden</h3>
                     <p class="mb-2 font-semibold text-zinc-900 dark:text-white">{{ $orden->objetivo }}</p>
@@ -184,7 +180,7 @@
 
             {{-- Actividades --}}
             @if (!empty($orden->actividades))
-                <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Actividades a Realizar</h3>
                     <ul class="list-disc space-y-1 pl-5">
@@ -199,7 +195,7 @@
             {{-- Documentos --}}
             @if (!empty($documentoUrls))
                 <div x-data="{ open: false, src: '' }" @keydown.escape.window="open = false"
-                    class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+                    class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Documentos ({{ count($documentoUrls) }})</h3>
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -259,14 +255,14 @@
 
         </div>
         {{-- Columna lateral --}}
-        <div class="space-y-6">
+        <div class="space-y-4 sm:space-y-6">
 
             {{-- Estado y prioridad --}}
-            <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-                <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Gestión
+            <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="tarjeta-gestion">
+                <h3 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 sm:mb-4 dark:text-zinc-400">Gestión
                 </h3>
-                <dl class="space-y-3">
-                    <div>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-1">
+                    <div class="col-span-2 lg:col-span-1">
                         <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Tipo de Servicio</dt>
                         <dd class="mt-1">
                             <flux:badge
@@ -282,7 +278,7 @@
                             </flux:badge>
                         </dd>
                     </div>
-                    <div>
+                    <div class="col-span-2 lg:col-span-1">
                         <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Tipo</dt>
                         <dd class="mt-1">
                             <flux:badge size="m"> {{ $orden->subtipoLabel() }}
@@ -330,7 +326,7 @@
                                 </flux:badge>
                             </dd>
                         </div>
-                        <div>
+                        <div class="col-span-2 lg:col-span-1">
                             <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Orden Asignada a</dt>
                             <dd class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-white">
                                 {{ $orden->personal ? "{$orden->personal->nombres} {$orden->personal->apellidos}" : '—' }}
@@ -340,10 +336,10 @@
             </div>
 
             {{-- Fechas --}}
-            <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-                <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Fechas
+            <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="tarjeta-fechas">
+                <h3 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 sm:mb-4 dark:text-zinc-400">Fechas
                 </h3>
-                <dl class="space-y-3">
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-1">
                     <div>
                         <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Asignación</dt>
                         <dd class="mt-0.5 text-sm text-zinc-900 dark:text-white">
@@ -352,8 +348,13 @@
                     </div>
                     <div>
                         <dt class="text-xs font-medium text-zinc-400 uppercase tracking-wide">Fecha Límite</dt>
-                        <dd
-                            class="mt-0.5 text-sm font-semibold {{ $orden->fecha_limite && $orden->fecha_limite->isPast() && $orden->estado->value !== 'completada' ? 'text-red-600' : 'text-zinc-900 dark:text-white' }}">
+                        @php($vencimiento = $orden->vencimiento())
+                        <dd @class([
+                            'mt-0.5 text-sm font-semibold',
+                            'text-red-600 dark:text-red-400' => $vencimiento === 'vencida',
+                            'text-amber-600 dark:text-amber-400' => $vencimiento === 'proxima',
+                            'text-zinc-900 dark:text-white' => $vencimiento === null,
+                        ]) data-test="fecha-limite-{{ $vencimiento ?? 'normal' }}">
                             {{ $orden->fecha_limite?->format('d/m/Y H:i') ?? '—' }}
                         </dd>
                     </div>
