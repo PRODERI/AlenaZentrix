@@ -646,7 +646,9 @@ it('en una orden de Survey123 muestra la OT original y oculta los datos que no v
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
-        ->assertSee('OT original (técnico de la visita)')
+        ->assertSee('OT original')
+        ->assertDontSee('técnico de la visita')
+        ->assertDontSee('Número de orden')
         ->assertSee('319898201')
         ->assertDontSee('Nombre del Usuario')
         ->assertDontSee('Barrio / Municipio')
@@ -661,7 +663,7 @@ it('en una orden normal sigue mostrando un guion cuando no hay dato', function (
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
         ->assertSee('Nombre del Usuario')
-        ->assertDontSee('OT original (técnico de la visita)');
+        ->assertDontSee('OT original');
 });
 
 it('el formulario del auditor no pide la foto del IVT', function () {

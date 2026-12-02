@@ -9,13 +9,9 @@
         <span class="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 ring-1 ring-primary-200 ring-inset dark:bg-primary-500/10 dark:text-primary-400 dark:ring-primary-500/30">
             {{ $subtipo }}
         </span>
-        <span class="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-            <span class="text-zinc-500 dark:text-zinc-400">Número de orden</span>
-            <span class="font-mono font-semibold">{{ $orden->numero_orden }}</span>
-        </span>
         @if ($otOriginal !== null)
-            <span class="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                <span class="text-zinc-500 dark:text-zinc-400">OT original (técnico de la visita)</span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium whitespace-nowrap text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                <span class="text-zinc-500 dark:text-zinc-400">OT original</span>
                 <span class="font-mono font-semibold">{{ $otOriginal }}</span>
             </span>
         @endif
