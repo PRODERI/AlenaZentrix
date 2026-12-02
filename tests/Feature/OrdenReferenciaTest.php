@@ -100,6 +100,23 @@ test('la orden asignada muestra la fachada y el mapa para ubicar el predio', fun
         ->assertSee(route('tecnico.ordenes.referencia.mapa', $orden));
 });
 
+test('la orden ofrece abrir el punto de la visita en Google Maps', function () {
+    [$auditor, $orden] = auditorConOrden(['latitud' => 10.407333, 'longitud' => -75.488048]);
+
+    $this->actingAs($auditor)->get(route('tecnico.ordenes.show', $orden))
+        ->assertOk()
+        ->assertSee('Cómo llegar en Google Maps')
+        ->assertSee('https://www.google.com/maps/search/?api=1&amp;query=10.4073330,-75.4880480', false);
+});
+
+test('sin coordenadas no aparece el botón de Google Maps', function () {
+    [$auditor, $orden] = auditorConOrden(['latitud' => null, 'longitud' => null]);
+
+    $this->actingAs($auditor)->get(route('tecnico.ordenes.show', $orden))
+        ->assertOk()
+        ->assertDontSee('Cómo llegar en Google Maps');
+});
+
 test('el auditor recibe la foto de fachada, y solo la de fachada', function () {
     [$auditor, $orden] = auditorConOrden();
 
