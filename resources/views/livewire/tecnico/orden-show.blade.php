@@ -37,6 +37,12 @@
                                 <img src="{{ route('tecnico.ordenes.referencia.mapa', $orden) }}" alt="Mapa del lugar" loading="lazy"
                                     class="aspect-4/3 w-full rounded-lg border border-zinc-200 bg-zinc-100 object-cover dark:border-zinc-700 dark:bg-zinc-800">
                                 <figcaption class="mt-1 text-xs text-zinc-500">Mapa: el punto rojo marca el lugar de la visita</figcaption>
+                                <flux:button
+                                    href="https://www.google.com/maps/search/?api=1&query={{ $orden->surveyRegistro->latitud }},{{ $orden->surveyRegistro->longitud }}"
+                                    target="_blank" rel="noopener noreferrer" icon="map-pin" variant="primary" size="sm"
+                                    class="mt-3 w-full sm:w-auto" data-test="abrir-google-maps">
+                                    Cómo llegar en Google Maps
+                                </flux:button>
                             </figure>
                         @endif
                     </div>
