@@ -132,6 +132,11 @@ select:focus[data-flux-control] {
     }
 
     /* Mis Órdenes: el buscador ocupa todo el ancho. */
+    .mis-ordenes .fi-ta-header-toolbar > div:has(> .fi-ta-search-field) {
+        flex: 1 1 auto;
+        margin-inline-start: 0;
+    }
+
     .mis-ordenes .fi-ta-search-field {
         width: 100%;
         max-width: none;
