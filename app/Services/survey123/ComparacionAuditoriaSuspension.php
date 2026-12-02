@@ -38,25 +38,66 @@ class ComparacionAuditoriaSuspension
         $ejecutadaAuditor = $this->booleano($datos['suspension_ejecutada'] ?? null);
         $ejecutadaTecnico = $registro?->suspension_ejecutada;
         $metodoAuditor = $datos['metodo_suspension'] ?? null;
+        $formatoNuevo = VerificacionCampoSuspension::esFormatoNuevo($datos);
+        $predioVerificado = $formatoNuevo ? $this->booleano($datos['predio_verificado'] ?? null) : null;
+
+        // El auditor no pudo revisar el predio: no hay nada que contrastar salvo dónde estuvo.
+        if ($predioVerificado === false) {
+            $filas = array_values(array_filter([$this->filaUbicacion($reporte)]));
+
+            return [
+                'filas' => $filas,
+                'resultado' => ResultadoComparacion::NoVerificable->value,
+                'alertas' => count(array_filter($filas, fn (array $f): bool => ! $f['critico'] && $f['resultado'] !== self::COINCIDE)),
+            ];
+        }
 
         $filas = [];
 
         if ($ejecutadaTecnico !== null) {
-            $filas[] = $this->fila('ejecucion', '¿Suspensión ejecutada?', true, $this->siNo($ejecutadaTecnico), $this->siNo($ejecutadaAuditor), $ejecutadaAuditor === null ? null : $ejecutadaTecnico === $ejecutadaAuditor);
+            $filas[] = $this->fila('ejecucion', $formatoNuevo ? '¿Servicio suspendido?' : '¿Suspensión ejecutada?', true, $this->siNo($ejecutadaTecnico), $this->siNo($ejecutadaAuditor), $ejecutadaAuditor === null ? null : $ejecutadaTecnico === $ejecutadaAuditor);
+        }
+
+        if ($ejecutadaTecnico === false && $formatoNuevo) {
+            $posible = $this->booleano($datos['era_posible_ejecutar'] ?? null);
+            $filas[] = $this->fila('posible_ejecutar', 'La causa de no ejecución es real', true, 'No se podía ejecutar', $posible === null ? null : ($posible ? 'Sí se podía ejecutar' : 'No se podía ejecutar'), $posible === null ? null : ! $posible);
         }
 
         if ($ejecutadaTecnico === true && $ejecutadaAuditor === true && $registro?->metodo_suspension !== null) {
             $filas[] = $this->fila('metodo', 'Método de suspensión', true, self::METODOS[$registro->metodo_suspension] ?? $registro->metodo_suspension, self::METODOS[$metodoAuditor] ?? $metodoAuditor, $metodoAuditor === null ? null : $registro->metodo_suspension === $metodoAuditor);
         }
 
-        if ($ejecutadaAuditor === true && filled($orden?->serie_medidor_referencia)) {
-            $encontrada = $datos['serie_medidor'] ?? null;
-            $filas[] = $this->fila('serie_medidor', 'Serie del medidor', true, $orden->serie_medidor_referencia, $encontrada, blank($encontrada) ? null : $this->numero($orden->serie_medidor_referencia) === $this->numero($encontrada));
+        $serieEncontrada = $datos['serie_medidor'] ?? null;
+
+        if (filled($orden?->serie_medidor_referencia) && ($ejecutadaAuditor === true || filled($serieEncontrada))) {
+            $filas[] = $this->fila('serie_medidor', 'Serie del medidor', true, $orden->serie_medidor_referencia, $serieEncontrada, blank($serieEncontrada) ? null : $this->numero($orden->serie_medidor_referencia) === $this->numero($serieEncontrada));
         }
 
-        if ($ejecutadaAuditor === true && filled($orden?->lectura_referencia)) {
-            $encontrada = $datos['lectura_medidor'] ?? null;
-            $filas[] = $this->fila('lectura', 'Lectura del medidor', true, $orden->lectura_referencia, $encontrada, blank($encontrada) ? null : $orden->lecturaCoincide($encontrada));
+        // La lectura solo se contrasta si el técnico dijo haber suspendido: sin suspensión, el consumo sigue.
+        $lecturaEncontrada = $datos['lectura_medidor'] ?? null;
+
+        if (filled($orden?->lectura_referencia) && $ejecutadaTecnico !== false && ($ejecutadaAuditor === true || filled($lecturaEncontrada))) {
+            $filas[] = $this->fila('lectura', 'Lectura del medidor', true, $orden->lectura_referencia, $lecturaEncontrada, blank($lecturaEncontrada) ? null : $orden->lecturaCoincide($lecturaEncontrada));
+        }
+
+        $fuga = $this->booleano($datos['hay_fuga_gas'] ?? null);
+
+        if ($fuga !== null) {
+            $fila = $this->fila('fuga', 'Sin fuga de gas', $ejecutadaTecnico === true, 'Sin fuga', $fuga ? 'Con fuga' : 'Sin fuga', ! $fuga);
+            $fila['detalle'] = $fuga && filled($datos['medicion_fuga'] ?? null) ? "Medición: {$datos['medicion_fuga']}" : null;
+            $filas[] = $fila;
+        }
+
+        if ($ejecutadaTecnico === true && filled($datos['estado_sellos'] ?? null)) {
+            $filas[] = $this->fila('sellos', 'Sellos sin manipulación', false, 'Íntegros', VerificacionCampoSuspension::ESTADOS_SELLOS[$datos['estado_sellos']] ?? $datos['estado_sellos'], in_array($datos['estado_sellos'], ['integros', 'no_tiene'], true));
+        }
+
+        if (in_array($datos['confirma_visita_tecnico'] ?? null, ['si', 'no'], true)) {
+            $filas[] = $this->fila('confirma_visita', 'El usuario confirma la visita del técnico', false, 'Sí', $datos['confirma_visita_tecnico'] === 'si' ? 'Sí' : 'No', $datos['confirma_visita_tecnico'] === 'si');
+        }
+
+        if (VerificacionCampoSuspension::tieneRiesgo($datos)) {
+            $filas[] = $this->fila('riesgo', 'Visita sin riesgo para el auditor', false, null, VerificacionCampoSuspension::MOTIVOS_SIN_ENTREVISTA[$datos['motivo_sin_entrevista']], false);
         }
 
         $filas[] = $this->filaUbicacion($reporte);

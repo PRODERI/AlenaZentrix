@@ -15,6 +15,7 @@ use App\Models\reportes;
 use App\Models\TipoAnomalia;
 use App\Models\ubicacion;
 use App\Models\User;
+use App\Services\survey123\VerificacionCampoSuspension;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -566,6 +567,28 @@ class ReporteController extends Controller
             'justificacion_no_ejecucion' => ['required_if:suspension_ejecutada,false,0', 'nullable', 'string'],
             'fotos_no_ejecucion' => ['required_if:suspension_ejecutada,false,0', 'nullable', 'array', 'min:1', 'max:10'],
             'fotos_no_ejecucion.*' => ['string', $fotoPath],
+
+            // Preguntas de la verificación en campo (formulario web). Opcionales aquí para no romper la app móvil.
+            'predio_verificado' => ['nullable', 'boolean'],
+            'motivo_no_verificado' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::MOTIVOS_NO_VERIFICADO))],
+            'detalle_no_verificado' => ['nullable', 'string', 'max:2000'],
+            'hallazgo_no_suspendido' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::HALLAZGOS_NO_SUSPENDIDO))],
+            'detalle_hallazgo' => ['nullable', 'string', 'max:2000'],
+            'era_posible_ejecutar' => ['nullable', 'boolean'],
+            'detalle_posible_ejecutar' => ['nullable', 'string', 'max:2000'],
+            'hay_fuga_gas' => ['nullable', 'boolean'],
+            'medicion_fuga' => ['nullable', 'string', 'max:100'],
+            'acceso_medidor' => ['nullable', 'boolean'],
+            'estado_sellos' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::ESTADOS_SELLOS))],
+            'quien_atiende' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::QUIEN_ATIENDE))],
+            'hablo_con_usuario' => ['nullable', 'boolean'],
+            'confirma_visita_tecnico' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::SI_NO_NO_SABE))],
+            'dejaron_aviso' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::SI_NO_NO_SABE))],
+            'motivo_sin_entrevista' => ['nullable', Rule::in(array_keys(VerificacionCampoSuspension::MOTIVOS_SIN_ENTREVISTA))],
+            'fotos_lectura' => ['nullable', 'array', 'max:10'],
+            'fotos_lectura.*' => ['string', $fotoPath],
+            'fotos_dispositivo' => ['nullable', 'array', 'max:10'],
+            'fotos_dispositivo.*' => ['string', $fotoPath],
         ];
     }
 

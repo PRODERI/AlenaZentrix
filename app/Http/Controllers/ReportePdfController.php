@@ -11,6 +11,7 @@ use App\Models\TipoAnomalia;
 use App\Models\TipoComercio;
 use App\Models\TipologiaOrden;
 use App\Models\User;
+use App\Services\survey123\VerificacionCampoSuspension;
 use App\Support\ArchivoUrl;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -481,6 +482,8 @@ class ReportePdfController extends Controller
         $fotosSuspension = $this->resolveImagenes($datosServicio['fotos_suspension'] ?? []);
         $fotosMedidor = $this->resolveImagenes($datosServicio['fotos_medidor'] ?? []);
         $fotosNoEjecucion = $this->resolveImagenes($datosServicio['fotos_no_ejecucion'] ?? []);
+        $fotosLectura = $this->resolveImagenes($datosServicio['fotos_lectura'] ?? []);
+        $fotosDispositivo = $this->resolveImagenes($datosServicio['fotos_dispositivo'] ?? []);
 
         /** @var User $firmante */
         $firmante = auth()->user();
@@ -515,6 +518,8 @@ class ReportePdfController extends Controller
             'fotosSuspension' => $fotosSuspension,
             'fotosMedidor' => $fotosMedidor,
             'fotosNoEjecucion' => $fotosNoEjecucion,
+            'fotosLectura' => $fotosLectura,
+            'fotosDispositivo' => $fotosDispositivo,
             'fechaGeneracion' => now()->format('d-m-Y'),
             'firma' => $firma,
             'datosOrden' => $datosOrden,
@@ -778,6 +783,9 @@ class ReportePdfController extends Controller
                 ...$comunes,
                 'es_medidores_digitales' => false,
                 'es_suspensiones' => true,
+                'formato_nuevo' => VerificacionCampoSuspension::esFormatoNuevo($datos),
+                'verificacion' => VerificacionCampoSuspension::resumen($datos),
+                'riesgo_visita' => VerificacionCampoSuspension::tieneRiesgo($datos),
                 'fecha_registro' => $reporte->created_at?->format('d/m/Y H:i'),
                 'categoria_campo' => ucfirst((string) ($datos['categoria_campo'] ?? '')) ?: null,
                 'suspension_ejecutada' => $ejecutada,

@@ -612,7 +612,45 @@
         @endunless
 
         {{-- ── Suspensiones ── --}}
+        @if (($datosReporte['es_suspensiones'] ?? false) && ($datosReporte['formato_nuevo'] ?? false))
+        <div class="section">
+            <div class="section-title">VERIFICACIÓN EN CAMPO</div>
+            <div class="info-box">
+                @if ($datosReporte['riesgo_visita'] ?? false)
+                    <p style="margin: 0 0 6px 0;"><span class="badge badge-red">RIESGO EN LA VISITA</span> El auditor indicó que no era seguro hablar con el usuario o que se mostró hostil.</p>
+                @endif
+                <table class="col2-tabla">
+                    <tr>
+                        <td class="col2-lbl">Fecha de registro:</td>
+                        <td class="col2-val">{{ $datosReporte['fecha_registro'] ?? '—' }}</td>
+                        <td class="col2-sep"></td>
+                        <td class="col2-lbl-r">Categoría:</td>
+                        <td class="col2-val-r">{{ $datosReporte['categoria_campo'] ?? '—' }}</td>
+                    </tr>
+                    @foreach ($datosReporte['verificacion'] ?? [] as $grupoVerificacion => $filasVerificacion)
+                        <tr>
+                            <td colspan="5" style="padding-top: 5px; font-weight: bold; color: #003E72;">{{ $grupoVerificacion }}</td>
+                        </tr>
+                        @foreach ($filasVerificacion as $filaVerificacion)
+                            <tr>
+                                <td class="col2-lbl">{{ $filaVerificacion['etiqueta'] }}</td>
+                                <td class="col2-val" colspan="4">{{ $filaVerificacion['valor'] }}</td>
+                            </tr>
+                        @endforeach
+                        @if ($grupoVerificacion === 'Medidor' && filled($datosReporte['anomalias_medidor'] ?? null))
+                            <tr>
+                                <td class="col2-lbl">Anomalías:</td>
+                                <td class="col2-val" colspan="4">{{ $datosReporte['anomalias_medidor'] }}</td>
+                            </tr>
+                        @endif
+                    @endforeach
+                </table>
+            </div>
+        </div>
+        @endif
+
         @if ($datosReporte['es_suspensiones'] ?? false)
+        @unless ($datosReporte['formato_nuevo'] ?? false)
         <div class="section">
             <div class="section-title">DATOS DE LA SUSPENSIÓN</div>
             <div class="info-box">
@@ -650,6 +688,7 @@
                 </table>
             </div>
         </div>
+        @endunless
         @if (! empty($datosReporte['comparacion']['filas'] ?? []))
             @php
                 $resultadoComparacion = ($datosReporte['resultado_comparacion'] ?? null)
@@ -699,6 +738,7 @@
                 </div>
             </div>
         @endif
+        @unless ($datosReporte['formato_nuevo'] ?? false)
         @php
             $tieneObsMedidor = filled($datosReporte['anomalias_medidor'] ?? null)
                 || filled($datosReporte['condicion_sellos'] ?? null)
@@ -750,6 +790,7 @@
                 <div class="section-title">JUSTIFICACIÓN DE NO EJECUCIÓN</div>
                 <div class="content-box">{{ $datosReporte['justificacion_no_ejecucion'] ?? '—' }}</div>
             </div>
+        @endunless
         @endunless
         @endif
 
@@ -825,9 +866,18 @@
         {{-- ── Evidencias Fotográficas ── --}}
         @if ($datosReporte['es_suspensiones'] ?? false)
 @php
-    $galerias = $datosReporte['suspension_ejecutada']
-        ? [['Fotos de fachada', $fotosFachada ?? []], ['Fotos del medidor', $fotosMedidor ?? []], ['Fotos de la suspensión', $fotosSuspension ?? []]]
-        : [['Fotos de fachada', $fotosFachada ?? []], ['Fotos de no ejecución', $fotosNoEjecucion ?? []]];
+    $galerias = match (true) {
+        (bool) ($datosReporte['formato_nuevo'] ?? false) => array_values(array_filter([
+            ['Fotos de fachada', $fotosFachada ?? []],
+            ['Lectura del medidor', $fotosLectura ?? []],
+            ['Sonda y CAPS', $fotosDispositivo ?? []],
+            ['Suspensión encontrada', $fotosSuspension ?? []],
+            ['Sellos y estado del medidor', $fotosMedidor ?? []],
+            ['Evidencia de lo encontrado', $fotosNoEjecucion ?? []],
+        ], fn (array $galeria): bool => $galeria[0] === 'Fotos de fachada' || count($galeria[1]) > 0)),
+        (bool) $datosReporte['suspension_ejecutada'] => [['Fotos de fachada', $fotosFachada ?? []], ['Fotos del medidor', $fotosMedidor ?? []], ['Fotos de la suspensión', $fotosSuspension ?? []]],
+        default => [['Fotos de fachada', $fotosFachada ?? []], ['Fotos de no ejecución', $fotosNoEjecucion ?? []]],
+    };
 @endphp
             @foreach ($galerias as [$tituloGaleria, $galeria])
                 @continue(count($galeria) === 0 && $tituloGaleria === 'Fotos de la suspensión')

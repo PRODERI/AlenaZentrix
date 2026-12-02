@@ -5,6 +5,7 @@ namespace App\Livewire\Tecnico;
 use App\Enums\EstadoOrden;
 use App\Enums\TipoServicio;
 use App\Filament\Forms\Components\SignaturePad;
+use App\Livewire\Tecnico\Concerns\FormularioVerificacionSuspension;
 use App\Mail\IncidenciaDetectada;
 use App\Mail\ReporteEnRevision;
 use App\Models\comercio;
@@ -50,6 +51,7 @@ use Livewire\Component;
 #[Title('Crear Reporte')]
 class ReporteCreate extends Component implements HasActions, HasForms
 {
+    use FormularioVerificacionSuspension;
     use InteractsWithActions;
     use InteractsWithForms;
 
@@ -1036,263 +1038,6 @@ class ReporteCreate extends Component implements HasActions, HasForms
     }
 
     /**
-     * Esquema de la Visita de Calidad — Suspensiones.
-     * Las fotos de fachada y suspensión se guardan dentro de datos_servicio.
-     *
-     * @return array<int, Section>
-     */
-    private function suspensionesSchema(string $subtipo): array
-    {
-        $directorio = 'reportes/'.$this->orden->numero_orden;
-
-        return [
-            Section::make('Información General')
-                ->icon('heroicon-o-document-text')
-                ->columns(2)
-                ->schema([
-                    Forms\Components\Placeholder::make('subtipo_display')
-                        ->label('Subtipo')
-                        ->content($subtipo),
-                    Forms\Components\Placeholder::make('ot_display')
-                        ->label('Número de orden')
-                        ->content($this->orden->numero_orden),
-                    Forms\Components\Placeholder::make('ot_original_display')
-                        ->label('OT original (técnico de la visita)')
-                        ->content($this->orden->surveyRegistro?->orden_trabajo ?? '—')
-                        ->visible(fn (): bool => $this->orden->survey_registro_id !== null),
-                    Forms\Components\Placeholder::make('contrato_display')
-                        ->label('Contrato')
-                        ->content($this->orden->contrato ?? '—'),
-                    Forms\Components\Placeholder::make('tecnico_display')
-                        ->label('Nombre del Técnico')
-                        ->content($this->orden->tecnico ?? '—'),
-                    Forms\Components\Placeholder::make('cliente_display')
-                        ->label('Nombre del Usuario')
-                        ->content($this->orden->cliente ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->cliente)),
-                    Forms\Components\Placeholder::make('barrio_display')
-                        ->label('Barrio / Municipio')
-                        ->content($this->orden->barrio ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->barrio)),
-                    Forms\Components\Placeholder::make('direccion_display')
-                        ->label('Dirección')
-                        ->content($this->orden->direccion ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->direccion))
-                        ->columnSpanFull(),
-                    Forms\Components\Placeholder::make('comentario_usuario_display')
-                        ->label('Comentario Usuario / Solicitud')
-                        ->content($this->orden->comentario_usuario ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->comentario_usuario)),
-                    Forms\Components\Placeholder::make('comentario_tecnico_display')
-                        ->label('Comentario Técnico')
-                        ->content($this->orden->comentario_tecnico ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->comentario_tecnico)),
-                    Forms\Components\Select::make('categoria_campo')
-                        ->label('Categoría')
-                        ->options([
-                            'comercial' => 'Comercial',
-                            'residencial' => 'Residencial',
-                            'industrial' => 'Industrial',
-                        ])
-                        ->required()
-                        ->placeholder('Seleccionar')
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Suspensión')
-                ->icon('heroicon-o-no-symbol')
-                ->columns(2)
-                ->schema([
-                    Forms\Components\ToggleButtons::make('suspension_ejecutada')
-                        ->label('¿Se ejecutó la suspensión?')
-                        ->boolean('Sí', 'No')
-                        ->colors([true => 'success', false => 'danger'])
-                        ->icons([true => 'heroicon-o-check-circle', false => 'heroicon-o-x-circle'])
-                        ->inline()
-                        ->required()
-                        ->live()
-                        ->columnSpanFull(),
-                    Forms\Components\Select::make('metodo_suspension')
-                        ->label('Método de suspensión')
-                        ->options([
-                            'sonda_ips' => 'Sonda (Dispositivo IPS)',
-                            'sonda_cts' => 'Sonda (Dispositivo CTS)',
-                            'taponamiento_acometida' => 'Taponamiento de acometida',
-                            'taponamiento_multifamiliar' => 'Taponamiento Multifamiliar',
-                        ])
-                        ->placeholder('Seleccionar')
-                        ->live()
-                        ->required()
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                    Forms\Components\TextInput::make('serie_sonda')
-                        ->label('Serie de la sonda')
-                        ->numeric()
-                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->required()
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada') && in_array($get('metodo_suspension'), ['sonda_ips', 'sonda_cts'], true)),
-                    Forms\Components\TextInput::make('serie_caps')
-                        ->label('Serie del CAPS')
-                        ->numeric()
-                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->required()
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada') && in_array($get('metodo_suspension'), ['sonda_ips', 'sonda_cts'], true)),
-                    Forms\Components\Select::make('motivo_no_ejecucion')
-                        ->label('Motivo de no ejecución')
-                        ->options([
-                            'no_ubico_direccion' => 'No se ubicó la dirección',
-                            'predio_cerrado' => 'Predio cerrado o desocupado',
-                            'usuario_impide' => 'El usuario impide el procedimiento',
-                            'riesgo_sitio' => 'Riesgo en sitio (Perro, altura, etc)',
-                            'redes_terraza' => 'Redes por terraza',
-                            'usuario_taponado' => 'Se encontró el usuario taponado en campo',
-                        ])
-                        ->placeholder('Seleccionar')
-                        ->required()
-                        ->visible(fn ($get): bool => $get('suspension_ejecutada') !== null && ! $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                    Forms\Components\Textarea::make('justificacion_no_ejecucion')
-                        ->label('Justificación')
-                        ->helperText('Justificación asociada al motivo seleccionado')
-                        ->rows(3)
-                        ->required()
-                        ->visible(fn ($get): bool => $get('suspension_ejecutada') !== null && ! $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Estado del medidor')
-                ->icon('heroicon-o-cpu-chip')
-                ->schema([
-                    Forms\Components\Select::make('anomalias_medidor')
-                        ->label('Anomalías identificadas')
-                        ->helperText('Selecciona las anomalías del catálogo. si no hay, selecciona "Sin anomalías"')
-                        ->options(
-                            TipoAnomalia::query()
-                                ->where('activo', true)
-                                ->orderBy('nombre')
-                                ->pluck('nombre', 'id')
-                        )
-                        ->multiple()
-                        ->searchable()
-                        ->columnSpanFull(),
-                    Forms\Components\Textarea::make('condicion_sellos')
-                        ->label('Condición de los sellos')
-                        ->helperText('Describe el estado de los sellos del medidor')
-                        ->rows(3)
-                        ->columnSpanFull(),
-                    Forms\Components\Textarea::make('elementos_rotos')
-                        ->label('Elementos o componentes rotos')
-                        ->helperText('Indica elementos o componentes rotos, si los hay')
-                        ->rows(3)
-                        ->columnSpanFull(),
-                    Forms\Components\TextInput::make('serie_medidor')
-                        ->label('Serie del medidor encontrado')
-                        ->numeric()
-                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->required(fn (): bool => filled($this->orden->serie_medidor_referencia))
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                    Forms\Components\TextInput::make('lectura_medidor')
-                        ->label('Lectura del medidor')
-                        ->helperText('Registra la lectura exacta que observas en el medidor')
-                        ->numeric()
-                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->required()
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Observaciones')
-                ->icon('heroicon-o-pencil-square')
-                ->schema([
-                    Forms\Components\Textarea::make('observaciones')
-                        ->label('Observaciones')
-                        ->placeholder('Observaciones adicionales...')
-                        ->rows(4)
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Soporte Fotográfico')
-                ->icon('heroicon-o-camera')
-                ->schema([
-                    Forms\Components\FileUpload::make('fotos_fachada')
-                        ->label('Fotos de la fachada')
-                        ->disk('s3')
-                        ->directory($directorio)
-                        ->fetchFileInformation(false)
-                        ->multiple()
-                        ->image()
-                        ->imagePreviewHeight('100')
-                        ->required()
-                        ->minFiles(3)
-                        ->maxFiles(10)
-                        ->maxSize(5120)
-                        ->reorderable()
-                        ->panelLayout('grid')
-                        ->extraInputAttributes(['capture' => 'environment'])
-                        ->columnSpanFull(),
-                    Forms\Components\FileUpload::make('fotos_suspension')
-                        ->label('Fotografías de la suspensión ejecutada y del método aplicado')
-                        ->helperText('Toma al menos 3 fotos: antes, durante y después de la actividad.')
-                        ->disk('s3')
-                        ->directory($directorio)
-                        ->fetchFileInformation(false)
-                        ->multiple()
-                        ->image()
-                        ->imagePreviewHeight('100')
-                        ->required()
-                        ->minFiles(3)
-                        ->maxFiles(10)
-                        ->maxSize(5120)
-                        ->reorderable()
-                        ->panelLayout('grid')
-                        ->extraInputAttributes(['capture' => 'environment'])
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                    Forms\Components\FileUpload::make('fotos_medidor')
-                        ->label('Fotos del estado del medidor (sellos, anomalías, componentes)')
-                        ->disk('s3')
-                        ->directory($directorio)
-                        ->fetchFileInformation(false)
-                        ->multiple()
-                        ->image()
-                        ->imagePreviewHeight('100')
-                        ->required()
-                        ->minFiles(1)
-                        ->maxFiles(10)
-                        ->maxSize(5120)
-                        ->reorderable()
-                        ->panelLayout('grid')
-                        ->extraInputAttributes(['capture' => 'environment'])
-                        ->visible(fn ($get): bool => (bool) $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                    Forms\Components\FileUpload::make('fotos_no_ejecucion')
-                        ->label('Evidencia fotográfica de la causal')
-                        ->disk('s3')
-                        ->directory($directorio)
-                        ->fetchFileInformation(false)
-                        ->multiple()
-                        ->image()
-                        ->imagePreviewHeight('100')
-                        ->required()
-                        ->minFiles(1)
-                        ->maxFiles(10)
-                        ->maxSize(5120)
-                        ->reorderable()
-                        ->panelLayout('grid')
-                        ->extraInputAttributes(['capture' => 'environment'])
-                        ->visible(fn ($get): bool => $get('suspension_ejecutada') !== null && ! $get('suspension_ejecutada'))
-                        ->columnSpanFull(),
-                    Forms\Components\TagsInput::make('urls_evidencia')
-                        ->label('URLs de evidencia / documentos')
-                        ->placeholder('Pega una URL y presiona Enter')
-                        ->hint('Agrega links a documentos, Google Drive, etc.')
-                        ->columnSpanFull(),
-                ]),
-        ];
-    }
-
-    /**
      * Despacha al método de guardado específico según el tipo de servicio.
      * Fraudes tiene lógica propia por el comercio y la ubicación; Vigilancia no cierra la orden.
      */
@@ -1302,7 +1047,7 @@ class ReporteCreate extends Component implements HasActions, HasForms
 
         // Descartar referencias temporales de Livewire que no llegaron a subirse a S3
         // (p.ej. un borrador restaurado con un archivo que quedó a medio subir).
-        foreach (['imagenes', 'foto_detector_fuga', 'fotos_fachada', 'fotos_suspension', 'fotos_medidor', 'fotos_no_ejecucion'] as $campoArchivo) {
+        foreach (['imagenes', 'foto_detector_fuga', 'fotos_fachada', 'fotos_lectura', 'fotos_dispositivo', 'fotos_suspension', 'fotos_medidor', 'fotos_no_ejecucion'] as $campoArchivo) {
             if (array_key_exists($campoArchivo, $data)) {
                 $data[$campoArchivo] = $this->descartarReferenciasTemporales($data[$campoArchivo]);
             }
@@ -1386,27 +1131,6 @@ class ReporteCreate extends Component implements HasActions, HasForms
         }
         // Limpiar borrador del formulario
         $this->redirect(route('tecnico.mis-ordenes'), navigate: true);
-    }
-
-    /**
-     * Elimina los campos de la rama (ejecutada / no ejecutada) que no aplica, para que un
-     * cambio de Sí a No (o viceversa) no deje valores obsoletos guardados.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    private function limpiarCamposSuspensionNoAplicables(array $data): array
-    {
-        $camposEjecutada = ['metodo_suspension', 'serie_sonda', 'serie_caps', 'serie_medidor', 'lectura_medidor', 'fotos_suspension', 'fotos_medidor'];
-        $camposNoEjecutada = ['motivo_no_ejecucion', 'justificacion_no_ejecucion', 'fotos_no_ejecucion'];
-
-        $descartar = ($data['suspension_ejecutada'] ?? false) ? $camposNoEjecutada : $camposEjecutada;
-
-        if (($data['suspension_ejecutada'] ?? false) && ! in_array($data['metodo_suspension'] ?? null, ['sonda_ips', 'sonda_cts'], true)) {
-            $descartar = [...$descartar, 'serie_sonda', 'serie_caps'];
-        }
-
-        return array_diff_key($data, array_flip($descartar));
     }
 
     /**
@@ -1604,6 +1328,7 @@ class ReporteCreate extends Component implements HasActions, HasForms
             'geo_referencia' => $data['geo_referencia'] ?? null,
             'ubicacions_id' => $ubicacionRecord->id,
             'datos_servicio' => $datosServicio,
+            'actividades' => $data['actividades'] ?? null,
         ]);
         // Actualizar estado de la orden a EnRevision para que el coordinador pueda revisarla
         $this->orden->update(['estado' => EstadoOrden::EnRevision]);

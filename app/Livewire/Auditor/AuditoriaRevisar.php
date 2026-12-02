@@ -10,6 +10,7 @@ use App\Models\ResultadoReporte;
 use App\Models\TipoAnomalia;
 use App\Models\TipoComercio;
 use App\Models\TipologiaOrden;
+use App\Services\survey123\VerificacionCampoSuspension;
 use App\Support\ArchivoUrl;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -240,6 +241,23 @@ class AuditoriaRevisar extends Component implements HasForms
     }
 
     /**
+     * Fotos de la visita de verificación (Suspensiones) agrupadas por lo que muestran.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function fotosVerificacionCampo(): array
+    {
+        return [
+            'Fotos de fachada' => $this->urlsDeFotosDatosServicio('fotos_fachada'),
+            'Lectura del medidor' => $this->urlsDeFotosDatosServicio('fotos_lectura'),
+            'Sonda y CAPS' => $this->urlsDeFotosDatosServicio('fotos_dispositivo'),
+            'Suspensión encontrada' => $this->urlsDeFotosDatosServicio('fotos_suspension'),
+            'Sellos y estado del medidor' => $this->urlsDeFotosDatosServicio('fotos_medidor'),
+            'Evidencia de lo encontrado' => $this->urlsDeFotosDatosServicio('fotos_no_ejecucion'),
+        ];
+    }
+
+    /**
      * @return array<int, string>
      */
     private function urlsDeFotosDatosServicio(string $clave): array
@@ -402,6 +420,9 @@ class AuditoriaRevisar extends Component implements HasForms
                     'elementos_rotos' => $datos['elementos_rotos'] ?? null,
                     'justificacion_no_ejecucion' => $datos['justificacion_no_ejecucion'] ?? null,
                     'observaciones' => $this->auditoria->reporte?->observaciones,
+                    'formato_nuevo' => VerificacionCampoSuspension::esFormatoNuevo($datos),
+                    'verificacion' => VerificacionCampoSuspension::resumen($datos),
+                    'riesgo_visita' => VerificacionCampoSuspension::tieneRiesgo($datos),
                 ];
             }
 
@@ -465,6 +486,7 @@ class AuditoriaRevisar extends Component implements HasForms
             'fotosSuspensionUrls' => $this->fotosSuspensionUrls(),
             'fotosMedidorUrls' => $this->fotosMedidorUrls(),
             'fotosNoEjecucionUrls' => $this->fotosNoEjecucionUrls(),
+            'fotosVerificacion' => $this->fotosVerificacionCampo(),
             'archivosUrls' => $this->archivosUrls(),
             'datosServicio' => $this->datosServicioDisplay(),
         ]);
