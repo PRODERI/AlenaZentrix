@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\Tecnico;
 
 use App\Enums\EstadoOrden;
+use App\Enums\TipoServicio;
 use App\Http\Controllers\Controller;
 use App\Models\OrdenJob;
 use App\Models\reportes;
 use App\Models\TipoAnomalia;
-use App\Services\RegistroReporteAuditoriaCampo;
+use App\Models\TipologiaOrden;
+use App\Services\RegistroReporteTecnico;
+use App\Services\SinSenal\FormularioSinSenal;
 use App\Services\survey123\ReglasVerificacionSuspension;
 use App\Services\survey123\VerificacionCampoSuspension as Verificacion;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,18 +22,27 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 /**
- * Modo sin señal de la Visita de Calidad — Suspensiones.
+ * Modo sin señal: reportes de cualquier tipo de orden llenados sin internet.
  *
- * Con señal, el celular del auditor descarga sus visitas pendientes; en el sitio llena el formulario y toma
- * las fotos sin internet, y al recuperar la señal sube las fotos y envía el reporte. El envío trae un
- * identificador propio para que reintentarlo no duplique el reporte.
+ * Con señal, el celular descarga las órdenes pendientes del técnico o auditor y los formularios; en el sitio
+ * llena el reporte y toma las fotos sin internet, y al recuperar la señal sube los archivos y envía el reporte.
+ * Cada envío trae un identificador propio para que reintentarlo no duplique el reporte.
  */
 class VisitasSinSenalController extends Controller
 {
-    public const SUBTIPO = 'visita_calidad_suspensiones';
-
-    /** Estados en los que la visita todavía se puede reportar. */
+    /** Estados en los que la orden todavía se puede reportar. */
     private const ESTADOS_REPORTABLES = [EstadoOrden::Asignada, EstadoOrden::EnProgreso];
+
+    /** Archivos que se aceptan como evidencia (Investigación, Gestión y Vigilancia aceptan documentos). */
+    private const TIPOS_DE_ARCHIVO = 'jpg,jpeg,png,gif,webp,heic,heif,pdf,doc,docx,xls,xlsx,ppt,pptx';
+
+    /** @var array<string, string> */
+    private const SUBTIPOS_AUDITORIA = [
+        'visita_calidad_emergencia' => 'Visita de Calidad — Emergencia',
+        'visita_calidad_trabajos_varios' => 'Visita de Calidad — Trabajos Varios',
+        'visita_calidad_medidores_digitales' => 'Visita de Calidad — Medidores Digitales',
+        'visita_calidad_suspensiones' => 'Visita de Calidad — Suspensiones',
+    ];
 
     /** Página que funciona sin señal: no trae datos de clientes, los lee del celular. */
     public function pagina(): View
@@ -46,7 +59,10 @@ class VisitasSinSenalController extends Controller
         ]);
     }
 
-    /** Visitas de Suspensiones asignadas al auditor que aún no tienen reporte, con lo necesario para llenarlas. */
+    /**
+     * Órdenes asignadas al usuario que aún se pueden reportar (las de Vigilancia aceptan varios turnos),
+     * con los formularios y catálogos para llenarlas sin señal.
+     */
     public function visitas(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -54,9 +70,10 @@ class VisitasSinSenalController extends Controller
         $visitas = OrdenJob::query()
             ->with('surveyRegistro')
             ->where('personals_id', $user->personals_id)
-            ->where('tipo_auditoria_campo', self::SUBTIPO)
             ->whereIn('estado', array_map(fn (EstadoOrden $estado): string => $estado->value, self::ESTADOS_REPORTABLES))
-            ->whereDoesntHave('reportes')
+            ->where(fn (Builder $consulta) => $consulta
+                ->where('tipo_servicio', TipoServicio::Vigilancia->value)
+                ->orWhereDoesntHave('reportes'))
             ->orderBy('fecha_limite')
             ->get()
             ->map(fn (OrdenJob $orden): array => $this->visita($orden))
@@ -78,28 +95,32 @@ class VisitasSinSenalController extends Controller
                 'anomalias' => TipoAnomalia::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre'])
                     ->map(fn (TipoAnomalia $anomalia): array => ['id' => (string) $anomalia->id, 'nombre' => $anomalia->nombre])
                     ->values(),
+                'formularios' => FormularioSinSenal::todos(),
             ],
         ]);
     }
 
-    /** Sube una foto de la visita a la carpeta de la orden y devuelve su ruta. */
+    /** Sube una foto o documento del reporte a la carpeta de la orden y devuelve su ruta. */
     public function subirFoto(Request $request, OrdenJob $orden): JsonResponse
     {
         $this->autorizar($request, $orden);
 
+        // "foto" es el nombre que usaba la primera versión de la página; se acepta para no perder envíos guardados.
+        $campo = $request->hasFile('archivo') ? 'archivo' : 'foto';
+
         $request->validate([
-            'foto' => ['required', 'file', 'image', 'max:10240'],
+            $campo => ['required', 'file', 'mimes:'.self::TIPOS_DE_ARCHIVO, 'max:10240'],
         ]);
 
-        $path = $request->file('foto')->store('reportes/'.$orden->numero_orden, 's3');
+        $path = $request->file($campo)->store('reportes/'.$orden->numero_orden, 's3');
 
-        abort_if($path === false, 500, 'No se pudo guardar la foto.');
+        abort_if($path === false, 500, 'No se pudo guardar el archivo.');
 
         return response()->json(['path' => $path], 201);
     }
 
     /** Recibe el reporte llenado sin señal. Reenviar el mismo envío no lo duplica. */
-    public function enviar(Request $request, OrdenJob $orden, RegistroReporteAuditoriaCampo $registro): JsonResponse
+    public function enviar(Request $request, OrdenJob $orden, RegistroReporteTecnico $registro): JsonResponse
     {
         $this->autorizar($request, $orden);
 
@@ -110,18 +131,20 @@ class VisitasSinSenalController extends Controller
             'longitud' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
 
-        $envioId = (string) $request->input('envio_id');
+        $envioId = Str::lower((string) $request->input('envio_id'));
 
         return DB::transaction(function () use ($request, $orden, $registro, $envioId): JsonResponse {
             $orden = OrdenJob::query()->with('surveyRegistro')->lockForUpdate()->findOrFail($orden->id);
 
-            $existente = reportes::query()->where('orden_job_id', $orden->id)->latest()->first();
+            $yaRecibido = reportes::query()->withoutGlobalScopes()->where('envio_sin_senal_id', $envioId)->first();
 
-            if ($existente !== null) {
-                if (($existente->datos_servicio['envio_sin_senal_id'] ?? null) === $envioId) {
-                    return response()->json(['reporte' => $existente->id, 'ya_recibido' => true]);
-                }
+            if ($yaRecibido !== null) {
+                return (string) $yaRecibido->orden_job_id === (string) $orden->id
+                    ? response()->json(['reporte' => $yaRecibido->id, 'ya_recibido' => true])
+                    : response()->json(['message' => 'Este envío ya se usó en otra orden. No se envió.'], 409);
+            }
 
+            if ($orden->tipo_servicio !== TipoServicio::Vigilancia && $orden->reportes()->exists()) {
                 return response()->json(['message' => 'Esta orden ya tiene un reporte. No se envió de nuevo.'], 409);
             }
 
@@ -130,14 +153,29 @@ class VisitasSinSenalController extends Controller
             }
 
             $datos = (array) $request->input('datos');
-            $validador = Validator::make($datos, ReglasVerificacionSuspension::reglas($datos, $orden), [], $this->nombresDeCampos());
+            $clave = FormularioSinSenal::clave($orden);
+            $secciones = [];
+
+            if ($clave === FormularioSinSenal::SUSPENSIONES) {
+                $validador = Validator::make($datos, ReglasVerificacionSuspension::reglas($datos, $orden), [], $this->nombresDeCamposSuspensiones());
+            } else {
+                $secciones = FormularioSinSenal::secciones($clave);
+                $datos = FormularioSinSenal::convertir($secciones, $datos);
+                $validador = Validator::make(
+                    $datos,
+                    FormularioSinSenal::reglas($secciones, $datos, $orden),
+                    FormularioSinSenal::mensajes($secciones),
+                    FormularioSinSenal::nombres($secciones),
+                );
+            }
 
             if ($validador->fails()) {
                 return response()->json(['message' => 'Faltan datos o hay datos inválidos.', 'errors' => $validador->errors()], 422);
             }
 
-            $datos = ReglasVerificacionSuspension::normalizar($datos, $orden);
-            $datos['envio_sin_senal_id'] = $envioId;
+            $datos = $clave === FormularioSinSenal::SUSPENSIONES
+                ? ReglasVerificacionSuspension::normalizar($datos, $orden)
+                : FormularioSinSenal::normalizar($secciones, $datos, $orden);
 
             $reporte = $registro->registrar(
                 $orden,
@@ -145,6 +183,7 @@ class VisitasSinSenalController extends Controller
                 $request->user()->personals_id,
                 $this->coordenada($request->input('latitud')),
                 $this->coordenada($request->input('longitud')),
+                $envioId,
             );
 
             return response()->json(['reporte' => $reporte->id, 'ya_recibido' => false], 201);
@@ -152,43 +191,59 @@ class VisitasSinSenalController extends Controller
     }
 
     /**
-     * Datos de la orden que ve el auditor. Por ser una verificación a ciegas, no incluye la lectura,
-     * la serie ni el método que reportó el técnico.
+     * Datos de la orden que ve quien la reporta. En Suspensiones, por ser una verificación a ciegas,
+     * no se incluye la lectura, la serie ni el método que reportó el técnico.
      *
      * @return array<string, mixed>
      */
     private function visita(OrdenJob $orden): array
     {
+        $clave = FormularioSinSenal::clave($orden);
         $registro = $orden->surveyRegistro;
         $vieneDeSurvey = $orden->survey_registro_id !== null;
         $mostrar = fn (?string $valor): bool => ! $vieneDeSurvey || filled($valor);
 
-        return [
+        $visita = [
             'id' => (string) $orden->id,
             'numero_orden' => $orden->numero_orden,
-            'subtipo' => 'Visita de Calidad — Suspensiones',
+            'formulario' => $clave,
+            'varios_reportes' => $orden->tipo_servicio === TipoServicio::Vigilancia,
+            'tipo' => $orden->tipo_servicio->label(),
+            'subtipo' => self::SUBTIPOS_AUDITORIA[$orden->tipo_auditoria_campo] ?? $orden->tipo_servicio->label(),
             'estado' => $orden->estado->label(),
             'fecha_limite' => $orden->fecha_limite?->format('d/m/Y'),
-            'ot_original' => $vieneDeSurvey ? ($registro?->orden_trabajo ?? '—') : null,
             'contrato' => $orden->contrato,
             'tecnico' => $orden->tecnico,
             'cliente' => $mostrar($orden->cliente) ? $orden->cliente : null,
             'direccion' => $mostrar($orden->direccion) ? $orden->direccion : null,
             'barrio' => $mostrar($orden->barrio) ? $orden->barrio : null,
             'comentario_usuario' => $orden->comentario_usuario,
+            'comentario_tecnico' => $mostrar($orden->comentario_tecnico) ? ($orden->comentario_tecnico ?: null) : null,
+            'tipo_gestion_legal' => $orden->tipo_servicio === TipoServicio::GestionLegal
+                ? (TipologiaOrden::find($orden->tipo_gestion_legal)?->nombre ?? $orden->tipo_gestion_legal)
+                : null,
+            'actividades' => collect($orden->actividades ?? [])->map(fn (array $actividad): string => (string) ($actividad['descripcion'] ?? ''))->values(),
+        ];
+
+        if ($clave !== FormularioSinSenal::SUSPENSIONES) {
+            return $visita;
+        }
+
+        return [
+            ...$visita,
+            'ot_original' => $vieneDeSurvey ? ($registro?->orden_trabajo ?? '—') : null,
             'comentario_tecnico' => $mostrar($orden->comentario_tecnico) ? ($orden->comentario_tecnico ?: '—') : null,
             'tecnico_ejecuto' => $registro?->suspension_ejecutada,
             'reporte_del_tecnico' => $registro?->suspension_ejecutada === false ? Verificacion::reporteDelTecnicoNoEjecutado($registro) : null,
             'exige_serie_medidor' => filled($orden->serie_medidor_referencia),
-            'actividades' => collect($orden->actividades ?? [])->map(fn (array $actividad): string => (string) ($actividad['descripcion'] ?? ''))->values(),
         ];
     }
 
-    /** Solo el auditor asignado puede subir fotos o enviar el reporte de una visita de Suspensiones. */
+    /** Solo quien tiene asignada la orden puede subir archivos o enviar su reporte. */
     private function autorizar(Request $request, OrdenJob $orden): void
     {
         abort_unless(
-            $orden->tipo_auditoria_campo === self::SUBTIPO && (string) $orden->personals_id === (string) $request->user()->personals_id,
+            $orden->personals_id !== null && (string) $orden->personals_id === (string) $request->user()->personals_id,
             403,
             'Esta orden no está asignada a ti.',
         );
@@ -200,7 +255,7 @@ class VisitasSinSenalController extends Controller
     }
 
     /** @return array<string, string> */
-    private function nombresDeCampos(): array
+    private function nombresDeCamposSuspensiones(): array
     {
         return [
             'categoria_campo' => 'categoría',

@@ -1,13 +1,15 @@
 /*
  * Sincronización del modo sin señal con el servidor: descarga las visitas asignadas, guarda la página
  * para abrirla sin internet y envía los reportes pendientes (primero las fotos, después el reporte).
+ *
+ * Cada envío se guarda con su propio id (envio_id) y el id de la orden en "orden": así una orden de Vigilancia
+ * puede tener varios turnos por enviar. Sus fotos se guardan con "orden" = id del envío.
  */
 import * as almacen from './almacen.js';
 
 const BASE = '/tecnico/sin-senal';
 export const PAGINA = BASE;
 export const CACHE_PAGINA = 'alena-sin-senal-pagina';
-export const CAMPOS_DE_FOTOS = ['fotos_fachada', 'fotos_lectura', 'fotos_dispositivo', 'fotos_suspension', 'fotos_medidor', 'fotos_no_ejecucion'];
 const CLAVE_USUARIO = 'alena-sin-senal-usuario';
 
 /** Estados de un reporte por enviar. */
@@ -71,7 +73,7 @@ export async function descargarVisitas() {
 
     const ids = new Set(cuerpo.visitas.map((visita) => visita.id));
     const [locales, borradores, envios] = await Promise.all([almacen.todos(almacen.VISITAS), almacen.todos(almacen.BORRADORES), almacen.todos(almacen.ENVIOS)]);
-    const conTrabajo = new Set([...borradores, ...envios].map((registro) => registro.id));
+    const conTrabajo = new Set([...borradores.map((borrador) => borrador.id), ...envios.map(almacen.ordenDelEnvio)]);
 
     await Promise.all(
         locales
@@ -152,7 +154,8 @@ async function enviarTodo(alAvanzar) {
 }
 
 async function enviarUno(envio, csrf) {
-    const fotos = await almacen.fotosDeLaOrden(envio.id);
+    const orden = almacen.ordenDelEnvio(envio);
+    const fotos = await almacen.archivosDe(envio.id);
 
     for (const foto of fotos) {
         if (foto.path) {
@@ -160,9 +163,9 @@ async function enviarUno(envio, csrf) {
         }
 
         const formulario = new FormData();
-        formulario.append('foto', foto.blob, foto.nombre || `${foto.id}.jpg`);
+        formulario.append('archivo', foto.blob, foto.nombre || `${foto.id}.jpg`);
 
-        const { ok, estado, cuerpo } = await pedir(`${BASE}/visitas/${envio.id}/fotos`, {
+        const { ok, estado, cuerpo } = await pedir(`${BASE}/visitas/${orden}/fotos`, {
             method: 'POST',
             headers: { 'X-CSRF-TOKEN': csrf },
             body: formulario,
@@ -178,15 +181,11 @@ async function enviarUno(envio, csrf) {
 
     const datos = { ...envio.datos };
 
-    for (const campo of CAMPOS_DE_FOTOS) {
-        const rutas = fotos.filter((foto) => foto.campo === campo).map((foto) => foto.path);
-
-        if (rutas.length > 0) {
-            datos[campo] = rutas;
-        }
+    for (const foto of fotos) {
+        datos[foto.campo] = [...(datos[foto.campo] || []), foto.path];
     }
 
-    const { ok, estado, cuerpo } = await pedir(`${BASE}/visitas/${envio.id}/reporte`, {
+    const { ok, estado, cuerpo } = await pedir(`${BASE}/visitas/${orden}/reporte`, {
         method: 'POST',
         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json' },
         body: JSON.stringify({ envio_id: envio.envio_id, datos, latitud: envio.latitud, longitud: envio.longitud }),
@@ -196,7 +195,7 @@ async function enviarUno(envio, csrf) {
         return rechazar(envio, estado, cuerpo, 'No se pudo enviar el reporte.');
     }
 
-    await almacen.borrarOrden(envio.id);
+    await almacen.borrarEnvio(envio);
 
     return 'enviado';
 }
@@ -223,7 +222,7 @@ async function rechazar(envio, estado, cuerpo, mensaje) {
 /** Al cerrar sesión se quitan las visitas descargadas que no tienen trabajo; lo llenado y sin enviar se conserva. */
 export async function limpiarAlCerrarSesion(usuario) {
     const [visitas, borradores, envios] = await Promise.all([almacen.todos(almacen.VISITAS), almacen.todos(almacen.BORRADORES), almacen.todos(almacen.ENVIOS)]);
-    const conTrabajo = new Set([...borradores, ...envios].map((registro) => registro.id));
+    const conTrabajo = new Set([...borradores.map((borrador) => borrador.id), ...envios.map(almacen.ordenDelEnvio)]);
 
     await Promise.all(
         visitas

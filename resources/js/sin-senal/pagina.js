@@ -5,7 +5,7 @@
  * Rutas internas: #/ (lista) y #/visita/<id> (formulario).
  */
 import * as almacen from './almacen.js';
-import { condiciones, MAXIMO_FOTOS, respuestasVisibles, secciones, validar } from './formulario.js';
+import { armarFormulario, camposDeArchivosVisibles, esArchivo, maximoDeArchivos, respuestasVisibles, validar } from './formularios.js';
 import { descargarVisitas, enviarPendientes, PENDIENTE, RECHAZADO, sesionActual, SinSesion, usuarioDelCelular } from './sincronizacion.js';
 
 const raiz = document.getElementById('sin-senal');
@@ -109,10 +109,11 @@ async function vistaLista() {
     const [visitas, borradores, envios] = await Promise.all([almacen.todos(almacen.VISITAS), almacen.todos(almacen.BORRADORES), almacen.todos(almacen.ENVIOS)]);
     const mias = (lista) => lista.filter((registro) => registro.usuario === usuario);
     const misEnvios = mias(envios);
-    const idsEnviando = new Set(misEnvios.map((envio) => envio.id));
+    const idsEnviando = new Set(misEnvios.map(almacen.ordenDelEnvio));
     const misBorradores = new Map(mias(borradores).map((borrador) => [borrador.id, borrador]));
     const visitasPorId = new Map(mias(visitas).map((visita) => [visita.id, visita]));
-    const porLlenar = mias(visitas).filter((visita) => !idsEnviando.has(visita.id));
+    // Vigilancia admite varios turnos: sigue en la lista aunque tenga uno por enviar.
+    const porLlenar = mias(visitas).filter((visita) => visita.varios_reportes || !idsEnviando.has(visita.id));
     const actualizado = usuario ? await almacen.leerMeta(`actualizado:${usuario}`) : null;
 
     const contenido = el('main', { class: 'mx-auto max-w-3xl space-y-4 p-4' });
@@ -135,7 +136,7 @@ async function vistaLista() {
     if (misEnvios.length > 0) {
         contenido.append(tarjeta(
             el('h2', { class: 'mb-3 text-sm font-semibold text-zinc-900' }, `Por enviar (${misEnvios.length})`),
-            el('ul', { class: 'space-y-3' }, misEnvios.map((envio) => filaEnvio(envio, visitasPorId.get(envio.id)))),
+            el('ul', { class: 'space-y-3' }, misEnvios.map((envio) => filaEnvio(envio, visitasPorId.get(almacen.ordenDelEnvio(envio))))),
             navigator.onLine && !sinSesion && misEnvios.some((envio) => envio.estado === PENDIENTE)
                 ? el('div', { class: 'mt-3' }, boton('Enviar ahora', () => sincronizar(true), 'primario', { class: 'w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-white' }))
                 : null,
@@ -163,6 +164,7 @@ function filaVisita(visita, borrador) {
         el('a', { href: `#/visita/${visita.id}`, class: 'block rounded-lg border border-zinc-200 p-3 hover:border-amber-400', 'data-test': 'visita' },
             el('div', { class: 'flex flex-wrap items-center gap-2' },
                 el('span', { class: 'rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-amber-200' }, visita.numero_orden),
+                el('span', { class: 'rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700' }, visita.subtipo || visita.tipo || 'Visita'),
                 borrador ? el('span', { class: 'rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700' }, `Borrador ${hora(borrador.actualizado)}`) : null,
                 visita.fecha_limite ? el('span', { class: 'text-xs text-zinc-500' }, `Vence ${visita.fecha_limite}`) : null,
             ),
@@ -185,24 +187,33 @@ function filaEnvio(envio, visita) {
             : null,
         el('div', { class: 'mt-2 flex flex-wrap gap-2' },
             (!rechazado || envio.corregible) && visita ? boton(rechazado ? 'Corregir' : 'Editar', () => volverABorrador(envio), 'secundario') : null,
-            rechazado ? boton('Quitar del celular', () => quitar(envio.id), 'peligro') : null,
+            rechazado ? boton('Quitar del celular', () => quitar(envio), 'peligro') : null,
         ),
     );
 }
 
 async function volverABorrador(envio) {
-    await almacen.guardar(almacen.BORRADORES, { id: envio.id, usuario: envio.usuario, datos: envio.datos, envio_id: envio.envio_id, latitud: envio.latitud, longitud: envio.longitud, actualizado: Date.now(), errores: envio.errores || {} });
-    await almacen.borrar(almacen.ENVIOS, envio.id);
-    location.hash = `#/visita/${envio.id}`;
-}
+    const orden = almacen.ordenDelEnvio(envio);
 
-async function quitar(orden) {
-    if (!window.confirm('Se borrarán de este celular las respuestas y las fotos de esta visita. ¿Continuar?')) {
+    if (orden !== envio.id && (await almacen.obtener(almacen.BORRADORES, orden))) {
+        window.alert('Esta orden ya tiene otro reporte a medio llenar. Envíalo o descártalo antes de corregir este.');
+
         return;
     }
 
-    await almacen.borrarOrden(orden);
-    mostrarAviso('Se quitó la visita del celular.');
+    await almacen.guardar(almacen.BORRADORES, { id: orden, usuario: envio.usuario, datos: envio.datos, envio_id: envio.envio_id, latitud: envio.latitud, longitud: envio.longitud, actualizado: Date.now(), errores: envio.errores || {} });
+    await almacen.borrar(almacen.ENVIOS, envio.id);
+    await almacen.moverArchivos(envio.id, orden);
+    location.hash = `#/visita/${orden}`;
+}
+
+async function quitar(envio) {
+    if (!window.confirm('Se borrarán de este celular las respuestas y las fotos de este reporte. ¿Continuar?')) {
+        return;
+    }
+
+    await almacen.borrarEnvio(envio);
+    mostrarAviso('Se quitó el reporte del celular.');
     vistaLista();
 }
 
@@ -221,9 +232,18 @@ async function vistaFormulario(id) {
         return;
     }
 
-    const envio = await almacen.obtener(almacen.ENVIOS, id);
+    const enviando = (await almacen.todos(almacen.ENVIOS)).some((envio) => almacen.ordenDelEnvio(envio) === id);
 
-    if (envio) {
+    if (enviando && !visita.varios_reportes) {
+        location.hash = '#/';
+
+        return;
+    }
+
+    const formularioDeLaVisita = armarFormulario(visita, catalogos);
+
+    if (!formularioDeLaVisita) {
+        mostrarAviso('Falta descargar el formulario de esta visita. Abre la página con señal y toca "Actualizar visitas".', 'error');
         location.hash = '#/';
 
         return;
@@ -231,8 +251,15 @@ async function vistaFormulario(id) {
 
     const borrador = (await almacen.obtener(almacen.BORRADORES, id)) || { id, usuario, datos: {}, actualizado: null };
     const datos = borrador.datos || {};
-    const lista = secciones(visita, catalogos);
+    const lista = formularioDeLaVisita.secciones;
     let errores = borrador.errores || {};
+
+    // Los Sí/No empiezan en "No", como en el formulario web.
+    for (const campo of lista.flatMap((seccion) => seccion.campos)) {
+        if (campo.predeterminado !== undefined && datos[campo.campo] === undefined) {
+            datos[campo.campo] = campo.predeterminado;
+        }
+    }
     let temporizador = null;
 
     const indicador = el('span', { class: 'text-xs text-zinc-500', 'data-test': 'guardado' }, borrador.actualizado ? `Guardado en el celular ${hora(borrador.actualizado)}` : '');
@@ -276,9 +303,10 @@ async function vistaFormulario(id) {
     }
 
     const cantidadDeFotos = {};
+    const condiciones = formularioDeLaVisita.condiciones;
 
     const pintarCampo = async ({ contenedor, campo }) => {
-        const c = condiciones(datos, visita);
+        const c = condiciones(datos);
         const etiqueta = typeof campo.etiqueta === 'function' ? campo.etiqueta(c, datos) : campo.etiqueta;
         const ayuda = typeof campo.ayuda === 'function' ? campo.ayuda(c, datos) : campo.ayuda;
         const requerido = campo.requerido(c);
@@ -303,7 +331,7 @@ async function vistaFormulario(id) {
 
     /** Muestra u oculta secciones y preguntas; repinta las que cambian de etiqueta u obligatoriedad. */
     const actualizar = async (cambiado = null) => {
-        const c = condiciones(datos, visita);
+        const c = condiciones(datos);
 
         for (const seccion of lista) {
             contenedores[`seccion:${seccion.id}`].contenedor.hidden = !seccion.visible(c);
@@ -316,7 +344,7 @@ async function vistaFormulario(id) {
                 contenedor.hidden = !visible;
 
                 // Los botones Sí/No y las fotos se repintan al cambiar; los textos no, para no perder el cursor.
-                const repintarPorCambio = cambiado === campo.campo && (campo.tipo === 'fotos' || campo.tipo === 'sino');
+                const repintarPorCambio = cambiado === campo.campo && (esArchivo(campo.tipo) || campo.tipo === 'sino');
 
                 if (visible && (contenedor.dataset.firma !== firma || repintarPorCambio)) {
                     contenedor.dataset.firma = firma;
@@ -328,7 +356,7 @@ async function vistaFormulario(id) {
 
     const enviar = boton('Guardar y enviar', async () => {
         clearTimeout(temporizador);
-        errores = validar(lista, datos, visita, cantidadDeFotos);
+        errores = validar(formularioDeLaVisita, datos, visita, cantidadDeFotos);
 
         if (Object.keys(errores).length > 0) {
             for (const nombre of Object.keys(contenedores)) {
@@ -346,20 +374,35 @@ async function vistaFormulario(id) {
         enviar.textContent = 'Guardando…';
 
         await capturarUbicacion(borrador, 8000);
+
+        // Las fotos de preguntas que quedaron ocultas no se suben.
+        const camposVisibles = new Set(camposDeArchivosVisibles(formularioDeLaVisita, datos));
+
+        for (const archivo of await almacen.archivosDe(id)) {
+            if (!camposVisibles.has(archivo.campo)) {
+                await almacen.borrar(almacen.FOTOS, archivo.id);
+            }
+        }
+
+        const envioId = borrador.envio_id || almacen.nuevoId();
+
         await almacen.guardar(almacen.ENVIOS, {
-            id,
+            id: envioId,
+            orden: id,
             usuario,
             numero_orden: visita.numero_orden,
-            envio_id: borrador.envio_id || almacen.nuevoId(),
-            datos: respuestasVisibles(lista, datos, visita),
+            varios_reportes: !!visita.varios_reportes,
+            envio_id: envioId,
+            datos: respuestasVisibles(formularioDeLaVisita, datos),
             latitud: borrador.latitud ?? null,
             longitud: borrador.longitud ?? null,
             estado: PENDIENTE,
             creado: Date.now(),
         });
+        await almacen.moverArchivos(id, envioId);
         await almacen.borrar(almacen.BORRADORES, id);
 
-        mostrarAviso(navigator.onLine ? 'Visita guardada. Enviando…' : 'Visita guardada en el celular. Se enviará sola cuando vuelva la señal.');
+        mostrarAviso(navigator.onLine ? 'Reporte guardado. Enviando…' : 'Reporte guardado en el celular. Se enviará solo cuando vuelva la señal.');
         location.hash = '#/';
 
         if (navigator.onLine) {
@@ -403,6 +446,7 @@ function infoDeLaVisita(visita) {
             visita.cliente !== null ? dato('Nombre del usuario', visita.cliente) : null,
             visita.direccion !== null ? dato('Dirección', visita.direccion) : null,
             visita.barrio !== null ? dato('Barrio / Municipio', visita.barrio) : null,
+            visita.tipo_gestion_legal ? dato('Tipo de Gestión Legal', visita.tipo_gestion_legal) : null,
         ),
         visita.comentario_usuario ? nota('Observaciones / indicaciones del coordinador', visita.comentario_usuario, 'amber') : null,
         visita.comentario_tecnico ? nota('Comentario técnico', visita.comentario_tecnico, 'zinc') : null,
@@ -431,9 +475,50 @@ async function controlDelCampo(campo, datos, visita, orden, cantidadDeFotos, alC
     switch (campo.tipo) {
         case 'select':
             return el('select', { class: claseEntrada, name: nombre, onchange: (evento) => { datos[nombre] = evento.target.value || null; alCambiar(); } },
-                el('option', { value: '' }, 'Seleccionar'),
-                Object.entries(campo.opciones || {}).map(([valor, texto]) => el('option', { value: valor, selected: datos[nombre] === valor }, texto)),
+                el('option', { value: '' }, campo.vacio || 'Seleccionar'),
+                paresDeOpciones(campo).map(([valor, texto]) => el('option', { value: valor, selected: datos[nombre] === valor }, texto)),
             );
+
+        case 'tel':
+        case 'url':
+            return el('input', {
+                class: claseEntrada,
+                name: nombre,
+                type: campo.tipo,
+                inputmode: campo.tipo === 'tel' ? 'tel' : 'url',
+                maxlength: campo.maximo || (campo.tipo === 'url' ? 500 : 20),
+                placeholder: campo.tipo === 'url' ? 'https://' : campo.placeholder,
+                value: datos[nombre] ?? '',
+                oninput: (evento) => { datos[nombre] = evento.target.value; alCambiar(); },
+            });
+
+        case 'fecha':
+        case 'hora':
+        case 'fecha_hora':
+            return el('input', {
+                class: claseEntrada,
+                name: nombre,
+                type: { fecha: 'date', hora: 'time', fecha_hora: 'datetime-local' }[campo.tipo],
+                value: datos[nombre] ?? '',
+                onchange: (evento) => { datos[nombre] = evento.target.value || null; alCambiar(); },
+            });
+
+        case 'urls':
+            return (() => {
+                const area = el('textarea', {
+                    class: claseEntrada,
+                    name: nombre,
+                    rows: 3,
+                    placeholder: 'https://...',
+                    oninput: (evento) => { datos[nombre] = evento.target.value.split('\n').map((linea) => linea.trim()).filter(Boolean); alCambiar(); },
+                });
+                area.value = (datos[nombre] || []).join('\n');
+
+                return area;
+            })();
+
+        case 'firma':
+            return controlDeFirma(campo, datos, alCambiar);
 
         case 'sino': {
             const colores = campo.colores || { si: 'verde', no: 'rojo' };
@@ -457,6 +542,7 @@ async function controlDelCampo(campo, datos, visita, orden, cantidadDeFotos, alC
                 type: 'text',
                 inputmode: campo.tipo === 'numero' ? 'numeric' : campo.tipo === 'decimal' ? 'decimal' : 'text',
                 maxlength: campo.maximo || (campo.tipo === 'texto' ? 255 : 50),
+                placeholder: campo.placeholder,
                 value: datos[nombre] ?? '',
                 oninput: (evento) => { datos[nombre] = evento.target.value; alCambiar(); },
             });
@@ -472,7 +558,7 @@ async function controlDelCampo(campo, datos, visita, orden, cantidadDeFotos, alC
         case 'multiple': {
             const seleccion = new Set(datos[nombre] || []);
             const lista = el('div', { class: 'max-h-64 space-y-1 overflow-y-auto rounded-lg border border-zinc-300 p-2' },
-                Object.entries(campo.opciones || {}).map(([valor, texto]) => el('label', { class: 'flex items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-zinc-50' },
+                paresDeOpciones(campo).map(([valor, texto]) => el('label', { class: 'flex items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-zinc-50' },
                     el('input', {
                         type: 'checkbox',
                         class: 'size-5',
@@ -504,69 +590,155 @@ async function controlDelCampo(campo, datos, visita, orden, cantidadDeFotos, alC
                 return el('div', { class: 'rounded-lg border border-zinc-200 p-3' },
                     el('p', { class: 'text-xs font-medium uppercase tracking-wide text-zinc-500' }, 'Actividad asignada'),
                     el('p', { class: 'mb-2 text-sm text-zinc-900' }, descripcion || '—'),
-                    el('p', { class: 'mb-1 text-sm font-medium text-zinc-900' }, 'Lo que hiciste o encontraste'),
+                    el('p', { class: 'mb-1 text-sm font-medium text-zinc-900' }, campo.respuesta || 'Lo que hiciste o encontraste'),
                     area,
                 );
             }));
 
         case 'fotos':
-            return controlDeFotos(campo, orden, cantidadDeFotos, alCambiar);
+        case 'archivos':
+            return controlDeArchivos(campo, orden, cantidadDeFotos, alCambiar);
 
         default:
             return el('span');
     }
 }
 
-async function controlDeFotos(campo, orden, cantidadDeFotos, alCambiar) {
-    const fotos = (await almacen.fotosDeLaOrden(orden)).filter((foto) => foto.campo === campo.campo);
-    cantidadDeFotos[campo.campo] = fotos.length;
+/** Opciones de una lista: el servidor las manda como [[valor, texto], ...] (en orden); Suspensiones, como objeto. */
+function paresDeOpciones(campo) {
+    return Array.isArray(campo.opciones) ? campo.opciones : Object.entries(campo.opciones || {});
+}
+
+const DOCUMENTOS = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
+
+async function controlDeArchivos(campo, orden, cantidadDeFotos, alCambiar) {
+    const archivosGuardados = (await almacen.archivosDe(orden)).filter((archivo) => archivo.campo === campo.campo);
+    const maximo = maximoDeArchivos(campo);
+    const conDocumentos = campo.acepta === 'documentos';
+    const unidad = conDocumentos ? (maximo === 1 ? 'archivo' : 'archivos') : (maximo === 1 ? 'foto' : 'fotos');
+    cantidadDeFotos[campo.campo] = archivosGuardados.length;
 
     const agregar = async (evento) => {
-        const archivos = [...(evento.target.files || [])];
+        const elegidos = [...(evento.target.files || [])];
         evento.target.value = '';
 
-        const libres = MAXIMO_FOTOS - fotos.length;
+        const libres = maximo - archivosGuardados.length;
 
-        for (const archivo of archivos.slice(0, Math.max(libres, 0))) {
-            const blob = await comprimir(archivo);
+        for (const archivo of elegidos.slice(0, Math.max(libres, 0))) {
+            const blob = archivo.type.startsWith('image/') ? await comprimir(archivo) : archivo;
+            const nombreOriginal = archivo.name || 'foto';
+
             await almacen.guardar(almacen.FOTOS, {
                 id: almacen.nuevoId(),
                 orden,
                 usuario,
                 campo: campo.campo,
                 blob,
-                nombre: (archivo.name || 'foto').replace(/\.[^.]+$/, '') + (blob.type === 'image/jpeg' ? '.jpg' : ''),
+                nombre: blob !== archivo ? `${nombreOriginal.replace(/\.[^.]+$/, '')}.jpg` : nombreOriginal,
                 path: null,
                 creada: Date.now(),
             });
         }
 
-        if (archivos.length > libres) {
-            window.alert(`Solo se permiten ${MAXIMO_FOTOS} fotos en este campo.`);
+        if (elegidos.length > libres) {
+            window.alert(`Solo se permiten ${maximo} ${unidad} en este campo.`);
         }
 
         alCambiar();
     };
 
-    const entrada = (texto, conCamara) => el('label', { class: 'flex flex-1 cursor-pointer items-center justify-center rounded-lg border border-dashed border-zinc-400 px-3 py-3 text-sm font-semibold text-zinc-700 hover:border-amber-500' },
+    const entrada = (texto, conCamara) => el('label', { class: 'flex flex-1 cursor-pointer items-center justify-center rounded-lg border border-dashed border-zinc-400 px-3 py-3 text-center text-sm font-semibold text-zinc-700 hover:border-amber-500' },
         texto,
-        el('input', { type: 'file', accept: 'image/*', class: 'sr-only', multiple: !conCamara, capture: conCamara ? 'environment' : null, onchange: agregar }),
+        el('input', {
+            type: 'file',
+            accept: conCamara || !conDocumentos ? 'image/*' : `image/*,${DOCUMENTOS}`,
+            class: 'sr-only',
+            multiple: !conCamara && maximo > 1,
+            capture: conCamara ? 'environment' : null,
+            onchange: agregar,
+        }),
     );
 
+    const miniatura = (archivo) => (archivo.blob?.type?.startsWith('image/')
+        ? el('img', { src: urlDeFoto(archivo.blob), alt: '', class: 'aspect-square w-full rounded-lg object-cover' })
+        : el('div', { class: 'flex aspect-square w-full items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-center text-xs break-all text-zinc-700' }, `📄 ${archivo.nombre}`));
+
     return el('div', { class: 'space-y-2' },
-        fotos.length > 0
-            ? el('div', { class: 'grid grid-cols-3 gap-2 sm:grid-cols-4' }, fotos.map((foto) => el('div', { class: 'relative' },
-                el('img', { src: urlDeFoto(foto.blob), alt: '', class: 'aspect-square w-full rounded-lg object-cover' }),
+        archivosGuardados.length > 0
+            ? el('div', { class: 'grid grid-cols-3 gap-2 sm:grid-cols-4' }, archivosGuardados.map((archivo) => el('div', { class: 'relative' },
+                miniatura(archivo),
                 el('button', {
                     type: 'button',
                     class: 'absolute end-1 top-1 rounded-full bg-black/70 px-2 py-0.5 text-sm font-bold text-white',
-                    'aria-label': 'Quitar foto',
-                    onclick: async () => { await almacen.borrar(almacen.FOTOS, foto.id); alCambiar(); },
+                    'aria-label': 'Quitar archivo',
+                    onclick: async () => { await almacen.borrar(almacen.FOTOS, archivo.id); alCambiar(); },
                 }, '×'),
             )))
             : null,
-        fotos.length < MAXIMO_FOTOS ? el('div', { class: 'flex gap-2' }, entrada('📷 Tomar foto', true), entrada('Elegir de la galería', false)) : null,
-        el('p', { class: 'text-xs text-zinc-500' }, `${fotos.length} de ${MAXIMO_FOTOS} fotos`),
+        archivosGuardados.length < maximo
+            ? el('div', { class: 'flex gap-2' }, entrada('📷 Tomar foto', true), entrada(conDocumentos ? 'Elegir foto o documento' : 'Elegir de la galería', false))
+            : null,
+        el('p', { class: 'text-xs text-zinc-500' }, `${archivosGuardados.length} de ${maximo} ${unidad}`),
+    );
+}
+
+/** Firma con el dedo. Se guarda como imagen PNG, igual que el campo de firma del formulario web. */
+function controlDeFirma(campo, datos, alCambiar) {
+    const nombre = campo.campo;
+    const lienzo = el('canvas', { width: 600, height: 220, class: 'block h-44 w-full touch-none rounded-lg border border-zinc-300 bg-white', 'data-test': `firma-${nombre}` });
+    const contexto = lienzo.getContext('2d');
+    let dibujando = false;
+
+    const punto = (evento) => {
+        const caja = lienzo.getBoundingClientRect();
+
+        return [(evento.clientX - caja.left) * (lienzo.width / caja.width), (evento.clientY - caja.top) * (lienzo.height / caja.height)];
+    };
+
+    contexto.lineWidth = 2.5;
+    contexto.lineCap = 'round';
+    contexto.lineJoin = 'round';
+    contexto.strokeStyle = '#111827';
+
+    if (datos[nombre]) {
+        const imagen = new Image();
+        imagen.onload = () => contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        imagen.src = datos[nombre];
+    }
+
+    lienzo.addEventListener('pointerdown', (evento) => {
+        dibujando = true;
+        lienzo.setPointerCapture(evento.pointerId);
+        contexto.beginPath();
+        contexto.moveTo(...punto(evento));
+    });
+    lienzo.addEventListener('pointermove', (evento) => {
+        if (!dibujando) {
+            return;
+        }
+
+        contexto.lineTo(...punto(evento));
+        contexto.stroke();
+    });
+    const terminar = () => {
+        if (!dibujando) {
+            return;
+        }
+
+        dibujando = false;
+        datos[nombre] = lienzo.toDataURL('image/png');
+        alCambiar();
+    };
+    lienzo.addEventListener('pointerup', terminar);
+    lienzo.addEventListener('pointercancel', terminar);
+
+    return el('div', { class: 'space-y-2' },
+        lienzo,
+        boton('Borrar firma', () => {
+            contexto.clearRect(0, 0, lienzo.width, lienzo.height);
+            datos[nombre] = null;
+            alCambiar();
+        }, 'secundario'),
     );
 }
 

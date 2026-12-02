@@ -86,6 +86,34 @@ export async function borrarOrden(orden) {
     ]);
 }
 
+/** Fotos y archivos de un borrador o de un envío (se agrupan por el campo "orden"). */
+export const archivosDe = fotosDeLaOrden;
+
+/** Pasa los archivos de un grupo a otro: del borrador al envío y de vuelta al corregir. */
+export async function moverArchivos(de, a) {
+    if (de === a) {
+        return;
+    }
+
+    const archivos = await fotosDeLaOrden(de);
+
+    await Promise.all(archivos.map((archivo) => guardar(FOTOS, { ...archivo, orden: a })));
+}
+
+/** Borra un envío y sus archivos. Si la orden admite un solo reporte, borra también la visita. */
+export async function borrarEnvio(envio) {
+    const archivos = await fotosDeLaOrden(envio.id);
+
+    await Promise.all([borrar(ENVIOS, envio.id), ...archivos.map((archivo) => borrar(FOTOS, archivo.id))]);
+
+    if (!envio.varios_reportes) {
+        await borrarOrden(ordenDelEnvio(envio));
+    }
+}
+
+/** Los envíos guardados por la primera versión usaban el id de la orden como su propio id. */
+export const ordenDelEnvio = (envio) => envio.orden ?? envio.id;
+
 export async function leerMeta(clave) {
     return (await obtener(META, clave))?.valor ?? null;
 }

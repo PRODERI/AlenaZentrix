@@ -4,6 +4,7 @@
  * Replica FormularioVerificacionSuspension (PHP): mismas preguntas, mismas condiciones para mostrarlas
  * y mismos campos obligatorios. El servidor vuelve a validar todo al recibir el reporte
  * (ReglasVerificacionSuspension), así que si cambias el formulario web, cambia también este archivo.
+ * La validación y las respuestas que se envían están en formularios.js (comunes a todos los tipos).
  */
 
 const esSonda = (metodo) => metodo === 'sonda_ips' || metodo === 'sonda_cts';
@@ -161,95 +162,4 @@ export function secciones(visita, catalogos) {
     );
 
     return lista;
-}
-
-export const MAXIMO_FOTOS = 10;
-
-const vacio = (valor) => valor === undefined || valor === null || valor === '' || (Array.isArray(valor) && valor.length === 0);
-
-/**
- * Revisa lo obligatorio antes de enviar.
- * @returns {Object<string, string>} mensaje por campo; vacío si todo está bien
- */
-export function validar(lista, d, visita, cantidadDeFotos) {
-    const c = condiciones(d, visita);
-    const errores = {};
-
-    for (const seccion of lista) {
-        if (!seccion.visible(c)) {
-            continue;
-        }
-
-        for (const campo of seccion.campos) {
-            if (!campo.visible(c)) {
-                continue;
-            }
-
-            const requerido = campo.requerido(c);
-
-            if (campo.tipo === 'fotos') {
-                const cantidad = cantidadDeFotos[campo.campo] || 0;
-
-                if (requerido && cantidad === 0) {
-                    errores[campo.campo] = 'Toma al menos una foto.';
-                } else if (cantidad > MAXIMO_FOTOS) {
-                    errores[campo.campo] = `Máximo ${MAXIMO_FOTOS} fotos.`;
-                }
-
-                continue;
-            }
-
-            if (campo.tipo === 'actividades') {
-                const faltantes = (visita.actividades || []).some((_, indice) => vacio((d.actividades || [])[indice]?.actividades?.trim?.()));
-
-                if (faltantes) {
-                    errores[campo.campo] = 'Escribe lo que hiciste o encontraste en cada actividad.';
-                }
-
-                continue;
-            }
-
-            const valor = typeof d[campo.campo] === 'string' ? d[campo.campo].trim() : d[campo.campo];
-
-            if (requerido && vacio(valor)) {
-                errores[campo.campo] = 'Este campo es obligatorio.';
-            } else if (!vacio(valor) && campo.tipo === 'numero' && !/^\d+$/.test(valor)) {
-                errores[campo.campo] = 'Escribe solo números.';
-            } else if (!vacio(valor) && campo.tipo === 'decimal' && !/^-?\d+([.,]\d+)?$/.test(valor)) {
-                errores[campo.campo] = 'Escribe un número válido.';
-            }
-        }
-    }
-
-    return errores;
-}
-
-/** Solo las respuestas de las preguntas que se ven, como hace el formulario web al guardar. */
-export function respuestasVisibles(lista, d, visita) {
-    const c = condiciones(d, visita);
-    const respuestas = {};
-
-    for (const seccion of lista) {
-        if (!seccion.visible(c)) {
-            continue;
-        }
-
-        for (const campo of seccion.campos) {
-            if (campo.tipo === 'fotos' || !campo.visible(c) || vacio(d[campo.campo])) {
-                continue;
-            }
-
-            let valor = d[campo.campo];
-
-            if (campo.tipo === 'decimal' && typeof valor === 'string') {
-                valor = valor.trim().replace(',', '.');
-            } else if (typeof valor === 'string') {
-                valor = valor.trim();
-            }
-
-            respuestas[campo.campo] = valor;
-        }
-    }
-
-    return respuestas;
 }

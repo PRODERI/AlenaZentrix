@@ -3,10 +3,12 @@
 use App\Enums\EstadoOrden;
 use App\Enums\TipoServicio;
 use App\Models\Company;
+use App\Models\Convencion;
 use App\Models\OrdenJob;
 use App\Models\personals;
 use App\Models\reportes;
 use App\Models\SurveyRegistro;
+use App\Models\TipoComercio;
 use App\Models\User;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -119,7 +121,7 @@ test('el menú y la etiqueta del modo sin señal solo aparecen para quien report
         ->assertSee('<meta name="alena-sin-senal" content="'.$auditor->id.'">', false);
 });
 
-test('descarga solo las visitas de suspensiones pendientes del auditor, sin lo que reportó el técnico', function () {
+test('descarga las órdenes pendientes del auditor de cualquier tipo, sin lo que reportó el técnico en Suspensiones', function () {
     $auditor = sinSenalAuditor();
     $pendiente = sinSenalVisita($auditor, ['cliente' => 'ROSA PAJARO', 'direccion' => 'CL 30 KR 42', 'serie_medidor_referencia' => '998877']);
     $registro = SurveyRegistro::factory()->create([
@@ -139,19 +141,23 @@ test('descarga solo las visitas de suspensiones pendientes del auditor, sin lo q
 
     $respuesta = $this->actingAs($auditor)->getJson(route('tecnico.sin-senal.visitas'))->assertOk();
 
-    expect($respuesta->json('visitas'))->toHaveCount(1)
-        ->and($respuesta->json('visitas.0.id'))->toBe((string) $pendiente->id)
-        ->and($respuesta->json('visitas.0.cliente'))->toBe('ROSA PAJARO')
-        ->and($respuesta->json('visitas.0.tecnico_ejecuto'))->toBeTrue()
-        ->and($respuesta->json('visitas.0.exige_serie_medidor'))->toBeTrue()
-        ->and($respuesta->json('catalogos.metodos'))->toHaveKey('sonda_ips');
+    $visitas = collect($respuesta->json('visitas'))->keyBy('id');
+
+    expect($visitas)->toHaveCount(2)
+        ->and($visitas[(string) $pendiente->id]['formulario'])->toBe('suspensiones')
+        ->and($visitas[(string) $pendiente->id]['cliente'])->toBe('ROSA PAJARO')
+        ->and($visitas[(string) $pendiente->id]['tecnico_ejecuto'])->toBeTrue()
+        ->and($visitas[(string) $pendiente->id]['exige_serie_medidor'])->toBeTrue()
+        ->and($visitas[(string) $otroSubtipo->id]['formulario'])->toBe('auditoria_campo')
+        ->and($visitas[(string) $otroSubtipo->id])->not->toHaveKey('tecnico_ejecuto')
+        ->and($respuesta->json('catalogos.metodos'))->toHaveKey('sonda_ips')
+        ->and($respuesta->json('catalogos.formularios'))->toHaveKeys(['fraudes', 'investigacion', 'gestion_legal', 'gestion_riesgo', 'vigilancia', 'auditoria_campo', 'auditoria_medidores']);
 
     $json = $respuesta->getContent();
     expect($json)->not->toContain('998877')
         ->and($json)->not->toContain('554433')
         ->and($json)->not->toContain('7788')
         ->and($json)->not->toContain($completada->numero_orden)
-        ->and($json)->not->toContain($otroSubtipo->numero_orden)
         ->and($json)->not->toContain($conReporte->numero_orden);
 });
 
@@ -204,7 +210,8 @@ test('recibe el reporte llenado sin señal, lo guarda como el formulario web y p
         ->and($datos['metodo_suspension'])->toBe('taponamiento_acometida')
         ->and($datos['lectura_medidor'])->toBe('123.45')
         ->and($datos['fotos_fachada'])->toBe(["reportes/{$orden->numero_orden}/fachada.jpg"])
-        ->and($datos['envio_sin_senal_id'])->toBe($envioId)
+        ->and($reporte->envio_sin_senal_id)->toBe($envioId)
+        ->and($datos)->not->toHaveKey('envio_sin_senal_id')
         ->and($datos)->not->toHaveKey('hallazgo_no_suspendido')
         ->and($datos)->not->toHaveKey('campo_inventado')
         ->and($datos)->not->toHaveKey('observaciones');
@@ -312,4 +319,169 @@ test('el service worker abre la página sin señal guardada y la pantalla sin co
         ->and($sw)->toContain("const CACHE_SIN_SENAL = 'alena-sin-senal-pagina'")
         ->and($sinConexion)->toContain('href="/tecnico/sin-senal"')
         ->and(route('tecnico.sin-senal.pagina', absolute: false))->toBe('/tecnico/sin-senal');
+});
+
+// ─── Otros tipos de orden ───────────────────────────────────────────
+
+test('Fraudes sin señal: crea el comercio, guarda las respuestas en el reporte y exige la foto del detector si hay fuga', function () {
+    $auditor = sinSenalAuditor();
+    $this->actingAs($auditor);
+    $tipoComercio = TipoComercio::create(['nombre' => 'Tienda', 'activo' => true, 'company_id' => $auditor->company_id]);
+    $orden = sinSenalVisita($auditor, ['tipo_servicio' => TipoServicio::Fraudes->value, 'tipo_auditoria_campo' => null]);
+
+    $datos = [
+        'nombre_comercio' => 'Tienda La 30',
+        'tipo_comercio_id' => (string) $tipoComercio->id,
+        'lectura' => '450',
+        'hay_fuga_gas' => true,
+        'imagenes' => ["reportes/{$orden->numero_orden}/a.jpg"],
+    ];
+
+    sinSenalEnviar($auditor, $orden, $datos)->assertStatus(422)->assertJsonValidationErrors(['foto_detector_fuga']);
+    sinSenalEnviar($auditor, $orden, [...$datos, 'tipo_comercio_id' => 'no-existe', 'foto_detector_fuga' => ['reportes/OTRA/x.jpg']])
+        ->assertStatus(422)->assertJsonValidationErrors(['tipo_comercio_id', 'foto_detector_fuga.0']);
+
+    sinSenalEnviar($auditor, $orden, [...$datos, 'foto_detector_fuga' => ["reportes/{$orden->numero_orden}/detector.jpg"]])->assertCreated();
+
+    $reporte = reportes::where('orden_job_id', $orden->id)->sole();
+
+    expect($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision)
+        ->and($reporte->comercio->nombre_comercio)->toBe('Tienda La 30')
+        ->and($reporte->lectura)->toBe('450')
+        ->and($reporte->hay_fuga_gas)->toBeTrue()
+        ->and($reporte->excede_capacidad)->toBeFalse()
+        ->and($reporte->coincide_medidor)->toBeFalse()
+        ->and($reporte->imagenes)->toBe(["reportes/{$orden->numero_orden}/a.jpg", "reportes/{$orden->numero_orden}/detector.jpg"]);
+});
+
+test('Vigilancia sin señal: recibe varios turnos de la misma orden y la deja abierta', function () {
+    $auditor = sinSenalAuditor();
+    $orden = sinSenalVisita($auditor, ['tipo_servicio' => TipoServicio::Vigilancia->value, 'tipo_auditoria_campo' => null, 'estado' => EstadoOrden::EnProgreso->value]);
+    $turno = ['fecha_turno' => '2026-12-01', 'hora_inicio' => '06:00', 'hora_fin' => '14:00', 'hay_novedad' => true];
+
+    sinSenalEnviar($auditor, $orden, $turno)->assertStatus(422)->assertJsonValidationErrors(['descripcion_novedad']);
+
+    sinSenalEnviar($auditor, $orden, [...$turno, 'descripcion_novedad' => 'Persona sospechosa'])->assertCreated();
+    sinSenalEnviar($auditor, $orden, ['fecha_turno' => '2026-12-02', 'hora_inicio' => '14:00', 'hora_fin' => '22:00', 'descripcion_novedad' => 'oculto'])->assertCreated();
+
+    $turnos = reportes::where('orden_job_id', $orden->id)->get()->sortBy(fn (reportes $reporte) => $reporte->datos_servicio['fecha_turno'])->values();
+
+    expect($orden->fresh()->estado)->toBe(EstadoOrden::EnProgreso)
+        ->and($turnos)->toHaveCount(2)
+        ->and($turnos[0]->datos_servicio['hora_inicio'])->toBe('06:00:00')
+        ->and($turnos[0]->datos_servicio['hay_reincidencia'])->toBeFalse()
+        ->and($turnos[1]->datos_servicio['hay_novedad'])->toBeFalse()
+        ->and($turnos[1]->datos_servicio)->not->toHaveKey('descripcion_novedad');
+
+    $descarga = $this->actingAs($auditor)->getJson(route('tecnico.sin-senal.visitas'))->assertOk();
+
+    expect($descarga->json('visitas.0.id'))->toBe((string) $orden->id)
+        ->and($descarga->json('visitas.0.varios_reportes'))->toBeTrue();
+});
+
+test('Auditoría de Campo sin señal: exige la autorización del usuario y guarda firmas y fecha como el formulario web', function () {
+    $auditor = sinSenalAuditor();
+    $orden = sinSenalVisita($auditor, ['tipo_auditoria_campo' => 'visita_calidad_emergencia']);
+    $firma = 'data:image/png;base64,'.base64_encode('firma');
+    $datos = [
+        'nombre_atiende' => 'Luis',
+        'fecha_hora_atencion' => '2026-12-01T09:30',
+        'cedula_usuario' => '123',
+        'cedula_auditor' => '456',
+        'firma_usuario' => $firma,
+        'ppm' => '30',
+        'urls_evidencia' => ['https://drive.google.com/x'],
+    ];
+
+    sinSenalEnviar($auditor, $orden, $datos)->assertStatus(422)
+        ->assertJsonValidationErrors(['autoriza' => 'Debes contar con la autorización del usuario para enviar el reporte.']);
+
+    sinSenalEnviar($auditor, $orden, [...$datos, 'autoriza' => true])->assertCreated();
+
+    $guardado = reportes::where('orden_job_id', $orden->id)->sole()->datos_servicio;
+
+    expect($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision)
+        ->and($guardado['fecha_hora_atencion'])->toBe('2026-12-01 09:30:00')
+        ->and($guardado['firma_usuario'])->toBe($firma)
+        ->and($guardado['autoriza'])->toBeTrue()
+        ->and($guardado['se_detecto_fuga'])->toBeFalse()
+        ->and($guardado['urls_evidencia'])->toBe(['https://drive.google.com/x'])
+        ->and($guardado)->not->toHaveKey('ppm')
+        ->and($guardado)->not->toHaveKey('tecnico_atendio_medidor');
+});
+
+test('Investigación sin señal: pide los datos del acompañante y la respuesta de cada actividad', function () {
+    $auditor = sinSenalAuditor();
+    $this->actingAs($auditor);
+    $convencion = Convencion::create(['nombre' => 'Convención A', 'activo' => true, 'company_id' => $auditor->company_id]);
+    $orden = sinSenalVisita($auditor, [
+        'tipo_servicio' => TipoServicio::Investigacion->value,
+        'tipo_auditoria_campo' => null,
+        'actividades' => [['descripcion' => 'Entrevistar vecinos'], ['descripcion' => 'Tomar fotos']],
+    ]);
+    $datos = [
+        'convencion_id' => (string) $convencion->id,
+        'acompanamiento_tecnico' => true,
+        'tipo_investigado' => 'persona',
+        'nombre_investigado' => 'Pedro',
+        'actividades' => [['actividades' => 'Hecho'], ['actividades' => '']],
+    ];
+
+    sinSenalEnviar($auditor, $orden, $datos)->assertStatus(422)
+        ->assertJsonValidationErrors(['acompanante_nombre', 'acompanante_identificacion', 'acompanante_cargo', 'actividades.1.actividades']);
+
+    sinSenalEnviar($auditor, $orden, [
+        ...$datos,
+        'acompanante_nombre' => 'Juan',
+        'acompanante_identificacion' => '789',
+        'acompanante_cargo' => 'Técnico',
+        'actividades' => [['actividades' => 'Hecho'], ['actividades' => 'Listo']],
+        'nombre_comercio_inv' => 'oculto',
+    ])->assertCreated();
+
+    $reporte = reportes::where('orden_job_id', $orden->id)->sole();
+
+    expect($reporte->datos_servicio['acompanante_nombre'])->toBe('Juan')
+        ->and($reporte->datos_servicio)->not->toHaveKey('nombre_comercio_inv')
+        ->and($reporte->datos_servicio)->not->toHaveKey('actividades')
+        ->and(collect($reporte->actividades)->pluck('actividades')->all())->toBe(['Hecho', 'Listo'])
+        ->and(collect($reporte->actividades)->pluck('descripcion_orden')->all())->toBe(['Entrevistar vecinos', 'Tomar fotos']);
+});
+
+test('Gestión Legal sin señal: exige la fecha de ejecución y acepta documentos como evidencia', function () {
+    Storage::fake('s3');
+    $auditor = sinSenalAuditor();
+    $orden = sinSenalVisita($auditor, ['tipo_servicio' => TipoServicio::GestionLegal->value, 'tipo_auditoria_campo' => null]);
+
+    $documento = $this->actingAs($auditor)
+        ->post(route('tecnico.sin-senal.fotos', $orden), ['archivo' => UploadedFile::fake()->create('acta.pdf', 100, 'application/pdf')], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->json('path');
+
+    $this->actingAs($auditor)
+        ->post(route('tecnico.sin-senal.fotos', $orden), ['archivo' => UploadedFile::fake()->create('script.exe', 10, 'application/octet-stream')], ['Accept' => 'application/json'])
+        ->assertStatus(422);
+
+    sinSenalEnviar($auditor, $orden, ['imagenes' => [$documento]])->assertStatus(422)->assertJsonValidationErrors(['fecha_ejecucion']);
+    sinSenalEnviar($auditor, $orden, ['fecha_ejecucion' => '2026-12-01', 'imagenes' => [$documento], 'video' => 'no es un link'])
+        ->assertStatus(422)->assertJsonValidationErrors(['video']);
+    sinSenalEnviar($auditor, $orden, ['fecha_ejecucion' => '2026-12-01', 'imagenes' => [$documento]])->assertCreated();
+
+    $reporte = reportes::where('orden_job_id', $orden->id)->sole();
+
+    expect($reporte->imagenes)->toBe([$documento])
+        ->and($reporte->datos_servicio['fecha_ejecucion'])->toBe('2026-12-01')
+        ->and($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision);
+});
+
+test('un envío ya usado en otra orden no se acepta', function () {
+    $auditor = sinSenalAuditor();
+    $primera = sinSenalVisita($auditor);
+    $segunda = sinSenalVisita($auditor);
+    $envioId = (string) Str::uuid();
+
+    sinSenalEnviar($auditor, $primera, sinSenalDatosSuspendido($primera), $envioId)->assertCreated();
+    sinSenalEnviar($auditor, $segunda, sinSenalDatosSuspendido($segunda), $envioId)->assertStatus(409);
+
+    expect(reportes::where('orden_job_id', $segunda->id)->exists())->toBeFalse();
 });
