@@ -321,12 +321,13 @@ async function vistaFormulario(id) {
             actualizar(campo.campo);
         });
 
-        contenedor.replaceChildren(
+        // replaceChildren escribe "null" como texto: solo se pasan los elementos que existen.
+        contenedor.replaceChildren(...[
             titulo,
             control,
             ayuda ? el('p', { class: 'mt-1 text-xs text-zinc-500' }, ayuda) : null,
             errores[campo.campo] ? el('p', { class: 'mt-1 text-sm font-medium text-red-600', 'data-test': 'error' }, [errores[campo.campo]].flat()[0]) : null,
-        );
+        ].filter(Boolean));
     };
 
     /** Muestra u oculta secciones y preguntas; repinta las que cambian de etiqueta u obligatoriedad. */
