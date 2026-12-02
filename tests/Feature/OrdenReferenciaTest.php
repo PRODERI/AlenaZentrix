@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\EstadoOrden;
 use App\Enums\TipoServicio;
 use App\Models\Company;
 use App\Models\OrdenJob;
@@ -274,4 +275,21 @@ test('la revisión con IA guarda a qué foto corresponde cada número del veredi
     $revision = app(RevisorFotosIA::class)->revisarYGuardar($survey);
 
     expect($revision->veredicto['mapa_de_fotos'])->toBe([1 => $fotos[0]->id, 2 => $fotos[1]->id]);
+});
+
+test('las tarjetas de la orden se acomodan en dos columnas en el celular y marcan la fecha vencida', function () {
+    [$auditor, $orden] = auditorConOrden();
+    $orden->forceFill([
+        'tecnico' => 'Leonardo Vanegas',
+        'estado' => EstadoOrden::Asignada,
+        'fecha_limite' => now()->subDay(),
+    ])->save();
+
+    $this->actingAs($auditor)->get(route('tecnico.ordenes.show', $orden))
+        ->assertOk()
+        ->assertSee('data-test="datos-del-tecnico"', false)
+        ->assertSeeInOrder(['Datos del Técnico', 'Nombre del Técnico', 'Leonardo Vanegas'])
+        ->assertSee('data-test="tarjeta-gestion"', false)
+        ->assertSee('grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-1', false)
+        ->assertSee('data-test="fecha-limite-vencida"', false);
 });
