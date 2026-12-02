@@ -39,6 +39,8 @@ trait FormularioVerificacionSuspension
         $hablo = fn ($get): bool => $alguienAtendio($get) && Verificacion::booleano($get('hablo_con_usuario')) === true;
         $noHablo = fn ($get): bool => $alguienAtendio($get) && Verificacion::booleano($get('hablo_con_usuario')) === false;
 
+        $fotoFachadaOpcional = fn ($get): bool => $noVerificado($get) && $get('motivo_no_verificado') === 'riesgo_sitio';
+
         $foto = fn (string $campo, string $etiqueta, int $minimo) => Forms\Components\FileUpload::make($campo)
             ->label($etiqueta)
             ->disk('s3')
@@ -332,7 +334,10 @@ trait FormularioVerificacionSuspension
                 ->icon('heroicon-o-camera')
                 ->schema([
                     $foto('fotos_fachada', 'Fotos de la fachada', 1)
-                        ->required(),
+                        ->label(fn ($get): string => $this->etiquetaFotoFachada($noVerificado($get) ? $get('motivo_no_verificado') : null))
+                        ->helperText(fn ($get): ?string => $fotoFachadaOpcional($get) ? 'Tómala solo si es seguro hacerlo.' : null)
+                        ->minFiles(fn ($get): int => $fotoFachadaOpcional($get) ? 0 : 1)
+                        ->required(fn ($get): bool => ! $fotoFachadaOpcional($get)),
                     $foto('fotos_lectura', 'Foto de la lectura del medidor', 1)
                         ->helperText('Primer plano en el que se lean bien los números.')
                         ->required()
@@ -348,9 +353,21 @@ trait FormularioVerificacionSuspension
                         ->visible($conAccesoAlMedidor),
                     $foto('fotos_no_ejecucion', 'Evidencia fotográfica de lo encontrado', 1)
                         ->required()
-                        ->visible(fn ($get): bool => $noVerificado($get) || $noSuspendido($get)),
+                        ->visible($noSuspendido),
                 ]),
         ];
+    }
+
+    /** Título de la foto del lugar según el motivo por el que no se verificó el predio. */
+    private function etiquetaFotoFachada(?string $motivoNoVerificado): string
+    {
+        return match ($motivoNoVerificado) {
+            'no_ubico_direccion' => 'Foto de la calle o del punto donde debería estar el predio',
+            'predio_cerrado' => 'Foto de la fachada cerrada',
+            'usuario_impide' => 'Foto de la fachada',
+            'riesgo_sitio' => 'Foto del sitio (opcional)',
+            default => 'Fotos de la fachada',
+        };
     }
 
     /** Motivo y justificación con que el técnico reportó que no ejecutó la suspensión. */

@@ -113,7 +113,6 @@ function camposNoVerificado(array $extra = []): array
         'motivo_no_verificado' => 'predio_cerrado',
         'detalle_no_verificado' => 'Nadie atendió en dos intentos',
         'fotos_fachada' => fotosSuspensiones('f'),
-        'fotos_no_ejecucion' => fotosSuspensiones('n'),
         ...$extra,
     ];
 }
@@ -224,31 +223,56 @@ it('sin acceso al medidor no pide lectura y no guarda datos del medidor', functi
         ->and($datos)->not->toHaveKey('fotos_medidor');
 });
 
-it('si no pudo verificar el predio exige motivo, detalle y evidencia, y no guarda las demás respuestas', function () {
+it('si no pudo verificar el predio exige motivo, detalle y una sola foto del lugar, y no guarda las demás respuestas', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden])
-        ->fillForm(['categoria_campo' => 'comercial', 'predio_verificado' => 0, 'fotos_fachada' => fotosSuspensiones('f')])
+        ->fillForm(['categoria_campo' => 'comercial', 'predio_verificado' => 0, 'motivo_no_verificado' => 'predio_cerrado'])
+        ->assertSee('Foto de la fachada cerrada')
+        ->assertDontSee('Evidencia fotográfica de lo encontrado')
+        ->fillForm(['motivo_no_verificado' => null])
         ->call('submit')
         ->assertHasFormErrors([
             'motivo_no_verificado' => 'required',
             'detalle_no_verificado' => 'required',
-            'fotos_no_ejecucion' => 'required',
-        ]);
+            'fotos_fachada' => 'required',
+        ])
+        ->assertHasNoFormErrors(['fotos_no_ejecucion']);
 
-    crearSuspension($user, $orden, [...camposSuspendido(['metodo_suspension' => 'taponamiento_acometida']), ...camposNoVerificado()]);
+    crearSuspension($user, $orden, [
+        ...camposSuspendido(['metodo_suspension' => 'taponamiento_acometida', 'fotos_no_ejecucion' => fotosSuspensiones('n')]),
+        ...camposNoVerificado(),
+    ]);
 
     $datos = datosDelReporte($orden);
 
     expect($datos['predio_verificado'])->toBeFalse()
         ->and($datos['motivo_no_verificado'])->toBe('predio_cerrado')
-        ->and($datos['fotos_no_ejecucion'])->toHaveCount(1)
+        ->and($datos['fotos_fachada'])->toHaveCount(1)
+        ->and($datos)->not->toHaveKey('fotos_no_ejecucion')
         ->and($datos)->not->toHaveKey('suspension_ejecutada')
         ->and($datos)->not->toHaveKey('lectura_medidor')
         ->and($datos)->not->toHaveKey('quien_atiende')
         ->and($datos)->not->toHaveKey('fotos_suspension');
+});
+
+it('el título de la foto cambia con el motivo y con riesgo en el sitio la foto es opcional', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm(['predio_verificado' => 0, 'motivo_no_verificado' => 'no_ubico_direccion'])
+        ->assertSee('Foto de la calle o del punto donde debería estar el predio');
+
+    crearSuspension($user, $orden, camposNoVerificado([
+        'motivo_no_verificado' => 'riesgo_sitio',
+        'fotos_fachada' => [],
+    ]));
+
+    expect(datosDelReporte($orden)['motivo_no_verificado'])->toBe('riesgo_sitio');
 });
 
 it('si el servicio no está suspendido exige qué encontró y la evidencia', function () {
