@@ -8,6 +8,7 @@ use App\Services\survey123\VerificacionCampoSuspension as Verificacion;
 use Filament\Forms;
 use Filament\Forms\Components\Repeater;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 
 /**
  * Formulario de la Visita de Calidad — Suspensiones, compartido por el registro y la corrección del reporte.
@@ -65,51 +66,20 @@ trait FormularioVerificacionSuspension
         return [
             Section::make($titulo('Información General'))
                 ->icon('heroicon-o-document-text')
-                ->columns(2)
                 ->schema([
-                    Forms\Components\Placeholder::make('subtipo_display')
-                        ->label('Subtipo')
-                        ->content($subtipo),
-                    Forms\Components\Placeholder::make('ot_display')
-                        ->label('Número de orden')
-                        ->content($this->orden->numero_orden),
-                    Forms\Components\Placeholder::make('ot_original_display')
-                        ->label('OT original (técnico de la visita)')
-                        ->content($this->orden->surveyRegistro?->orden_trabajo ?? '—')
-                        ->visible(fn (): bool => $this->orden->survey_registro_id !== null),
-                    Forms\Components\Placeholder::make('contrato_display')
-                        ->label('Contrato')
-                        ->content($this->orden->contrato ?? '—'),
-                    Forms\Components\Placeholder::make('tecnico_display')
-                        ->label('Nombre del Técnico')
-                        ->content($this->orden->tecnico ?? '—'),
-                    Forms\Components\Placeholder::make('cliente_display')
-                        ->label('Nombre del Usuario')
-                        ->content($this->orden->cliente ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->cliente)),
-                    Forms\Components\Placeholder::make('barrio_display')
-                        ->label('Barrio / Municipio')
-                        ->content($this->orden->barrio ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->barrio)),
-                    Forms\Components\Placeholder::make('direccion_display')
-                        ->label('Dirección')
-                        ->content($this->orden->direccion ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->direccion))
-                        ->columnSpanFull(),
-                    Forms\Components\Placeholder::make('comentario_usuario_display')
-                        ->label('Observaciones / indicaciones del coordinador')
-                        ->content($this->orden->comentario_usuario ?? '—')
-                        ->visible(fn (): bool => filled($this->orden->comentario_usuario))
-                        ->columnSpanFull(),
-                    Forms\Components\Placeholder::make('comentario_tecnico_display')
-                        ->label('Comentario Técnico')
-                        ->content($this->orden->comentario_tecnico ?? '—')
-                        ->visible(fn (): bool => $this->mostrarDatoDeLaOrden($this->orden->comentario_tecnico))
-                        ->columnSpanFull(),
-                    Forms\Components\Placeholder::make('reporte_tecnico_display')
-                        ->label('Lo que reportó el técnico')
-                        ->content(fn (): string => $this->reporteDelTecnicoNoEjecutado())
-                        ->visible(fn (): bool => $tecnicoEjecuto === false)
+                    View::make('livewire.tecnico.partials.info-orden-suspension')
+                        ->viewData(fn (): array => [
+                            'orden' => $this->orden,
+                            'subtipo' => $subtipo,
+                            'otOriginal' => $this->orden->survey_registro_id !== null
+                                ? ($this->orden->surveyRegistro?->orden_trabajo ?? '—')
+                                : null,
+                            'mostrarCliente' => $this->mostrarDatoDeLaOrden($this->orden->cliente),
+                            'mostrarBarrio' => $this->mostrarDatoDeLaOrden($this->orden->barrio),
+                            'mostrarDireccion' => $this->mostrarDatoDeLaOrden($this->orden->direccion),
+                            'mostrarComentarioTecnico' => $this->mostrarDatoDeLaOrden($this->orden->comentario_tecnico),
+                            'reporteDelTecnico' => $tecnicoEjecuto === false ? $this->reporteDelTecnicoNoEjecutado() : null,
+                        ])
                         ->columnSpanFull(),
                     Forms\Components\Select::make('categoria_campo')
                         ->label('Categoría')
