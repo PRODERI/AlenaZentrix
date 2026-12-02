@@ -222,6 +222,27 @@ class OrdenJob extends Model
         return abs($referencia - $registrada) < 0.0001;
     }
 
+    /**
+     * Qué tan cerca está la fecha límite, solo para órdenes que el técnico aún debe atender:
+     * 'vencida' si ya pasó, 'proxima' si vence hoy o mañana, null en otro caso.
+     */
+    public function vencimiento(): ?string
+    {
+        $porAtender = [EstadoOrden::Pendiente, EstadoOrden::Asignada, EstadoOrden::EnProgreso, EstadoOrden::Rechazada];
+
+        if (! $this->fecha_limite || ! in_array($this->estado, $porAtender, true)) {
+            return null;
+        }
+
+        $fechaLimite = $this->fecha_limite->copy()->startOfDay();
+
+        if ($fechaLimite->lt(today())) {
+            return 'vencida';
+        }
+
+        return $fechaLimite->lte(today()->addDay()) ? 'proxima' : null;
+    }
+
     public function subtipoLabel(): string
     {
         return match ($this->tipo_servicio) {

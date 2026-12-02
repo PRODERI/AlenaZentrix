@@ -13,6 +13,7 @@ use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
+use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -68,48 +69,60 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
                 return $query;
             })
             ->columns([
-                Tables\Columns\TextColumn::make('numero_orden')
-                    ->label('N° Orden')
-                    ->badge()
-                    ->color('primary')
-                    ->searchable()
-                    ->sortable(),
-                Tables\Columns\TextColumn::make('tipo_servicio')
-                    ->label('Servicio')
-                    ->badge()
-                    ->formatStateUsing(fn ($state) => $state instanceof TipoServicio ? $state->label() : $state)
-                    ->color(fn ($state) => $state instanceof TipoServicio ? $state->color() : 'gray'),
-                Tables\Columns\TextColumn::make('contrato')
-                    ->label('Contrato')
-                    ->searchable()
-                    ->visible(fn (): bool => $this->tableColumnHasData('contrato'))
-                    ->placeholder('—'),
-                Tables\Columns\TextColumn::make('cliente')
-                    ->label('Cliente / Referencia')
-                    ->searchable()
-                    ->visible(fn (): bool => $this->tableColumnHasData('cliente'))
-                    ->placeholder('—'),
-                Tables\Columns\TextColumn::make('direccion')
-                    ->label('Dirección')
-                    ->searchable()
-                    ->visible(fn (): bool => $this->tableColumnHasData('direccion'))
-                    ->placeholder('—'),
-                Tables\Columns\TextColumn::make('estado')
-                    ->label('Estado')
-                    ->badge()
-                    ->formatStateUsing(fn ($state) => $state instanceof EstadoOrden ? $state->label() : $state)
-                    ->color(fn ($state) => $state instanceof EstadoOrden ? $state->color() : 'gray'),
-                Tables\Columns\TextColumn::make('prioridad')
-                    ->label('Prioridad')
-                    ->badge()
-                    ->formatStateUsing(fn ($state) => $state instanceof PrioridadOrden ? $state->label() : $state)
-                    ->color(fn ($state) => $state instanceof PrioridadOrden ? $state->color() : 'gray'),
-                Tables\Columns\TextColumn::make('fecha_limite')
-                    ->label('Fecha Límite')
-                    ->date('d/m/Y')
-                    ->sortable()
-                    ->placeholder('—'),
+                Tables\Columns\ViewColumn::make('tarjeta_movil')
+                    ->label('')
+                    ->view('livewire.tecnico.partials.orden-tarjeta-movil'),
+                ...array_map(fn (Tables\Columns\Column $columna): Tables\Columns\Column => $columna->extraCellAttributes(['class' => 'columna-escritorio']), [
+                    Tables\Columns\TextColumn::make('numero_orden')
+                        ->label('N° Orden')
+                        ->badge()
+                        ->color('primary')
+                        ->searchable()
+                        ->sortable(),
+                    Tables\Columns\TextColumn::make('tipo_servicio')
+                        ->label('Servicio')
+                        ->badge()
+                        ->formatStateUsing(fn ($state) => $state instanceof TipoServicio ? $state->label() : $state)
+                        ->color(fn ($state) => $state instanceof TipoServicio ? $state->color() : 'gray'),
+                    Tables\Columns\TextColumn::make('contrato')
+                        ->label('Contrato')
+                        ->searchable()
+                        ->visible(fn (): bool => $this->tableColumnHasData('contrato'))
+                        ->placeholder('—'),
+                    Tables\Columns\TextColumn::make('cliente')
+                        ->label('Cliente / Referencia')
+                        ->searchable()
+                        ->visible(fn (): bool => $this->tableColumnHasData('cliente'))
+                        ->placeholder('—'),
+                    Tables\Columns\TextColumn::make('direccion')
+                        ->label('Dirección')
+                        ->searchable()
+                        ->visible(fn (): bool => $this->tableColumnHasData('direccion'))
+                        ->placeholder('—'),
+                    Tables\Columns\TextColumn::make('estado')
+                        ->label('Estado')
+                        ->badge()
+                        ->formatStateUsing(fn ($state) => $state instanceof EstadoOrden ? $state->label() : $state)
+                        ->color(fn ($state) => $state instanceof EstadoOrden ? $state->color() : 'gray'),
+                    Tables\Columns\TextColumn::make('prioridad')
+                        ->label('Prioridad')
+                        ->badge()
+                        ->formatStateUsing(fn ($state) => $state instanceof PrioridadOrden ? $state->label() : $state)
+                        ->color(fn ($state) => $state instanceof PrioridadOrden ? $state->color() : 'gray'),
+                    Tables\Columns\TextColumn::make('fecha_limite')
+                        ->label('Fecha Límite')
+                        ->date('d/m/Y')
+                        ->sortable()
+                        ->color(fn (OrdenJob $record): ?string => match ($record->vencimiento()) {
+                            'vencida' => 'danger',
+                            'proxima' => 'warning',
+                            default => null,
+                        })
+                        ->weight(fn (OrdenJob $record): ?FontWeight => $record->vencimiento() !== null ? FontWeight::SemiBold : null)
+                        ->placeholder('—'),
+                ]),
             ])
+            ->recordClasses('orden-fila')
             ->headerActions([])
             ->actions(array_map(fn (Action $accion): Action => $this->botonTactil($accion), [
                 Action::make('ver')
