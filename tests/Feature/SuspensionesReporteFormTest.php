@@ -516,6 +516,7 @@ it('muestra los datos y comentarios de la orden en crear y editar', function () 
         ->assertSee('Suspender por mora acumulada')
         ->assertSee('Medidor en patio trasero')
         ->assertSeeHtml('data-test="info-orden-suspension"')
+        ->assertSeeHtml('<span class="block sm:inline" data-test="cliente-encabezado">Maria Perez</span>')
         ->assertSeeInOrder(['Contrato', 'Nombre del Técnico', 'Nombre del Usuario', 'Dirección', 'Barrio / Municipio']);
 
     reportes::create([
@@ -529,6 +530,7 @@ it('muestra los datos y comentarios de la orden en crear y editar', function () 
     Livewire::actingAs($user)
         ->test(ReporteEdit::class, ['orden' => $orden->fresh()])
         ->assertSee('Maria Perez')
+        ->assertSeeHtml('<span class="block sm:inline" data-test="cliente-encabezado">Maria Perez</span>')
         ->assertSee('Suspender por mora acumulada')
         ->assertSee('Medidor en patio trasero');
 });

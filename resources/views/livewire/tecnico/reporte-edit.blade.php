@@ -105,12 +105,13 @@
     @borrador-limpiar.window="discardDraft()">
 
     {{-- Header --}}
-    <div class="flex items-center justify-between">
-        <div>
+    <div class="flex items-start justify-between gap-3 sm:items-center">
+        <div class="min-w-0">
             <flux:heading size="xl">Editar Reporte</flux:heading>
             <flux:text class="mt-1 text-sm">
-                Orden: <span class="font-semibold">{{ $orden->numero_orden }}</span>   @if ($orden->cliente)
-                    —{{ $orden->cliente }}
+                <span class="block sm:inline">Orden: <span class="font-semibold">{{ $orden->numero_orden }}</span></span>
+                @if ($orden->cliente)
+                    <span class="hidden sm:inline">—</span><span class="block sm:inline" data-test="cliente-encabezado">{{ $orden->cliente }}</span>
                 @endif
                 @if ($orden->estado === \App\Enums\EstadoOrden::Rechazada)
                     <flux:badge color="red" class="ml-2">Rechazada</flux:badge>
