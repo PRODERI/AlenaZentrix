@@ -37,13 +37,23 @@ class AsignarAuditoriaSurveyService
     public function __construct(private readonly ConsultaGisContrato $gis) {}
 
     /**
+     * @param  array<int, array{descripcion?: ?string}>  $actividades  actividades que el auditor debe realizar en la visita
+     * @param  ?string  $observaciones  indicaciones para el auditor; se guardan en comentario_usuario
+     *
      * @throws DomainException si el registro ya tiene una auditoría vigente o el auditor no pertenece a la empresa.
      */
-    public function asignar(SurveyRegistro $registro, string $personalsId, ?Carbon $fechaLimite = null): OrdenJob
-    {
+    public function asignar(
+        SurveyRegistro $registro,
+        string $personalsId,
+        ?Carbon $fechaLimite = null,
+        array $actividades = [],
+        ?string $observaciones = null,
+    ): OrdenJob {
         $usuario = $this->datosDelUsuario($registro);
+        $actividades = $this->actividadesLimpias($actividades);
+        $observaciones = filled($observaciones) ? trim($observaciones) : null;
 
-        $orden = DB::transaction(function () use ($registro, $personalsId, $fechaLimite, $usuario): OrdenJob {
+        $orden = DB::transaction(function () use ($registro, $personalsId, $fechaLimite, $usuario, $actividades, $observaciones): OrdenJob {
             $registro = SurveyRegistro::query()->lockForUpdate()->findOrFail($registro->id);
 
             if ($this->tieneAuditoriaVigente($registro)) {
@@ -80,6 +90,8 @@ class AsignarAuditoriaSurveyService
                 'latitud_referencia' => $registro->latitud,
                 'longitud_referencia' => $registro->longitud,
                 'fecha_limite' => $fechaLimite ?? now()->addHours(self::PLAZO_HORAS),
+                'actividades' => $actividades === [] ? null : $actividades,
+                'comentario_usuario' => $observaciones,
             ]);
 
             $registro->update(['estado' => EstadoSurveyRegistro::Asignado]);
@@ -90,6 +102,22 @@ class AsignarAuditoriaSurveyService
         $this->notificarAuditor($orden);
 
         return $orden;
+    }
+
+    /**
+     * Quita las actividades vacías y deja cada una con la forma que usa la orden de trabajo.
+     *
+     * @param  array<int, array{descripcion?: ?string}>  $actividades
+     * @return array<int, array{descripcion: string}>
+     */
+    private function actividadesLimpias(array $actividades): array
+    {
+        return collect($actividades)
+            ->map(fn ($actividad): string => trim((string) (is_array($actividad) ? ($actividad['descripcion'] ?? '') : $actividad)))
+            ->filter()
+            ->map(fn (string $descripcion): array => ['descripcion' => $descripcion])
+            ->values()
+            ->all();
     }
 
     /**

@@ -116,9 +116,8 @@
             @if ($orden->comentario_usuario)
                 <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                    </h3>
-                    Comentarios del Usuario</h3>
-                    <p class="mb-2 font-semibold text-zinc-900 dark:text-white">{{ $orden->comentario_usuario }}</p>
+                        {{ $orden->tipo_auditoria_campo === 'visita_calidad_suspensiones' ? 'Observaciones / indicaciones' : 'Comentarios del Usuario' }}</h3>
+                    <p class="mb-2 whitespace-pre-line font-semibold text-zinc-900 dark:text-white">{{ $orden->comentario_usuario }}</p>
                 </div>
             @endif
 

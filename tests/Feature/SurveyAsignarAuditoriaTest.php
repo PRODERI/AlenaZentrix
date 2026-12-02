@@ -4,6 +4,7 @@ use App\Enums\EstadoOrden;
 use App\Enums\EstadoSurveyRegistro;
 use App\Enums\TipoServicio;
 use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
+use App\Livewire\Tecnico\OrdenShow;
 use App\Models\Company;
 use App\Models\OrdenJob;
 use App\Models\OrigenInformacion;
@@ -125,6 +126,87 @@ test('la acción Asignar de la tabla crea la orden', function () {
 
     expect(OrdenJob::query()->where('survey_registro_id', $registro->id)->count())->toBe(1)
         ->and($registro->fresh()->estado)->toBe(EstadoSurveyRegistro::Asignado);
+});
+
+test('asignar guarda las actividades y las observaciones para el auditor', function () {
+    [, $registro, $auditor] = coordinadorConRegistro();
+
+    $orden = app(AsignarAuditoriaSurveyService::class)->asignar(
+        $registro,
+        $auditor->id,
+        null,
+        [['descripcion' => ' Verificar el sello del medidor '], ['descripcion' => ''], ['descripcion' => 'Tomar foto de la lectura']],
+        '  Llamar al usuario antes de llegar  ',
+    );
+
+    expect($orden->fresh()->actividades)->toBe([
+        ['descripcion' => 'Verificar el sello del medidor'],
+        ['descripcion' => 'Tomar foto de la lectura'],
+    ])->and($orden->fresh()->comentario_usuario)->toBe('Llamar al usuario antes de llegar');
+});
+
+test('sin actividades ni observaciones la orden queda sin ellas', function () {
+    [, $registro, $auditor] = coordinadorConRegistro();
+
+    $orden = app(AsignarAuditoriaSurveyService::class)->asignar($registro, $auditor->id, null, [['descripcion' => '  ']], '   ');
+
+    expect($orden->fresh()->actividades)->toBeNull()
+        ->and($orden->fresh()->comentario_usuario)->toBeNull();
+});
+
+test('la acción Asignar envía las actividades y observaciones a la orden', function () {
+    [$user, $registro, $auditor] = coordinadorConRegistro();
+
+    Livewire::actingAs($user)
+        ->test(SurveyRegistrosIndex::class)
+        ->callTableAction('asignar', $registro, [
+            'personals_id' => $auditor->id,
+            'fecha_limite' => now()->addHours(24)->toDateTimeString(),
+            'actividades' => [['descripcion' => 'Revisar el taponamiento']],
+            'observaciones' => 'El usuario solo atiende en la mañana',
+        ])
+        ->assertHasNoTableActionErrors();
+
+    $orden = OrdenJob::query()->where('survey_registro_id', $registro->id)->sole();
+
+    expect($orden->actividades)->toBe([['descripcion' => 'Revisar el taponamiento']])
+        ->and($orden->comentario_usuario)->toBe('El usuario solo atiende en la mañana');
+});
+
+test('la asignación masiva envía las mismas actividades y observaciones a cada orden', function () {
+    [$user, $registro, $auditor] = coordinadorConRegistro();
+    $otro = SurveyRegistro::factory()->create(['company_id' => $user->company_id, 'orden_trabajo' => '319900001', 'contrato' => '222222']);
+
+    Livewire::actingAs($user)
+        ->test(SurveyRegistrosIndex::class)
+        ->callTableBulkAction('asignar_seleccionados', [$registro, $otro], [
+            'personals_id' => $auditor->id,
+            'fecha_limite' => now()->addHours(24)->toDateTimeString(),
+            'actividades' => [['descripcion' => 'Verificar sello']],
+            'observaciones' => 'Ir con el supervisor',
+        ])
+        ->assertHasNoTableBulkActionErrors();
+
+    $ordenes = OrdenJob::query()->whereIn('survey_registro_id', [$registro->id, $otro->id])->get();
+
+    expect($ordenes)->toHaveCount(2)
+        ->and($ordenes->pluck('comentario_usuario')->unique()->all())->toBe(['Ir con el supervisor'])
+        ->and($ordenes->first()->actividades)->toBe([['descripcion' => 'Verificar sello']]);
+});
+
+test('el auditor ve las actividades y las observaciones en la orden', function () {
+    [$user, $registro, $auditor] = coordinadorConRegistro();
+    $orden = app(AsignarAuditoriaSurveyService::class)->asignar(
+        $registro, $auditor->id, null, [['descripcion' => 'Revisar el taponamiento']], 'Llamar antes de llegar',
+    );
+
+    Livewire::actingAs($user)
+        ->test(OrdenShow::class, ['orden' => $orden])
+        ->assertSee('Actividades a Realizar')
+        ->assertSee('Revisar el taponamiento')
+        ->assertSee('Observaciones / indicaciones')
+        ->assertSee('Llamar antes de llegar')
+        ->assertDontSee('Comentarios del Usuario');
 });
 
 test('la acción Asignar no aparece para un registro ya asignado', function () {

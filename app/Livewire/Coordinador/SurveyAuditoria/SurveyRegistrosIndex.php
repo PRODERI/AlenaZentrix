@@ -609,6 +609,24 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                 ->helperText('Por defecto, 48 horas desde la asignación.')
                 ->default(fn () => now()->addHours(AsignarAuditoriaSurveyService::PLAZO_HORAS))
                 ->required(),
+            Forms\Components\Repeater::make('actividades')
+                ->label('Actividades a realizar')
+                ->schema([
+                    Forms\Components\Textarea::make('descripcion')
+                        ->label('Actividad')
+                        ->autosize()
+                        ->placeholder('Describe la actividad que debe hacer el auditor en la visita...')
+                        ->maxLength(1000)
+                        ->required(),
+                ])
+                ->defaultItems(0)
+                ->collapsible()
+                ->addActionLabel('Agregar actividad'),
+            Forms\Components\Textarea::make('observaciones')
+                ->label('Observaciones / indicaciones')
+                ->helperText('El auditor las verá en la orden, además de los datos del Survey.')
+                ->rows(3)
+                ->maxLength(2000),
         ];
     }
 
@@ -626,7 +644,13 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
 
         foreach ($registros as $registro) {
             try {
-                $servicio->asignar($registro, $data['personals_id'], Carbon::parse($data['fecha_limite']));
+                $servicio->asignar(
+                    $registro,
+                    $data['personals_id'],
+                    Carbon::parse($data['fecha_limite']),
+                    $data['actividades'] ?? [],
+                    $data['observaciones'] ?? null,
+                );
                 $asignados++;
             } catch (DomainException $e) {
                 $omitidos[] = "OT {$registro->orden_trabajo}: {$e->getMessage()}";
