@@ -635,3 +635,11 @@ it('el formulario del auditor no pide la foto del IVT', function () {
         ->fillForm(['predio_verificado' => 1, 'suspension_ejecutada' => 1])
         ->assertDontSee('IVT');
 });
+
+it('el formulario del auditor no pide URLs de evidencia', function () {
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
+        ->assertDontSee('URLs de evidencia');
+});
