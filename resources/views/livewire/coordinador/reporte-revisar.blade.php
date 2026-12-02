@@ -575,7 +575,9 @@
                     @include('livewire.coordinador.partials.comparacion-suspension', ['comparacion' => $datosServicio['comparacion'], 'resultado' => $datosServicio['resultado_comparacion'] ?? null])
                 @endif
 
-                @if ($datosServicio['es_suspensiones'] ?? false)
+                @if (($datosServicio['es_suspensiones'] ?? false) && ($datosServicio['formato_nuevo'] ?? false))
+                    @include('livewire.coordinador.partials.verificacion-campo', ['datosServicio' => $datosServicio, 'fotos' => $fotosVerificacion])
+                @elseif ($datosServicio['es_suspensiones'] ?? false)
                     <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
                         <h3 class="mb-4 border-b border-zinc-100 pb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">Suspensión</h3>
                         <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">

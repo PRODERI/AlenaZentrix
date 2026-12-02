@@ -15,6 +15,7 @@ use App\Models\ResultadoReporte;
 use App\Models\TipoAnomalia;
 use App\Models\TipoComercio;
 use App\Models\TipologiaOrden;
+use App\Services\survey123\VerificacionCampoSuspension;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -486,6 +487,40 @@ class InformesIndex extends Component
         return $nombres === [] ? '—' : implode(', ', $nombres);
     }
 
+    /**
+     * Columnas de la verificación en campo de Suspensiones; vacías ("—") en los reportes del formulario anterior.
+     *
+     * @return array<int, array{label: string, value: \Closure}>
+     */
+    private function columnasVerificacionCampo(\Closure $yesNo, \Closure $dato): array
+    {
+        $siNo = fn (string $key) => fn ($reporte) => $yesNo(VerificacionCampoSuspension::booleano($reporte?->datos_servicio[$key] ?? null));
+        $opcion = fn (string $key, array $opciones) => fn ($reporte) => $opciones[$reporte?->datos_servicio[$key] ?? ''] ?? '—';
+        $fotos = fn (string $key) => fn ($reporte) => (string) count((array) ($reporte?->datos_servicio[$key] ?? []));
+
+        return [
+            ['label' => '¿Se verificó el predio?', 'value' => $siNo('predio_verificado')],
+            ['label' => 'Motivo sin verificar', 'value' => $opcion('motivo_no_verificado', VerificacionCampoSuspension::MOTIVOS_NO_VERIFICADO)],
+            ['label' => 'Detalle sin verificar', 'value' => $dato('detalle_no_verificado')],
+            ['label' => 'Hallazgo (no suspendido)', 'value' => $opcion('hallazgo_no_suspendido', VerificacionCampoSuspension::HALLAZGOS_NO_SUSPENDIDO)],
+            ['label' => 'Detalle del hallazgo', 'value' => $dato('detalle_hallazgo')],
+            ['label' => '¿Era posible ejecutar?', 'value' => $siNo('era_posible_ejecutar')],
+            ['label' => 'Explicación (posible ejecutar)', 'value' => $dato('detalle_posible_ejecutar')],
+            ['label' => '¿Fuga de gas?', 'value' => $siNo('hay_fuga_gas')],
+            ['label' => 'Medición de la fuga', 'value' => $dato('medicion_fuga')],
+            ['label' => '¿Acceso al medidor?', 'value' => $siNo('acceso_medidor')],
+            ['label' => 'Serie medidor encontrada', 'value' => $dato('serie_medidor')],
+            ['label' => 'Estado de los sellos', 'value' => $opcion('estado_sellos', VerificacionCampoSuspension::ESTADOS_SELLOS)],
+            ['label' => '¿Quién atendió?', 'value' => $opcion('quien_atiende', VerificacionCampoSuspension::QUIEN_ATIENDE)],
+            ['label' => '¿Se habló con el usuario?', 'value' => $siNo('hablo_con_usuario')],
+            ['label' => '¿Confirma visita del técnico?', 'value' => $opcion('confirma_visita_tecnico', VerificacionCampoSuspension::SI_NO_NO_SABE)],
+            ['label' => '¿Le dejaron aviso?', 'value' => $opcion('dejaron_aviso', VerificacionCampoSuspension::SI_NO_NO_SABE)],
+            ['label' => 'Motivo sin entrevista', 'value' => $opcion('motivo_sin_entrevista', VerificacionCampoSuspension::MOTIVOS_SIN_ENTREVISTA)],
+            ['label' => 'N° fotos lectura', 'value' => $fotos('fotos_lectura')],
+            ['label' => 'N° fotos sonda/CAPS', 'value' => $fotos('fotos_dispositivo')],
+        ];
+    }
+
     /** @return array<int, array{label: string, value: \Closure(mixed $reporte, ?OrdenJob $orden=): string}> */
     private function columnasAuditoriaCampo(): array
     {
@@ -549,6 +584,7 @@ class InformesIndex extends Component
                 ['label' => 'Justificación no ejecución', 'value' => $dato('justificacion_no_ejecucion')],
                 ['label' => 'N° fotos medidor', 'value' => fn ($reporte) => (string) count((array) ($reporte?->datos_servicio['fotos_medidor'] ?? []))],
                 ['label' => 'N° fotos no ejecución', 'value' => fn ($reporte) => (string) count((array) ($reporte?->datos_servicio['fotos_no_ejecucion'] ?? []))],
+                ...$this->columnasVerificacionCampo($yesNo, $dato),
             ];
         }
 

@@ -48,39 +48,72 @@ function suspensionesContexto(EstadoOrden $estado = EstadoOrden::EnProgreso): ar
     return [$user, $orden];
 }
 
+/** Vincula la orden a un registro de Survey123 con lo que reportó el técnico. */
+function conRegistroDelTecnico(OrdenJob $orden, array $registro): OrdenJob
+{
+    $survey = SurveyRegistro::factory()->create($registro + ['company_id' => $orden->company_id]);
+    $orden->forceFill(['survey_registro_id' => $survey->id])->save();
+
+    return $orden->fresh();
+}
+
 /** @return array<int, string> */
-function fotosSuspensiones(string $prefijo, int $cantidad = 3): array
+function fotosSuspensiones(string $prefijo, int $cantidad = 1): array
 {
     return collect(range(1, $cantidad))->map(fn (int $i) => "reportes/OT/{$prefijo}-{$i}.jpg")->all();
 }
 
-/** @return array<string, mixed> */
-function camposEjecutada(array $extra = []): array
+/** Predio verificado, servicio suspendido y medidor revisado. @return array<string, mixed> */
+function camposSuspendido(array $extra = []): array
 {
     return [
         'categoria_campo' => 'residencial',
+        'predio_verificado' => 1,
         'suspension_ejecutada' => 1,
+        'hay_fuga_gas' => 0,
+        'acceso_medidor' => 1,
         'lectura_medidor' => '123.45',
+        'estado_sellos' => 'integros',
         'anomalias_medidor' => [],
         'condicion_sellos' => 'Buenos',
         'elementos_rotos' => 'Ninguno',
-        'fotos_fachada' => fotosSuspensiones('f'),
+        'quien_atiende' => 'nadie',
+        'fotos_fachada' => fotosSuspensiones('f', 2),
+        'fotos_lectura' => fotosSuspensiones('l'),
         'fotos_suspension' => fotosSuspensiones('s'),
-        'fotos_medidor' => fotosSuspensiones('m', 1),
+        'fotos_medidor' => fotosSuspensiones('m'),
+        ...$extra,
+    ];
+}
+
+/** Predio verificado y servicio sin suspender. @return array<string, mixed> */
+function camposNoSuspendido(array $extra = []): array
+{
+    return [
+        'categoria_campo' => 'industrial',
+        'predio_verificado' => 1,
+        'suspension_ejecutada' => 0,
+        'hallazgo_no_suspendido' => 'reconectado',
+        'detalle_hallazgo' => 'Retiraron el tapón',
+        'hay_fuga_gas' => 0,
+        'acceso_medidor' => 0,
+        'quien_atiende' => 'nadie',
+        'fotos_fachada' => fotosSuspensiones('f'),
+        'fotos_no_ejecucion' => fotosSuspensiones('n'),
         ...$extra,
     ];
 }
 
 /** @return array<string, mixed> */
-function camposNoEjecutada(array $extra = []): array
+function camposNoVerificado(array $extra = []): array
 {
     return [
-        'categoria_campo' => 'industrial',
-        'suspension_ejecutada' => 0,
-        'motivo_no_ejecucion' => 'predio_cerrado',
-        'justificacion_no_ejecucion' => 'Nadie atendio',
+        'categoria_campo' => 'comercial',
+        'predio_verificado' => 0,
+        'motivo_no_verificado' => 'predio_cerrado',
+        'detalle_no_verificado' => 'Nadie atendió en dos intentos',
         'fotos_fachada' => fotosSuspensiones('f'),
-        'fotos_no_ejecucion' => fotosSuspensiones('n', 1),
+        'fotos_no_ejecucion' => fotosSuspensiones('n'),
         ...$extra,
     ];
 }
@@ -94,58 +127,60 @@ function crearSuspension(User $user, OrdenJob $orden, array $estado): void
         ->assertHasNoFormErrors();
 }
 
-it('crea un reporte ejecutado con sonda y exige las series', function () {
+function datosDelReporte(OrdenJob $orden): array
+{
+    return reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
+}
+
+it('crea un reporte con el servicio suspendido con sonda y exige las series y su foto', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
-    $base = camposEjecutada(['metodo_suspension' => 'sonda_ips', 'observaciones' => 'Sin novedad']);
+    $base = camposSuspendido(['metodo_suspension' => 'sonda_ips', 'observaciones' => 'Sin novedad']);
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden])
         ->fillForm($base)
         ->call('submit')
-        ->assertHasFormErrors(['serie_sonda' => 'required', 'serie_caps' => 'required']);
+        ->assertHasFormErrors(['serie_sonda' => 'required', 'serie_caps' => 'required', 'fotos_dispositivo' => 'required']);
 
-    crearSuspension($user, $orden, [...$base, 'serie_sonda' => '12345', 'serie_caps' => '67890']);
+    crearSuspension($user, $orden, [...$base, 'serie_sonda' => '12345', 'serie_caps' => '67890', 'fotos_dispositivo' => fotosSuspensiones('d')]);
 
     $reporte = reportes::where('orden_job_id', $orden->id)->firstOrFail();
     $datos = $reporte->datos_servicio;
 
-    expect($datos['suspension_ejecutada'])->toBeTrue()
+    expect($datos['predio_verificado'])->toBeTrue()
+        ->and($datos['suspension_ejecutada'])->toBeTrue()
         ->and($datos['metodo_suspension'])->toBe('sonda_ips')
         ->and($datos['serie_sonda'])->toBe('12345')
         ->and($datos['serie_caps'])->toBe('67890')
         ->and($datos['lectura_medidor'])->toBe('123.45')
-        ->and($datos['anomalias_medidor'] ?? [])->toBe([])
-        ->and($datos['condicion_sellos'])->toBe('Buenos')
-        ->and($datos['elementos_rotos'])->toBe('Ninguno')
-        ->and($datos['fotos_fachada'])->toHaveCount(3)
-        ->and($datos['fotos_suspension'])->toHaveCount(3)
-        ->and($datos['fotos_medidor'])->toHaveCount(1)
-        ->and($datos)->not->toHaveKey('motivo_no_ejecucion')
+        ->and($datos['estado_sellos'])->toBe('integros')
+        ->and($datos['hay_fuga_gas'])->toBeFalse()
+        ->and($datos['fotos_fachada'])->toHaveCount(2)
+        ->and($datos['fotos_lectura'])->toHaveCount(1)
+        ->and($datos['fotos_dispositivo'])->toHaveCount(1)
+        ->and($datos)->not->toHaveKey('hallazgo_no_suspendido')
+        ->and($datos)->not->toHaveKey('motivo_no_verificado')
         ->and($datos)->not->toHaveKey('fotos_no_ejecucion')
-        ->and($datos)->not->toHaveKey('firma_usuario')
+        ->and($datos)->not->toHaveKey('hablo_con_usuario')
         ->and($reporte->observaciones)->toBe('Sin novedad')
-        ->and($reporte->imagenes)->toBeNull()
         ->and($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision);
 });
 
-it('crea un reporte con taponamiento sin requerir series', function () {
+it('con taponamiento no pide series ni fotos de la sonda', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
-    crearSuspension($user, $orden, camposEjecutada([
-        'metodo_suspension' => 'taponamiento_acometida',
-        'fotos_suspension' => fotosSuspensiones('s', 4),
-    ]));
+    crearSuspension($user, $orden, camposSuspendido(['metodo_suspension' => 'taponamiento_acometida']));
 
-    $datos = reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
+    $datos = datosDelReporte($orden);
 
     expect($datos['metodo_suspension'])->toBe('taponamiento_acometida')
         ->and($datos)->not->toHaveKey('serie_sonda')
-        ->and($datos['fotos_suspension'])->toHaveCount(4);
+        ->and($datos)->not->toHaveKey('fotos_dispositivo');
 });
 
-it('exige los campos del medidor cuando la suspension se ejecuto', function () {
+it('con acceso al medidor exige la lectura, los sellos y la foto de la lectura', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
@@ -153,81 +188,189 @@ it('exige los campos del medidor cuando la suspension se ejecuto', function () {
         ->test(ReporteCreate::class, ['orden' => $orden])
         ->fillForm([
             'categoria_campo' => 'comercial',
+            'predio_verificado' => 1,
             'suspension_ejecutada' => 1,
             'metodo_suspension' => 'taponamiento_acometida',
+            'hay_fuga_gas' => 0,
+            'acceso_medidor' => 1,
+            'quien_atiende' => 'nadie',
             'fotos_fachada' => fotosSuspensiones('f'),
         ])
         ->call('submit')
         ->assertHasFormErrors([
             'lectura_medidor' => 'required',
+            'estado_sellos' => 'required',
+            'fotos_lectura' => 'required',
             'fotos_suspension' => 'required',
-            'fotos_medidor' => 'required',
         ]);
 });
 
-it('exige motivo, justificacion y fotos cuando no se ejecuto y no guarda campos de la otra rama', function () {
+it('sin acceso al medidor no pide lectura y no guarda datos del medidor', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
-    Livewire::actingAs($user)
-        ->test(ReporteCreate::class, ['orden' => $orden])
-        ->fillForm([
-            'categoria_campo' => 'industrial',
-            'suspension_ejecutada' => 0,
-            'fotos_fachada' => fotosSuspensiones('f'),
-        ])
-        ->call('submit')
-        ->assertHasFormErrors([
-            'motivo_no_ejecucion' => 'required',
-            'justificacion_no_ejecucion' => 'required',
-            'fotos_no_ejecucion' => 'required',
-        ]);
+    crearSuspension($user, $orden, camposSuspendido([
+        'metodo_suspension' => 'taponamiento_acometida',
+        'acceso_medidor' => 0,
+        'lectura_medidor' => null,
+    ]));
 
-    crearSuspension($user, $orden, camposNoEjecutada());
+    $datos = datosDelReporte($orden);
 
-    $datos = reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
-
-    expect($datos['suspension_ejecutada'])->toBeFalse()
-        ->and($datos['motivo_no_ejecucion'])->toBe('predio_cerrado')
-        ->and($datos['justificacion_no_ejecucion'])->toBe('Nadie atendio')
-        ->and($datos['fotos_no_ejecucion'])->toHaveCount(1)
-        ->and($datos)->not->toHaveKey('metodo_suspension')
+    expect($datos['acceso_medidor'])->toBeFalse()
         ->and($datos)->not->toHaveKey('lectura_medidor')
-        ->and($datos)->not->toHaveKey('fotos_suspension')
+        ->and($datos)->not->toHaveKey('estado_sellos')
+        ->and($datos)->not->toHaveKey('fotos_lectura')
         ->and($datos)->not->toHaveKey('fotos_medidor');
 });
 
-it('descarta los valores de la rama no aplicable al cambiar de Si a No', function () {
-    Mail::fake();
-    [$user, $orden] = suspensionesContexto();
-
-    crearSuspension($user, $orden, [
-        ...camposEjecutada(['metodo_suspension' => 'taponamiento_acometida']),
-        ...camposNoEjecutada(),
-    ]);
-
-    $datos = reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
-
-    expect($datos['suspension_ejecutada'])->toBeFalse()
-        ->and($datos)->not->toHaveKey('lectura_medidor')
-        ->and($datos)->not->toHaveKey('fotos_medidor')
-        ->and($datos)->not->toHaveKey('metodo_suspension')
-        ->and($datos)->toHaveKey('motivo_no_ejecucion');
-});
-
-it('exige minimo 3 fotos de fachada y de suspension', function () {
+it('si no pudo verificar el predio exige motivo, detalle y evidencia, y no guarda las demás respuestas', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden])
-        ->fillForm(camposEjecutada([
-            'metodo_suspension' => 'taponamiento_multifamiliar',
-            'fotos_fachada' => fotosSuspensiones('f', 2),
-            'fotos_suspension' => fotosSuspensiones('s', 2),
-        ]))
+        ->fillForm(['categoria_campo' => 'comercial', 'predio_verificado' => 0, 'fotos_fachada' => fotosSuspensiones('f')])
         ->call('submit')
-        ->assertHasFormErrors(['fotos_fachada' => 'min', 'fotos_suspension' => 'min']);
+        ->assertHasFormErrors([
+            'motivo_no_verificado' => 'required',
+            'detalle_no_verificado' => 'required',
+            'fotos_no_ejecucion' => 'required',
+        ]);
+
+    crearSuspension($user, $orden, [...camposSuspendido(['metodo_suspension' => 'taponamiento_acometida']), ...camposNoVerificado()]);
+
+    $datos = datosDelReporte($orden);
+
+    expect($datos['predio_verificado'])->toBeFalse()
+        ->and($datos['motivo_no_verificado'])->toBe('predio_cerrado')
+        ->and($datos['fotos_no_ejecucion'])->toHaveCount(1)
+        ->and($datos)->not->toHaveKey('suspension_ejecutada')
+        ->and($datos)->not->toHaveKey('lectura_medidor')
+        ->and($datos)->not->toHaveKey('quien_atiende')
+        ->and($datos)->not->toHaveKey('fotos_suspension');
+});
+
+it('si el servicio no está suspendido exige qué encontró y la evidencia', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm(camposNoSuspendido(['hallazgo_no_suspendido' => null, 'detalle_hallazgo' => null, 'fotos_no_ejecucion' => []]))
+        ->call('submit')
+        ->assertHasFormErrors([
+            'hallazgo_no_suspendido' => 'required',
+            'detalle_hallazgo' => 'required',
+            'fotos_no_ejecucion' => 'required',
+        ]);
+
+    crearSuspension($user, $orden, camposNoSuspendido());
+
+    $datos = datosDelReporte($orden);
+
+    expect($datos['suspension_ejecutada'])->toBeFalse()
+        ->and($datos['hallazgo_no_suspendido'])->toBe('reconectado')
+        ->and($datos)->not->toHaveKey('metodo_suspension')
+        ->and($datos)->not->toHaveKey('fotos_suspension')
+        ->and($datos)->not->toHaveKey('era_posible_ejecutar');
+});
+
+it('cuando el técnico reportó que no ejecutó, muestra su motivo y pregunta si era posible ejecutarla', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+    $orden = conRegistroDelTecnico($orden, [
+        'suspension_ejecutada' => false,
+        'motivo_no_ejecucion' => 'redes_terraza',
+        'justificacion' => 'Las redes van por la terraza',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->assertSee('Redes por terraza')
+        ->assertSee('Las redes van por la terraza')
+        ->fillForm(camposNoSuspendido(['hallazgo_no_suspendido' => null, 'detalle_hallazgo' => null]))
+        ->call('submit')
+        ->assertHasFormErrors(['era_posible_ejecutar' => 'required', 'detalle_posible_ejecutar' => 'required'])
+        ->assertHasNoFormErrors(['hallazgo_no_suspendido']);
+
+    crearSuspension($user, $orden, camposNoSuspendido([
+        'era_posible_ejecutar' => 1,
+        'detalle_posible_ejecutar' => 'El medidor está en la fachada',
+    ]));
+
+    $datos = datosDelReporte($orden);
+
+    expect($datos['era_posible_ejecutar'])->toBeTrue()
+        ->and($datos['detalle_posible_ejecutar'])->toBe('El medidor está en la fachada')
+        ->and($datos)->not->toHaveKey('hallazgo_no_suspendido');
+});
+
+it('la entrevista al usuario es opcional y respeta cuando no fue posible hablar', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm(camposSuspendido(['metodo_suspension' => 'taponamiento_acometida', 'quien_atiende' => 'titular', 'hablo_con_usuario' => 0]))
+        ->call('submit')
+        ->assertHasFormErrors(['motivo_sin_entrevista' => 'required']);
+
+    crearSuspension($user, $orden, camposSuspendido([
+        'metodo_suspension' => 'taponamiento_acometida',
+        'quien_atiende' => 'titular',
+        'hablo_con_usuario' => 0,
+        'motivo_sin_entrevista' => 'hostil',
+        'confirma_visita_tecnico' => 'si',
+    ]));
+
+    $datos = datosDelReporte($orden);
+
+    expect($datos['motivo_sin_entrevista'])->toBe('hostil')
+        ->and($datos)->not->toHaveKey('confirma_visita_tecnico');
+
+    [$user2, $orden2] = suspensionesContexto();
+    crearSuspension($user2, $orden2, camposSuspendido([
+        'metodo_suspension' => 'taponamiento_acometida',
+        'quien_atiende' => 'familiar',
+        'hablo_con_usuario' => 1,
+        'confirma_visita_tecnico' => 'no',
+    ]));
+
+    $datos2 = datosDelReporte($orden2);
+
+    expect($datos2['confirma_visita_tecnico'])->toBe('no')
+        ->and($datos2['dejaron_aviso'] ?? null)->toBeNull()
+        ->and($datos2)->not->toHaveKey('motivo_sin_entrevista');
+});
+
+it('guarda la medición de la fuga solo si hay fuga', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+
+    crearSuspension($user, $orden, camposSuspendido([
+        'metodo_suspension' => 'taponamiento_acometida',
+        'hay_fuga_gas' => 1,
+        'medicion_fuga' => '40 ppm',
+    ]));
+
+    expect(datosDelReporte($orden)['medicion_fuga'])->toBe('40 ppm');
+
+    [$user2, $orden2] = suspensionesContexto();
+    crearSuspension($user2, $orden2, camposSuspendido(['metodo_suspension' => 'taponamiento_acometida', 'medicion_fuga' => '40 ppm']));
+
+    expect(datosDelReporte($orden2))->not->toHaveKey('medicion_fuga');
+});
+
+it('pide al menos una foto de la fachada', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm(camposSuspendido(['metodo_suspension' => 'taponamiento_multifamiliar', 'fotos_fachada' => []]))
+        ->call('submit')
+        ->assertHasFormErrors(['fotos_fachada' => 'required']);
 
     expect(reportes::where('orden_job_id', $orden->id)->exists())->toBeFalse();
 });
@@ -236,19 +379,21 @@ it('descarta referencias temporales de livewire en todos los grupos de fotos', f
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
-    crearSuspension($user, $orden, camposEjecutada([
+    crearSuspension($user, $orden, camposSuspendido([
         'metodo_suspension' => 'taponamiento_acometida',
-        'fotos_fachada' => [...fotosSuspensiones('f'), 'livewire-file:abc'],
-        'fotos_medidor' => [...fotosSuspensiones('m', 1), 'livewire-file:def'],
+        'fotos_fachada' => [...fotosSuspensiones('f', 2), 'livewire-file:abc'],
+        'fotos_lectura' => [...fotosSuspensiones('l'), 'livewire-file:ghi'],
+        'fotos_medidor' => [...fotosSuspensiones('m'), 'livewire-file:def'],
     ]));
 
-    $datos = reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
+    $datos = datosDelReporte($orden);
 
-    expect($datos['fotos_fachada'])->toBe(fotosSuspensiones('f'))
-        ->and($datos['fotos_medidor'])->toBe(fotosSuspensiones('m', 1));
+    expect($datos['fotos_fachada'])->toBe(fotosSuspensiones('f', 2))
+        ->and($datos['fotos_lectura'])->toBe(fotosSuspensiones('l'))
+        ->and($datos['fotos_medidor'])->toBe(fotosSuspensiones('m'));
 });
 
-it('edita un reporte cargando el estado guardado, cambia de Si a No y limpia la rama anterior', function () {
+it('edita un reporte cargando el estado guardado y limpia lo que deja de aplicar', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto(EstadoOrden::Rechazada);
 
@@ -257,9 +402,7 @@ it('edita un reporte cargando el estado guardado, cambia de Si a No y limpia la 
         'personals_id' => $user->personals_id,
         'numero_orden' => $orden->numero_orden,
         'requiere_correccion' => true,
-        'datos_servicio' => [
-            ...camposEjecutada(['suspension_ejecutada' => true, 'metodo_suspension' => 'sonda_cts', 'serie_sonda' => '111', 'serie_caps' => '222']),
-        ],
+        'datos_servicio' => camposSuspendido(['predio_verificado' => true, 'suspension_ejecutada' => true, 'metodo_suspension' => 'sonda_cts', 'serie_sonda' => '111', 'serie_caps' => '222']),
     ]);
 
     Livewire::actingAs($user)
@@ -270,8 +413,8 @@ it('edita un reporte cargando el estado guardado, cambia de Si a No y limpia la 
         ->assertSet('data.lectura_medidor', '123.45')
         ->fillForm([
             'suspension_ejecutada' => 0,
-            'motivo_no_ejecucion' => 'usuario_impide',
-            'justificacion_no_ejecucion' => 'No dejo pasar',
+            'hallazgo_no_suspendido' => 'nunca_suspendido',
+            'detalle_hallazgo' => 'No hay sonda',
             'fotos_no_ejecucion' => fotosSuspensiones('n', 2),
             'observaciones' => 'Corregido',
         ])
@@ -283,13 +426,12 @@ it('edita un reporte cargando el estado guardado, cambia de Si a No y limpia la 
 
     expect($reporte->requiere_correccion)->toBeFalse()
         ->and($datos['suspension_ejecutada'])->toBeFalse()
-        ->and($datos['motivo_no_ejecucion'])->toBe('usuario_impide')
+        ->and($datos['hallazgo_no_suspendido'])->toBe('nunca_suspendido')
         ->and($datos['fotos_no_ejecucion'])->toHaveCount(2)
-        ->and($datos['fotos_fachada'])->toHaveCount(3)
+        ->and($datos['lectura_medidor'])->toBe('123.45')
         ->and($datos)->not->toHaveKey('metodo_suspension')
         ->and($datos)->not->toHaveKey('serie_sonda')
         ->and($datos)->not->toHaveKey('fotos_suspension')
-        ->and($datos)->not->toHaveKey('fotos_medidor')
         ->and($reporte->observaciones)->toBe('Corregido')
         ->and($orden->fresh()->estado)->toBe(EstadoOrden::EnRevision);
 });
@@ -301,25 +443,22 @@ it('no muestra la lectura de referencia al auditor y guarda aunque la lectura re
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
-        ->fillForm(camposEjecutada(['metodo_suspension' => 'taponamiento_acometida']))
+        ->fillForm(camposSuspendido(['metodo_suspension' => 'taponamiento_acometida']))
         ->assertDontSee('Lectura de referencia')
         ->assertDontSee('987.65')
         ->call('submit')
         ->assertHasNoFormErrors();
 
-    $datos = reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
-
-    expect($datos['lectura_medidor'])->toBe('123.45')
-        ->and($datos)->not->toHaveKey('lectura_referencia_display');
+    expect(datosDelReporte($orden)['lectura_medidor'])->toBe('123.45');
 });
 
-it('no muestra ni la serie de referencia del medidor al auditor', function () {
+it('no muestra la serie de referencia del medidor al auditor', function () {
     [$user, $orden] = suspensionesContexto();
     $orden->forceFill(['serie_medidor_referencia' => '981797'])->save();
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
-        ->fillForm(['suspension_ejecutada' => 1])
+        ->fillForm(['predio_verificado' => 1, 'acceso_medidor' => 1])
         ->assertSee('Serie del medidor encontrado')
         ->assertDontSee('981797');
 });
@@ -339,15 +478,16 @@ it('muestra los datos y comentarios de la orden en crear y editar', function () 
         ->assertSee('Maria Perez')
         ->assertSee('Calle 10 # 5-20')
         ->assertSee('Villa Sol')
+        ->assertSee('Observaciones / indicaciones del coordinador')
         ->assertSee('Suspender por mora acumulada')
         ->assertSee('Medidor en patio trasero');
 
-    $reporte = reportes::create([
+    reportes::create([
         'orden_job_id' => $orden->id,
         'personals_id' => $user->personals_id,
         'numero_orden' => $orden->numero_orden,
         'requiere_correccion' => true,
-        'datos_servicio' => ['categoria_campo' => 'residencial', 'suspension_ejecutada' => false],
+        'datos_servicio' => ['categoria_campo' => 'residencial', 'predio_verificado' => false],
     ]);
 
     Livewire::actingAs($user)
@@ -357,23 +497,41 @@ it('muestra los datos y comentarios de la orden en crear y editar', function () 
         ->assertSee('Medidor en patio trasero');
 });
 
-it('guarda sin anomalias, sellos ni elementos rotos tanto en Si como en No', function () {
+it('muestra las actividades asignadas y guarda lo que respondió el auditor', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
+    $orden->forceFill(['actividades' => [['descripcion' => 'Verificar el sello del medidor']]])->save();
 
-    $sinEstado = fn (array $campos): array => collect($campos)
-        ->except(['anomalias_medidor', 'condicion_sellos', 'elementos_rotos'])
-        ->all();
+    $formulario = Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
+        ->assertSee('Actividades asignadas')
+        ->assertSee('Lo que hiciste o encontraste');
 
-    crearSuspension($user, $orden, $sinEstado(camposEjecutada(['metodo_suspension' => 'taponamiento_acometida'])));
-    [$user2, $orden2] = suspensionesContexto();
-    crearSuspension($user2, $orden2, camposNoEjecutada());
+    expect(collect($formulario->get('data.actividades'))->first()['descripcion_orden'])->toBe('Verificar el sello del medidor');
 
-    expect(reportes::where('orden_job_id', $orden->id)->exists())->toBeTrue()
-        ->and(reportes::where('orden_job_id', $orden2->id)->exists())->toBeTrue();
+    $formulario
+        ->fillForm([
+            ...camposSuspendido(['metodo_suspension' => 'taponamiento_acometida']),
+            'actividades' => [['descripcion_orden' => 'Verificar el sello del medidor', 'actividades' => 'El sello está completo']],
+        ])
+        ->call('submit')
+        ->assertHasNoFormErrors();
+
+    $actividad = collect(reportes::where('orden_job_id', $orden->id)->firstOrFail()->actividades)->first();
+
+    expect($actividad['actividades'])->toBe('El sello está completo')
+        ->and($actividad['descripcion_orden'])->toBe('Verificar el sello del medidor');
 });
 
-it('conserva anomalias, sellos y elementos rotos cuando no se ejecuto', function () {
+it('sin actividades asignadas no muestra esa sección', function () {
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->assertDontSee('Actividades asignadas');
+});
+
+it('conserva anomalías, sellos y elementos rotos con acceso al medidor', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
@@ -382,33 +540,38 @@ it('conserva anomalias, sellos y elementos rotos cuando no se ejecuto', function
         TipoAnomalia::create(['nombre' => 'Sello violado', 'activo' => true, 'company_id' => $user->company_id])->id,
     ];
 
-    crearSuspension($user, $orden, camposNoEjecutada([
+    crearSuspension($user, $orden, camposNoSuspendido([
+        'acceso_medidor' => 1,
+        'lectura_medidor' => '55',
+        'estado_sellos' => 'rotos',
         'anomalias_medidor' => $anomalias,
         'condicion_sellos' => 'Violados',
         'elementos_rotos' => 'Regulador',
-        'lectura_medidor' => '55',
+        'fotos_lectura' => fotosSuspensiones('l'),
     ]));
 
-    $datos = reportes::where('orden_job_id', $orden->id)->firstOrFail()->datos_servicio;
+    $datos = datosDelReporte($orden);
 
     expect($datos['anomalias_medidor'])->toBe($anomalias)
+        ->and($datos['estado_sellos'])->toBe('rotos')
         ->and($datos['condicion_sellos'])->toBe('Violados')
         ->and($datos['elementos_rotos'])->toBe('Regulador')
-        ->and($datos)->not->toHaveKey('lectura_medidor');
+        ->and($datos['lectura_medidor'])->toBe('55');
 });
 
-it('el select de anomalias solo ofrece las del catalogo activas', function () {
+it('el select de anomalías solo ofrece las del catálogo activas', function () {
     [$user, $orden] = suspensionesContexto();
-    $activa = TipoAnomalia::create(['nombre' => 'Activa X', 'activo' => true, 'company_id' => $user->company_id]);
-    $inactiva = TipoAnomalia::create(['nombre' => 'Inactiva X', 'activo' => false, 'company_id' => $user->company_id]);
+    TipoAnomalia::create(['nombre' => 'Activa X', 'activo' => true, 'company_id' => $user->company_id]);
+    TipoAnomalia::create(['nombre' => 'Inactiva X', 'activo' => false, 'company_id' => $user->company_id]);
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm(['predio_verificado' => 1, 'acceso_medidor' => 1])
         ->assertSee('Activa X')
         ->assertDontSee('Inactiva X');
 });
 
-it('edita guardando y cargando el array de anomalias', function () {
+it('edita guardando y cargando el array de anomalías', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto(EstadoOrden::Rechazada);
     $a = TipoAnomalia::create(['nombre' => 'Anom A', 'activo' => true, 'company_id' => $user->company_id])->id;
@@ -419,7 +582,7 @@ it('edita guardando y cargando el array de anomalias', function () {
         'personals_id' => $user->personals_id,
         'numero_orden' => $orden->numero_orden,
         'requiere_correccion' => true,
-        'datos_servicio' => camposEjecutada(['suspension_ejecutada' => true, 'metodo_suspension' => 'taponamiento_acometida', 'anomalias_medidor' => [$a]]),
+        'datos_servicio' => camposSuspendido(['predio_verificado' => true, 'suspension_ejecutada' => true, 'acceso_medidor' => true, 'metodo_suspension' => 'taponamiento_acometida', 'anomalias_medidor' => [$a]]),
     ]);
 
     Livewire::actingAs($user)
@@ -450,7 +613,7 @@ it('en una orden de Survey123 muestra la OT original y oculta los datos que no v
         ->assertSee('319898201')
         ->assertDontSee('Nombre del Usuario')
         ->assertDontSee('Barrio / Municipio')
-        ->assertDontSee('Comentario Usuario / Solicitud')
+        ->assertDontSee('Observaciones / indicaciones del coordinador')
         ->assertSee('Contrato');
 });
 
@@ -464,32 +627,11 @@ it('en una orden normal sigue mostrando un guion cuando no hay dato', function (
         ->assertDontSee('OT original (técnico de la visita)');
 });
 
-it('indica al auditor que las fotos de la actividad son antes, durante y después, al crear y al editar', function () {
-    [$user, $orden] = suspensionesContexto(EstadoOrden::Rechazada);
-
-    Livewire::actingAs($user)
-        ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
-        ->fillForm(['suspension_ejecutada' => 1])
-        ->assertSee('Toma al menos 3 fotos: antes, durante y después de la actividad.');
-
-    reportes::create([
-        'orden_job_id' => $orden->id,
-        'personals_id' => $user->personals_id,
-        'numero_orden' => $orden->numero_orden,
-        'requiere_correccion' => true,
-        'datos_servicio' => ['categoria_campo' => 'residencial', 'suspension_ejecutada' => true],
-    ]);
-
-    Livewire::actingAs($user)
-        ->test(ReporteEdit::class, ['orden' => $orden->fresh()])
-        ->assertSee('Toma al menos 3 fotos: antes, durante y después de la actividad.');
-});
-
 it('el formulario del auditor no pide la foto del IVT', function () {
     [$user, $orden] = suspensionesContexto();
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden->fresh()])
-        ->fillForm(['suspension_ejecutada' => 1])
+        ->fillForm(['predio_verificado' => 1, 'suspension_ejecutada' => 1])
         ->assertDontSee('IVT');
 });
