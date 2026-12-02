@@ -19,10 +19,13 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
@@ -42,32 +45,99 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
      */
     protected array $columnPresenceCache = [];
 
+    public const PENDIENTES = 'pendientes';
+
+    public const COMPLETADAS = 'completadas';
+
+    /** Qué órdenes muestra la lista: las que aún requieren atención o las ya completadas. */
+    #[Url]
+    public string $pestana = self::PENDIENTES;
+
+    public function mount(): void
+    {
+        $this->normalizarPestana();
+    }
+
+    /** Al cambiar de pestaña la lista vuelve a la primera página. */
+    public function updatedPestana(): void
+    {
+        $this->normalizarPestana();
+        $this->columnPresenceCache = [];
+        $this->resetPage();
+    }
+
+    /**
+     * Estados que se listan en cada pestaña.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function estadosPorPestana(): array
+    {
+        return [
+            self::PENDIENTES => [
+                EstadoOrden::Pendiente->value,
+                EstadoOrden::Asignada->value,
+                EstadoOrden::EnProgreso->value,
+                EstadoOrden::EnRevision->value,
+                EstadoOrden::Rechazada->value,
+            ],
+            self::COMPLETADAS => [
+                EstadoOrden::Completada->value,
+            ],
+        ];
+    }
+
+    /**
+     * Cantidad de órdenes de cada pestaña, para mostrarla junto al nombre.
+     *
+     * @return array<string, int>
+     */
+    #[Computed]
+    public function conteoPorPestana(): array
+    {
+        return array_map(
+            fn (array $estados): int => $this->ordenesVisibles()->whereIn('estado', $estados)->count(),
+            self::estadosPorPestana(),
+        );
+    }
+
+    private function normalizarPestana(): void
+    {
+        if (! array_key_exists($this->pestana, self::estadosPorPestana())) {
+            $this->pestana = self::PENDIENTES;
+        }
+    }
+
+    /** @return list<string> */
+    private function estadosDeLaPestana(): array
+    {
+        return self::estadosPorPestana()[$this->pestana] ?? self::estadosPorPestana()[self::PENDIENTES];
+    }
+
+    /**
+     * Órdenes que el usuario puede ver: las asignadas a él y las vigilancias abiertas
+     * (sin técnico fijo), o todas si tiene permiso para ver órdenes.
+     *
+     * @return Builder<OrdenJob>
+     */
+    private function ordenesVisibles(): Builder
+    {
+        $query = OrdenJob::query()->with(['reportes.auditoria']);
+
+        if (! auth()->user()->can('ordenes.ver')) {
+            $query->where(function (Builder $q): void {
+                $q->where('personals_id', auth()->user()->personals_id)
+                    ->orWhere('tipo_servicio', TipoServicio::Vigilancia->value);
+            });
+        }
+
+        return $query;
+    }
+
     public function table(Table $table): Table
     {
         return $table
-            ->query(function () {
-                $query = OrdenJob::query()
-                    ->with(['reportes.auditoria'])
-                    ->whereIn('estado', [
-                        EstadoOrden::Pendiente->value,
-                        EstadoOrden::Asignada->value,
-                        EstadoOrden::EnProgreso->value,
-                        EstadoOrden::EnRevision->value,
-                        EstadoOrden::Rechazada->value,
-                        EstadoOrden::Completada->value,
-                    ]);
-
-                if (! auth()->user()->can('ordenes.ver')) {
-                    $query->where(function ($q) {
-                        // Órdenes asignadas al técnico
-                        $q->where('personals_id', auth()->user()->personals_id)
-                            // O vigilancias abiertas (sin asignado)
-                            ->orWhere('tipo_servicio', TipoServicio::Vigilancia->value);
-                    });
-                }
-
-                return $query;
-            })
+            ->query(fn (): Builder => $this->ordenesVisibles()->whereIn('estado', $this->estadosDeLaPestana()))
             ->columns([
                 Tables\Columns\ViewColumn::make('tarjeta_movil')
                     ->label('')
@@ -210,8 +280,8 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
                     }),
             ]))
             ->stackedOnMobile()
-            ->emptyStateHeading('Sin órdenes asignadas')
-            ->emptyStateDescription('No tienes órdenes activas en este momento.')
+            ->emptyStateHeading(fn (): string => $this->pestana === self::COMPLETADAS ? 'Sin órdenes completadas' : 'Sin órdenes pendientes')
+            ->emptyStateDescription(fn (): string => $this->pestana === self::COMPLETADAS ? 'Aún no tienes órdenes completadas.' : 'No tienes órdenes por atender en este momento.')
             ->emptyStateIcon('heroicon-o-clipboard-document-list')
             ->defaultSort(function ($query) {
                 return $query

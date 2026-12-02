@@ -139,3 +139,63 @@ test('la tarjeta muestra en rojo la fecha de una orden vencida', function () {
         ->assertSeeHtml('data-test="fecha-limite-vencida"')
         ->assertSee('Venció');
 });
+
+test('la pestaña pendientes muestra solo las órdenes por atender y la de completadas solo las completadas', function () {
+    $user = crearTecnico();
+    $pendiente = OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::Asignada->value,
+    ]);
+    $enRevision = OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::EnRevision->value,
+    ]);
+    $completada = OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::Completada->value,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class)
+        ->assertSet('pestana', MisOrdenesIndex::PENDIENTES)
+        ->assertCanSeeTableRecords([$pendiente, $enRevision])
+        ->assertCanNotSeeTableRecords([$completada])
+        ->set('pestana', MisOrdenesIndex::COMPLETADAS)
+        ->assertCanSeeTableRecords([$completada])
+        ->assertCanNotSeeTableRecords([$pendiente, $enRevision]);
+});
+
+test('las pestañas muestran cuántas órdenes hay en cada una', function () {
+    $user = crearTecnico();
+    OrdenJob::factory()->count(2)->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::Asignada->value,
+    ]);
+    OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'estado' => EstadoOrden::Completada->value,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class)
+        ->assertSeeHtml('data-test="pestanas-mis-ordenes"')
+        ->assertSeeInOrder(['Pendientes', '2', 'Completadas', '1'])
+        ->assertSet('conteoPorPestana', [
+            MisOrdenesIndex::PENDIENTES => 2,
+            MisOrdenesIndex::COMPLETADAS => 1,
+        ]);
+});
+
+test('una pestaña desconocida en la dirección vuelve a pendientes', function () {
+    $user = crearTecnico();
+
+    Livewire::actingAs($user)
+        ->withQueryParams(['pestana' => 'otra'])
+        ->test(MisOrdenesIndex::class)
+        ->assertSet('pestana', MisOrdenesIndex::PENDIENTES);
+});
