@@ -272,15 +272,15 @@
 
     {{-- Formulario --}}
     <form wire:submit="submit" class="space-y-6">
-        <div class="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+        <div class="sm:rounded-lg sm:border sm:border-zinc-200 sm:bg-white sm:p-5 sm:dark:border-zinc-700 sm:dark:bg-zinc-900" data-test="contenedor-formulario">
             {{ $this->form }}
         </div>
 
-        <div class="flex justify-end gap-3">
-            <flux:button href="{{ route('tecnico.mis-ordenes') }}" variant="ghost" wire:navigate>
+        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end" data-test="acciones-formulario">
+            <flux:button href="{{ route('tecnico.mis-ordenes') }}" variant="ghost" wire:navigate class="w-full sm:w-auto">
                 Cancelar
             </flux:button>
-            <flux:button type="submit" variant="primary" wire:loading.attr="disabled">
+            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" class="w-full sm:w-auto">
                 <span wire:loading.remove>Reenviar Reporte</span>
                 <span wire:loading>Enviando...</span>
             </flux:button>

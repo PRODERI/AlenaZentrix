@@ -22,6 +22,18 @@ class OrdenesStatsOverview extends BaseWidget
 
     protected ?string $pollingInterval = null;
 
+    /**
+     * En el celular las tarjetas van de dos en dos; en pantallas anchas se conserva la distribución de Filament.
+     *
+     * @return array<string, ?int>
+     */
+    protected function getColumns(): array
+    {
+        $columnas = parent::getColumns();
+
+        return ['default' => 2, ...(is_array($columnas) ? $columnas : ['lg' => $columnas])];
+    }
+
     protected function getStats(): array
     {
         $user = Auth::user();

@@ -1,7 +1,9 @@
 <?php
 
+use App\Filament\Widgets\OrdenesStatsOverview;
 use App\Models\Company;
 use App\Models\User;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -46,4 +48,17 @@ test('superadmin is redirected from regular dashboard to superadmin dashboard', 
 
     $response = $this->get(route('dashboard'));
     $response->assertRedirect(route('superadmin.dashboard'));
+});
+
+test('las tarjetas de resumen del panel van de dos en dos en el celular', function () {
+    $columnas = (new ReflectionMethod(OrdenesStatsOverview::class, 'getColumns'))
+        ->invoke(new class extends OrdenesStatsOverview
+        {
+            protected function getStats(): array
+            {
+                return array_fill(0, 4, Stat::make('x', 1));
+            }
+        });
+
+    expect($columnas)->toMatchArray(['default' => 2, '@xl' => 4, '!@lg' => 4]);
 });

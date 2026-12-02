@@ -116,3 +116,24 @@ select:focus[data-flux-control] {
         display: none;
     }
 }
+
+@media (width < 40rem) {
+    /* Botones Sí / No: en el celular ocupan el ancho en dos columnas y son más altos, fáciles de tocar. */
+    .fi-fo-toggle-buttons.fi-inline:has(> .fi-fo-toggle-buttons-btn-ctn:nth-child(2):last-child) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .fi-fo-toggle-buttons.fi-inline:has(> .fi-fo-toggle-buttons-btn-ctn:nth-child(2):last-child) .fi-btn {
+        width: 100%;
+        justify-content: center;
+        min-height: 2.75rem;
+    }
+
+    /* Mis Órdenes: el buscador ocupa todo el ancho. */
+    .mis-ordenes .fi-ta-search-field {
+        width: 100%;
+        max-width: none;
+    }
+}

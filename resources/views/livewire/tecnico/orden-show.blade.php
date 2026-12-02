@@ -28,7 +28,7 @@
                                 <figcaption class="mt-1 text-xs text-zinc-500">Fachada, foto del técnico</figcaption>
                             </figure>
                         @elseif ($orden->surveyRegistro?->adjuntos()->where('campo', 'foto_fachada')->exists())
-                            <div class="flex aspect-4/3 w-full items-center justify-center rounded-lg border border-dashed border-zinc-300 p-4 text-center text-xs text-zinc-500 dark:border-zinc-600" data-test="fachada-sin-verificar">
+                            <div class="flex w-full items-center justify-center rounded-lg border border-dashed sm:aspect-4/3 border-zinc-300 p-4 text-center text-xs text-zinc-500 dark:border-zinc-600" data-test="fachada-sin-verificar">
                                 La foto de fachada aún no está verificada.
                             </div>
                         @endif

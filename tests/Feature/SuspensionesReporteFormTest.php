@@ -566,7 +566,19 @@ it('sin actividades asignadas no muestra esa sección', function () {
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden])
-        ->assertDontSee('Actividades asignadas');
+        ->assertDontSee('Actividades asignadas')
+        ->assertSee('2. Verificación del predio')
+        ->assertDontSee('3. Verificación del predio');
+});
+
+it('en el celular el formulario usa todo el ancho y los botones de enviar y cancelar son anchos', function () {
+    [$user, $orden] = suspensionesContexto();
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->assertSeeHtml('data-test="contenedor-formulario"')
+        ->assertSeeHtml('data-test="acciones-formulario"')
+        ->assertSeeHtml('w-full sm:w-auto');
 });
 
 it('conserva anomalías, sellos y elementos rotos con acceso al medidor', function () {

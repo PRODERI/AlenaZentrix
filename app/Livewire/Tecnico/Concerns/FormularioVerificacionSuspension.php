@@ -23,6 +23,7 @@ trait FormularioVerificacionSuspension
     {
         $directorio = 'reportes/'.$this->orden->numero_orden;
         $tecnicoEjecuto = $this->orden->surveyRegistro?->suspension_ejecutada;
+        $tieneActividades = ! empty($this->orden->actividades);
         $numero = 0;
         $titulo = function (string $texto) use (&$numero): string {
             $numero++;
@@ -93,9 +94,9 @@ trait FormularioVerificacionSuspension
                         ->columnSpanFull(),
                 ]),
 
-            Section::make($titulo('Actividades asignadas'))
+            Section::make($tieneActividades ? $titulo('Actividades asignadas') : 'Actividades asignadas')
                 ->icon('heroicon-o-check-badge')
-                ->visible(fn (): bool => ! empty($this->orden->actividades))
+                ->visible($tieneActividades)
                 ->schema([
                     Repeater::make('actividades')
                         ->label('Actividades a realizar')
