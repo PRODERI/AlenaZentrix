@@ -111,7 +111,7 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
                     ->placeholder('—'),
             ])
             ->headerActions([])
-            ->actions([
+            ->actions(array_map(fn (Action $accion): Action => $this->botonTactil($accion), [
                 Action::make('ver')
                     ->label('Ver')
                     ->icon('heroicon-o-eye')
@@ -195,7 +195,7 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
 
                         return route('tecnico.mis-ordenes.auditar', $auditoria).'?from=mis-ordenes';
                     }),
-            ])
+            ]))
             ->stackedOnMobile()
             ->emptyStateHeading('Sin órdenes asignadas')
             ->emptyStateDescription('No tienes órdenes activas en este momento.')
@@ -207,6 +207,14 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
                     // 2. El resto de las órdenes se ordenarán por fecha de creación descendente
                     ->orderBy('created_at', 'desc');
             });
+    }
+
+    /** Botón con relleno; en el celular ocupa todo el ancho y es más alto para tocarlo fácil con el dedo. */
+    private function botonTactil(Action $accion): Action
+    {
+        return $accion
+            ->button()
+            ->extraAttributes(['class' => 'max-sm:w-full max-sm:justify-center max-sm:py-3 max-sm:text-base']);
     }
 
     /** Notifica al coordinador que el técnico inició la atención de la orden. */
