@@ -258,21 +258,31 @@ it('si no pudo verificar el predio exige motivo, detalle y una sola foto del lug
         ->and($datos)->not->toHaveKey('fotos_suspension');
 });
 
-it('el título de la foto cambia con el motivo y con riesgo en el sitio la foto es opcional', function () {
-    Mail::fake();
+it('el título de la foto cambia al elegir el motivo y la foto siempre es obligatoria', function () {
     [$user, $orden] = suspensionesContexto();
 
     Livewire::actingAs($user)
         ->test(ReporteCreate::class, ['orden' => $orden])
-        ->fillForm(['predio_verificado' => 0, 'motivo_no_verificado' => 'no_ubico_direccion'])
-        ->assertSee('Foto de la calle o del punto donde debería estar el predio');
+        ->fillForm(['predio_verificado' => 0])
+        ->assertSee('Foto del lugar visitado')
+        ->assertDontSee('Fotos de la fachada')
+        ->assertSeeHtml('wire:model.live="data.motivo_no_verificado"')
+        ->fillForm(['motivo_no_verificado' => 'no_ubico_direccion'])
+        ->assertSee('Foto de la calle o del punto donde debería estar el predio')
+        ->fillForm(['motivo_no_verificado' => 'riesgo_sitio', 'detalle_no_verificado' => 'Riña en la cuadra'])
+        ->assertSee('Foto del sitio')
+        ->call('submit')
+        ->assertHasFormErrors(['fotos_fachada' => 'required']);
+});
 
-    crearSuspension($user, $orden, camposNoVerificado([
-        'motivo_no_verificado' => 'riesgo_sitio',
-        'fotos_fachada' => [],
-    ]));
+it('con acceso al medidor exige las fotos de los sellos y del estado del medidor', function () {
+    [$user, $orden] = suspensionesContexto();
 
-    expect(datosDelReporte($orden)['motivo_no_verificado'])->toBe('riesgo_sitio');
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm(camposSuspendido(['metodo_suspension' => 'taponamiento_acometida', 'fotos_medidor' => []]))
+        ->call('submit')
+        ->assertHasFormErrors(['fotos_medidor' => 'required']);
 });
 
 it('si el servicio no está suspendido exige qué encontró y la evidencia', function () {
@@ -572,6 +582,7 @@ it('conserva anomalías, sellos y elementos rotos con acceso al medidor', functi
         'condicion_sellos' => 'Violados',
         'elementos_rotos' => 'Regulador',
         'fotos_lectura' => fotosSuspensiones('l'),
+        'fotos_medidor' => fotosSuspensiones('m'),
     ]));
 
     $datos = datosDelReporte($orden);

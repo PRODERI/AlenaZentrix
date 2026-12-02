@@ -39,8 +39,6 @@ trait FormularioVerificacionSuspension
         $hablo = fn ($get): bool => $alguienAtendio($get) && Verificacion::booleano($get('hablo_con_usuario')) === true;
         $noHablo = fn ($get): bool => $alguienAtendio($get) && Verificacion::booleano($get('hablo_con_usuario')) === false;
 
-        $fotoFachadaOpcional = fn ($get): bool => $noVerificado($get) && $get('motivo_no_verificado') === 'riesgo_sitio';
-
         $foto = fn (string $campo, string $etiqueta, int $minimo) => Forms\Components\FileUpload::make($campo)
             ->label($etiqueta)
             ->disk('s3')
@@ -161,6 +159,7 @@ trait FormularioVerificacionSuspension
                         ->label('¿Por qué no se pudo verificar?')
                         ->options(Verificacion::MOTIVOS_NO_VERIFICADO)
                         ->placeholder('Seleccionar')
+                        ->live()
                         ->required()
                         ->visible($noVerificado)
                         ->columnSpanFull(),
@@ -334,10 +333,9 @@ trait FormularioVerificacionSuspension
                 ->icon('heroicon-o-camera')
                 ->schema([
                     $foto('fotos_fachada', 'Fotos de la fachada', 1)
-                        ->label(fn ($get): string => $this->etiquetaFotoFachada($noVerificado($get) ? $get('motivo_no_verificado') : null))
-                        ->helperText(fn ($get): ?string => $fotoFachadaOpcional($get) ? 'Tómala solo si es seguro hacerlo.' : null)
-                        ->minFiles(fn ($get): int => $fotoFachadaOpcional($get) ? 0 : 1)
-                        ->required(fn ($get): bool => ! $fotoFachadaOpcional($get)),
+                        ->label(fn ($get): string => $noVerificado($get) ? $this->etiquetaFotoDelLugar($get('motivo_no_verificado')) : 'Fotos de la fachada')
+                        ->helperText(fn ($get): ?string => $noVerificado($get) && $get('motivo_no_verificado') === 'riesgo_sitio' ? 'Tómala desde un punto seguro.' : null)
+                        ->required(),
                     $foto('fotos_lectura', 'Foto de la lectura del medidor', 1)
                         ->helperText('Primer plano en el que se lean bien los números.')
                         ->required()
@@ -349,7 +347,8 @@ trait FormularioVerificacionSuspension
                     $foto('fotos_suspension', 'Fotos de la suspensión encontrada', 1)
                         ->required()
                         ->visible($suspendido),
-                    $foto('fotos_medidor', 'Fotos de los sellos y del estado del medidor', 0)
+                    $foto('fotos_medidor', 'Fotos de los sellos y del estado del medidor', 1)
+                        ->required()
                         ->visible($conAccesoAlMedidor),
                     $foto('fotos_no_ejecucion', 'Evidencia fotográfica de lo encontrado', 1)
                         ->required()
@@ -359,14 +358,14 @@ trait FormularioVerificacionSuspension
     }
 
     /** Título de la foto del lugar según el motivo por el que no se verificó el predio. */
-    private function etiquetaFotoFachada(?string $motivoNoVerificado): string
+    private function etiquetaFotoDelLugar(?string $motivoNoVerificado): string
     {
         return match ($motivoNoVerificado) {
             'no_ubico_direccion' => 'Foto de la calle o del punto donde debería estar el predio',
             'predio_cerrado' => 'Foto de la fachada cerrada',
             'usuario_impide' => 'Foto de la fachada',
-            'riesgo_sitio' => 'Foto del sitio (opcional)',
-            default => 'Fotos de la fachada',
+            'riesgo_sitio' => 'Foto del sitio',
+            default => 'Foto del lugar visitado',
         };
     }
 
