@@ -108,7 +108,7 @@ class VerificacionCampoSuspension
                 'era_posible_ejecutar', 'detalle_posible_ejecutar', 'hay_fuga_gas', 'medicion_fuga',
                 'acceso_medidor', 'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos',
                 'quien_atiende', 'hablo_con_usuario', 'confirma_visita_tecnico', 'dejaron_aviso', 'motivo_sin_entrevista',
-                'fotos_lectura', 'fotos_dispositivo', 'fotos_suspension', 'fotos_medidor',
+                'fotos_lectura', 'fotos_dispositivo', 'fotos_suspension', 'fotos_medidor', 'fotos_no_ejecucion',
                 // Campos del formulario anterior que ya no se usan.
                 'motivo_no_ejecucion', 'justificacion_no_ejecucion',
             ]));
