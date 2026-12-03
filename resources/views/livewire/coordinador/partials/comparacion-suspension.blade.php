@@ -7,6 +7,7 @@
     ];
     $estados = [
         'coincide' => ['Coincide', $colores['success']],
+        'parcial' => ['Coincide parcialmente', $colores['warning']],
         'no_coincide' => ['No coincide', $colores['danger']],
         'sin_dato' => ['Sin dato', $colores['warning']],
     ];

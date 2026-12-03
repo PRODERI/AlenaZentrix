@@ -823,9 +823,11 @@
                             <tr>
                                 <td>{{ $f['variable'] }}</td>
                                 <td>{{ $f['reportado'] ?? '—' }}</td>
-                                <td>{{ $f['encontrado'] ?? '—' }}</td>
+                                <td>{{ $f['encontrado'] ?? '—' }}@if ($f['parcial'] ?? false)<br><span style="font-size:7pt;color:#6b7280;">{{ $f['detalle'] }}</span>@endif</td>
                                 <td class="center">
-                                    @if (($f['coincide'] ?? null) === true)
+                                    @if ($f['parcial'] ?? false)
+                                        <span class="badge badge-orange">Parcial</span>
+                                    @elseif (($f['coincide'] ?? null) === true)
                                         <span class="badge badge-green">OK</span>
                                     @elseif (($f['coincide'] ?? null) === false)
                                         <span class="badge badge-red">No coincide</span>

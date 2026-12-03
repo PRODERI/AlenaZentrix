@@ -96,6 +96,35 @@ test('una serie de medidor distinta es no conforme', function () {
         ->and(resultadosPorCampo($reporte)['serie_medidor'])->toBe('no_coincide');
 });
 
+test('una serie de medidor casi igual coincide parcialmente: solo alerta y sigue conforme', function (string $referencia, string $encontrada, string $detalle) {
+    $reporte = reporteDelAuditor(ordenConReferencia(['serie_medidor' => $referencia]), ['serie_medidor' => $encontrada], latitud: 10.4074);
+
+    $fila = collect($reporte->comparacion['filas'])->firstWhere('campo', 'serie_medidor');
+
+    expect($reporte->resultado_comparacion)->toBe('conforme')
+        ->and($reporte->comparacion['alertas'])->toBe(1)
+        ->and($fila['resultado'])->toBe('parcial')
+        ->and($fila['detalle'])->toBe($detalle);
+})->with([
+    'dígitos de más al final' => ['124628664', '12462866422', 'Lo encontrado trae 2 dígitos de más al final (22).'],
+    'dígitos de más al inicio' => ['124628664', '22124628664', 'Lo encontrado trae 2 dígitos de más al inicio (22).'],
+    'el sistema trae dígitos de más' => ['12462866422', '124628664', 'Lo reportado trae 2 dígitos de más al final (22).'],
+    'un dígito mal digitado' => ['124628664', '124628604', 'Difiere en 1 dígito.'],
+    'dos dígitos mal digitados' => ['124628664', '124638604', 'Difiere en 2 dígitos.'],
+]);
+
+test('una serie de medidor con diferencias grandes sigue sin coincidir', function (string $referencia, string $encontrada) {
+    $reporte = reporteDelAuditor(ordenConReferencia(['serie_medidor' => $referencia]), ['serie_medidor' => $encontrada]);
+
+    expect($reporte->resultado_comparacion)->toBe('no_conforme')
+        ->and(resultadosPorCampo($reporte)['serie_medidor'])->toBe('no_coincide');
+})->with([
+    'tres dígitos distintos' => ['124628664', '124738604'],
+    'cuatro dígitos de más' => ['124628664', '1246286642222'],
+    'dígitos de más en medio' => ['124628664', '12462228664'],
+    'serie muy corta' => ['1234', '123499'],
+]);
+
 test('un método distinto es no conforme', function () {
     $reporte = reporteDelAuditor(ordenConReferencia(), [
         'metodo_suspension' => 'sonda_cts', 'serie_sonda' => '5', 'serie_caps' => '6',
