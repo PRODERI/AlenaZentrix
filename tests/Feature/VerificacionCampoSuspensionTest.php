@@ -228,6 +228,7 @@ test('la revisión del coordinador muestra la verificación en campo, sus fotos 
         ->assertSee('Riesgo en la visita')
         ->assertSee('No era seguro hablar con él')
         ->assertSee('25 ppm')
+        ->assertSeeHtml('Categoría: <span class="font-semibold text-zinc-900 dark:text-white">Residencial</span>')
         ->assertSee('Fotos de la visita')
         ->assertSee('Lectura del medidor')
         ->assertDontSee('Lectura del medidor (1 foto)')

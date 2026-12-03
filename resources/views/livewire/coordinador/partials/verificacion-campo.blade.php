@@ -11,32 +11,32 @@
     @endif
 
     <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-        <h3 class="mb-4 border-b border-zinc-100 pb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">Verificación en campo</h3>
-
-        <div class="space-y-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 dark:border-zinc-800">
+            <h3 class="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Verificación en campo</h3>
             @if (filled($datosServicio['categoria_campo'] ?? null))
-                <dl class="text-sm">
-                    <dt class="text-xs font-medium uppercase text-zinc-400">Categoría</dt>
-                    <dd class="mt-0.5 font-medium text-zinc-900 dark:text-white">{{ $datosServicio['categoria_campo'] }}</dd>
-                </dl>
+                <span class="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                    Categoría: <span class="font-semibold text-zinc-900 dark:text-white">{{ $datosServicio['categoria_campo'] }}</span>
+                </span>
             @endif
+        </div>
 
+        <div class="divide-y divide-zinc-100 dark:divide-zinc-800">
             @foreach ($datosServicio['verificacion'] as $grupo => $filas)
-                <div>
-                    <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">{{ $grupo }}</p>
-                    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                <div class="grid gap-x-6 gap-y-1 py-2.5 first:pt-0 last:pb-0 md:grid-cols-[9rem_1fr]">
+                    <p class="pt-0.5 text-xs font-semibold uppercase tracking-wide text-zinc-500">{{ $grupo }}</p>
+                    <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm lg:grid-cols-3">
                         @foreach ($filas as $fila)
                             <div>
-                                <dt class="text-xs font-medium uppercase text-zinc-400">{{ $fila['etiqueta'] }}</dt>
-                                <dd class="mt-0.5 whitespace-pre-line font-medium text-zinc-900 dark:text-white">{{ $fila['valor'] }}</dd>
+                                <dt class="text-xs text-zinc-400">{{ $fila['etiqueta'] }}</dt>
+                                <dd class="whitespace-pre-line font-medium text-zinc-900 dark:text-white">{{ $fila['valor'] }}</dd>
                             </div>
                         @endforeach
                         @if ($grupo === 'Medidor' && ! empty($datosServicio['anomalias_medidor']))
                             <div>
-                                <dt class="text-xs font-medium uppercase text-zinc-400">Anomalías</dt>
-                                <dd class="mt-0.5">
+                                <dt class="text-xs text-zinc-400">Anomalías</dt>
+                                <dd>
                                     @foreach ($datosServicio['anomalias_medidor'] as $nombreAnomalia)
-                                        <span class="mb-1 mr-1 inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{{ $nombreAnomalia }}</span>
+                                        <span class="mr-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{{ $nombreAnomalia }}</span>
                                     @endforeach
                                 </dd>
                             </div>
