@@ -16,8 +16,8 @@
         {{-- Columna principal --}}
         <div class="space-y-4 sm:space-y-6 lg:col-span-2">
 
-            {{-- Para ubicar el predio: foto de fachada y mapa, solo en órdenes de auditoría de suspensiones --}}
-            @if ($conFachada || $conMapa)
+            {{-- Para ubicar el predio: foto de fachada (solo auditoría de suspensiones) y mapa (punto de la visita o del contrato en el GIS) --}}
+            @if ($conFachada || $punto)
                 <div class="rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900" data-test="referencia-del-predio">
                     <h3 class="mb-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Ubicación del predio</h3>
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -32,13 +32,13 @@
                                 La foto de fachada aún no está verificada.
                             </div>
                         @endif
-                        @if ($conMapa)
+                        @if ($punto)
                             <figure>
                                 <img src="{{ route('tecnico.ordenes.referencia.mapa', $orden) }}" alt="Mapa del lugar" loading="lazy"
                                     class="aspect-4/3 w-full rounded-lg border border-zinc-200 bg-zinc-100 object-cover dark:border-zinc-700 dark:bg-zinc-800">
-                                <figcaption class="mt-1 text-xs text-zinc-500">Mapa: el punto rojo marca el lugar de la visita</figcaption>
+                                <figcaption class="mt-1 text-xs text-zinc-500">{{ $punto['origen'] === 'gis' ? 'Mapa: el punto rojo marca el predio según el GIS' : 'Mapa: el punto rojo marca el lugar de la visita' }}</figcaption>
                                 <flux:button
-                                    href="https://www.google.com/maps/search/?api=1&query={{ $orden->surveyRegistro->latitud }},{{ $orden->surveyRegistro->longitud }}"
+                                    href="https://www.google.com/maps/search/?api=1&query={{ $punto['latitud'] }},{{ $punto['longitud'] }}"
                                     target="_blank" rel="noopener noreferrer" icon="map-pin" variant="primary" size="sm"
                                     class="mt-3 w-full sm:w-auto" data-test="abrir-google-maps">
                                     Cómo llegar

@@ -4,6 +4,7 @@ namespace App\Livewire\Tecnico;
 
 use App\Models\OrdenJob;
 use App\Services\survey123\FachadaVerificada;
+use App\Services\UbicacionDeLaOrden;
 use App\Support\ArchivoUrl;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
@@ -42,7 +43,7 @@ class OrdenShow extends Component
         return view('livewire.tecnico.orden-show', [
             'documentoUrls' => $this->documentoUrls(),
             'conFachada' => $this->orden->surveyRegistro !== null && app(FachadaVerificada::class)->para($this->orden->surveyRegistro) !== null,
-            'conMapa' => $this->orden->surveyRegistro?->latitud !== null && $this->orden->surveyRegistro?->longitud !== null,
+            'punto' => app(UbicacionDeLaOrden::class)->punto($this->orden),
         ]);
     }
 }

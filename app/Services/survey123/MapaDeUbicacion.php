@@ -32,17 +32,25 @@ class MapaDeUbicacion
             return null;
         }
 
+        return $this->rutaDelPunto("survey123/mapas/{$registro->company_id}/{$registro->id}.png", (float) $registro->latitud, (float) $registro->longitud);
+    }
+
+    /**
+     * Mapa centrado en un punto cualquiera, guardado en $ruta del disco de fotos. Si ya existe se reutiliza.
+     * Devuelve null si el servicio de mapas no respondió.
+     */
+    public function rutaDelPunto(string $ruta, float $latitud, float $longitud): ?string
+    {
         $disco = Storage::disk(config('services.survey123.disco_fotos'));
-        $ruta = "survey123/mapas/{$registro->company_id}/{$registro->id}.png";
 
         if ($disco->exists($ruta)) {
             return $ruta;
         }
 
         try {
-            $imagen = $this->generar((float) $registro->latitud, (float) $registro->longitud);
+            $imagen = $this->generar($latitud, $longitud);
         } catch (Throwable $e) {
-            Log::warning('No se pudo traer el mapa de ubicación.', ['registro' => $registro->id, 'error' => $e->getMessage()]);
+            Log::warning('No se pudo traer el mapa de ubicación.', ['ruta' => $ruta, 'error' => $e->getMessage()]);
 
             return null;
         }
