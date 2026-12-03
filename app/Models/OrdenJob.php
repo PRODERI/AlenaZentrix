@@ -8,6 +8,7 @@ use App\Enums\PrioridadOrden;
 use App\Enums\TipoServicio;
 use App\Models\Scopes\CompanyScope;
 use App\Services\TenantService;
+use App\Services\UbicacionDeLaOrden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -112,6 +113,9 @@ class OrdenJob extends Model
             }
         });
 
+        // El punto del contrato en el GIS se pide en segundo plano para el mapa de la orden.
+        static::created(fn (self $model) => app(UbicacionDeLaOrden::class)->pedirSiFalta($model));
+
         static::updating(function (self $model): void {
             if (
                 $model->isDirty('personals_id') &&
@@ -131,6 +135,10 @@ class OrdenJob extends Model
         });
 
         static::updated(function (self $model): void {
+            if ($model->wasChanged('contrato')) {
+                app(UbicacionDeLaOrden::class)->pedirSiFalta($model);
+            }
+
             // Genera auditoría automática al completarse solo cuando el resultado es positivo
             if (
                 $model->wasChanged('estado') &&
