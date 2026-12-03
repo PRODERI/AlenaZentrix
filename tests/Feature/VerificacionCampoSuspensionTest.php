@@ -228,7 +228,9 @@ test('la revisión del coordinador muestra la verificación en campo, sus fotos 
         ->assertSee('Riesgo en la visita')
         ->assertSee('No era seguro hablar con él')
         ->assertSee('25 ppm')
-        ->assertSee('Lectura del medidor (1 foto)')
+        ->assertSee('Fotos de la visita')
+        ->assertSee('Lectura del medidor')
+        ->assertDontSee('Lectura del medidor (1 foto)')
         ->assertDontSee('Justificación de no ejecución');
 });
 
