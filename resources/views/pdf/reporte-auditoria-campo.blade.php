@@ -729,6 +729,7 @@
                     : null;
                 $estilosValidar = [
                     'coincide' => ['Coincide', '#166534'],
+                    'parcial' => ['Coincide parcialmente', '#92400e'],
                     'no_coincide' => ['No coincide', '#991b1b'],
                     'sin_dato' => ['Sin dato', '#92400e'],
                 ];

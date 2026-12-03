@@ -206,6 +206,7 @@ class HojaVisitasExport implements FromQuery, WithColumnFormatting, WithColumnWi
     {
         return match ($resultado) {
             ComparacionAuditoriaSuspension::COINCIDE => 'Coincide',
+            ComparacionAuditoriaSuspension::PARCIAL => '⚠ Coincide parcialmente',
             ComparacionAuditoriaSuspension::NO_COINCIDE => '✖ No coincide',
             ComparacionAuditoriaSuspension::SIN_DATO => '⚠ Sin dato',
             default => null,

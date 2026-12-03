@@ -197,6 +197,8 @@ class DatosPdfAuditoria
                     'no_coincide' => false,
                     default => null,
                 },
+                'parcial' => ($f['resultado'] ?? null) === 'parcial',
+                'detalle' => $f['detalle'] ?? null,
             ])->all(),
         ];
     }

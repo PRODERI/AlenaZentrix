@@ -19,6 +19,18 @@ class ComparacionAuditoriaSuspension
 
     public const SIN_DATO = 'sin_dato';
 
+    /** La serie es la misma salvo unos pocos dígitos: solo genera alerta, no vuelve la orden no conforme. */
+    public const PARCIAL = 'parcial';
+
+    /** Dígitos de más que se aceptan al inicio o al final de una serie (año de fabricación, dígito de control…). */
+    private const DIGITOS_EXTRA_MAX = 3;
+
+    /** Dígitos distintos que se aceptan entre series del mismo largo (errores de digitación). */
+    private const DIGITOS_DISTINTOS_MAX = 2;
+
+    /** Largo mínimo de la serie más corta para aceptar una coincidencia parcial. */
+    private const LARGO_MIN_PARCIAL = 5;
+
     private const METODOS = [
         'sonda_ips' => 'Sonda (Dispositivo IPS)',
         'sonda_cts' => 'Sonda (Dispositivo CTS)',
@@ -70,7 +82,7 @@ class ComparacionAuditoriaSuspension
         $serieEncontrada = $datos['serie_medidor'] ?? null;
 
         if (filled($orden?->serie_medidor_referencia) && ($ejecutadaAuditor === true || filled($serieEncontrada))) {
-            $filas[] = $this->fila('serie_medidor', 'Serie del medidor', true, $orden->serie_medidor_referencia, $serieEncontrada, blank($serieEncontrada) ? null : $this->numero($orden->serie_medidor_referencia) === $this->numero($serieEncontrada));
+            $filas[] = $this->filaSerie('serie_medidor', 'Serie del medidor', true, $orden->serie_medidor_referencia, $serieEncontrada);
         }
 
         // La lectura solo se contrasta si el técnico dijo haber suspendido: sin suspensión, el consumo sigue.
@@ -110,7 +122,7 @@ class ComparacionAuditoriaSuspension
         if ($ejecutadaAuditor === true && $registro !== null && in_array($registro->metodo_suspension, ['sonda_ips', 'sonda_cts'], true) && in_array($metodoAuditor, ['sonda_ips', 'sonda_cts'], true)) {
             foreach (['serie_sonda' => 'Serie de la sonda', 'serie_caps' => 'Serie del Caps'] as $campo => $etiqueta) {
                 $encontrada = $datos[$campo] ?? null;
-                $filas[] = $this->fila($campo, $etiqueta, false, $registro->{$campo}, $encontrada, blank($encontrada) ? null : $this->numero($registro->{$campo}) === $this->numero($encontrada));
+                $filas[] = $this->filaSerie($campo, $etiqueta, false, $registro->{$campo}, $encontrada);
             }
         }
 
@@ -119,7 +131,7 @@ class ComparacionAuditoriaSuspension
         return [
             'filas' => $filas,
             'resultado' => $this->resultadoFinal($filas, $ejecutadaAuditor, $datos['motivo_no_ejecucion'] ?? null)?->value,
-            'alertas' => count(array_filter($filas, fn (array $f): bool => ! $f['critico'] && $f['resultado'] !== self::COINCIDE)),
+            'alertas' => count(array_filter($filas, fn (array $f): bool => $f['resultado'] === self::PARCIAL || (! $f['critico'] && $f['resultado'] !== self::COINCIDE))),
         ];
     }
 
@@ -133,6 +145,69 @@ class ComparacionAuditoriaSuspension
         ])->saveQuietly();
 
         return $reporte;
+    }
+
+    /**
+     * Compara dos series de equipos. Si no son idénticas pero difieren en unos pocos dígitos
+     * (dígitos de más al inicio o al final, o un error de digitación) la fila queda como coincidencia parcial.
+     *
+     * @return array<string, mixed>
+     */
+    private function filaSerie(string $campo, string $etiqueta, bool $critico, mixed $reportado, mixed $encontrado): array
+    {
+        if (blank($encontrado)) {
+            return $this->fila($campo, $etiqueta, $critico, $reportado, $encontrado, null);
+        }
+
+        $serieReportada = $this->numero($reportado);
+        $serieEncontrada = $this->numero($encontrado);
+        $fila = $this->fila($campo, $etiqueta, $critico, $reportado, $encontrado, $serieReportada === $serieEncontrada);
+
+        if ($fila['resultado'] === self::NO_COINCIDE && ($detalle = $this->diferenciaMenorDeSerie($serieReportada, $serieEncontrada)) !== null) {
+            $fila['resultado'] = self::PARCIAL;
+            $fila['detalle'] = $detalle;
+        }
+
+        return $fila;
+    }
+
+    /**
+     * Describe la diferencia entre dos series casi iguales, o devuelve null si son series distintas.
+     */
+    private function diferenciaMenorDeSerie(string $reportada, string $encontrada): ?string
+    {
+        if (min(strlen($reportada), strlen($encontrada)) < self::LARGO_MIN_PARCIAL) {
+            return null;
+        }
+
+        if (strlen($reportada) === strlen($encontrada)) {
+            $distintos = count(array_diff_assoc(str_split($reportada), str_split($encontrada)));
+
+            return $distintos <= self::DIGITOS_DISTINTOS_MAX
+                ? ($distintos === 1 ? 'Difiere en 1 dígito.' : "Difiere en {$distintos} dígitos.")
+                : null;
+        }
+
+        [$larga, $corta, $quien] = strlen($encontrada) > strlen($reportada)
+            ? [$encontrada, $reportada, 'Lo encontrado']
+            : [$reportada, $encontrada, 'Lo reportado'];
+        $extra = strlen($larga) - strlen($corta);
+
+        if ($extra > self::DIGITOS_EXTRA_MAX) {
+            return null;
+        }
+
+        $digitos = $extra === 1 ? '1 dígito' : "{$extra} dígitos";
+
+        if (str_starts_with($larga, $corta)) {
+            return "{$quien} trae {$digitos} de más al final (".substr($larga, -$extra).').';
+        }
+
+        if (str_ends_with($larga, $corta)) {
+            return "{$quien} trae {$digitos} de más al inicio (".substr($larga, 0, $extra).').';
+        }
+
+        return null;
     }
 
     /** @return array<string, mixed>|null */
@@ -169,7 +244,7 @@ class ComparacionAuditoriaSuspension
             return ResultadoComparacion::NoVerificable;
         }
 
-        $comparables = array_filter($filas, fn (array $f): bool => in_array($f['resultado'], [self::COINCIDE, self::NO_COINCIDE], true));
+        $comparables = array_filter($filas, fn (array $f): bool => in_array($f['resultado'], [self::COINCIDE, self::PARCIAL, self::NO_COINCIDE], true));
 
         if ($comparables === []) {
             return null;
