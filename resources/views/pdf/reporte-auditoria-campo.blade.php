@@ -212,6 +212,14 @@
             border-radius: 4px;
         }
 
+        .evidencia-td-3 {
+            width: 33.33%;
+        }
+
+        .evidencia-img-3 {
+            max-height: 150px;
+        }
+
         .evidencia-num {
             font-size: 7pt;
             color: #64748b;
@@ -904,31 +912,40 @@
         default => [['Fotos de fachada', $fotosFachada ?? []], ['Fotos de no ejecución', $fotosNoEjecucion ?? []]],
     };
 @endphp
-            @foreach ($galerias as [$tituloGaleria, $galeria])
-                @continue(count($galeria) === 0 && $tituloGaleria === 'Fotos de la suspensión')
-                <div class="section">
-                    <div class="section-title">{{ mb_strtoupper($tituloGaleria) }}</div>
-                    @if (count($galeria) > 0)
-                        <table class="evidencias-tabla">
-                            @foreach (array_chunk($galeria, 2) as $rowIndex => $row)
-                                <tr>
-                                    @foreach ($row as $colIndex => $imgSrc)
-                                        <td class="evidencia-td">
-                                            <img src="{{ $imgSrc }}" class="evidencia-img" alt="{{ $tituloGaleria }}">
-                                            <div class="evidencia-num">{{ $tituloGaleria }} {{ $rowIndex * 2 + $colIndex + 1 }}</div>
-                                        </td>
-                                    @endforeach
-                                    @if (count($row) === 1)
-                                        <td class="evidencia-td"></td>
-                                    @endif
-                                </tr>
-                            @endforeach
-                        </table>
-                    @else
-                        <div class="content-box" style="color:#64748b; font-style:italic;">No se registraron fotografías.</div>
-                    @endif
-                </div>
-            @endforeach
+@php
+    $fotosVisita = [];
+    foreach ($galerias as [$tituloGaleria, $galeria]) {
+        $galeria = array_values($galeria);
+        foreach ($galeria as $indice => $imgSrc) {
+            $fotosVisita[] = [
+                'src' => $imgSrc,
+                'etiqueta' => count($galeria) > 1 ? $tituloGaleria.' '.($indice + 1).'/'.count($galeria) : $tituloGaleria,
+            ];
+        }
+    }
+@endphp
+            <div class="section">
+                <div class="section-title">EVIDENCIAS FOTOGRÁFICAS</div>
+                @if (count($fotosVisita) > 0)
+                    <table class="evidencias-tabla">
+                        @foreach (array_chunk($fotosVisita, 3) as $row)
+                            <tr>
+                                @foreach ($row as $foto)
+                                    <td class="evidencia-td evidencia-td-3">
+                                        <img src="{{ $foto['src'] }}" class="evidencia-img evidencia-img-3" alt="{{ $foto['etiqueta'] }}">
+                                        <div class="evidencia-num">{{ $foto['etiqueta'] }}</div>
+                                    </td>
+                                @endforeach
+                                @for ($vacia = count($row); $vacia < 3; $vacia++)
+                                    <td class="evidencia-td evidencia-td-3"></td>
+                                @endfor
+                            </tr>
+                        @endforeach
+                    </table>
+                @else
+                    <div class="content-box" style="color:#64748b; font-style:italic;">No se registraron fotografías.</div>
+                @endif
+            </div>
         @else
         <div class="section">
             <div class="section-title">EVIDENCIAS FOTOGRÁFICAS</div>
