@@ -6,6 +6,7 @@ use App\Enums\TipoDocumento;
 use App\Enums\TipoServicio;
 use App\Mail\WelcomeNewUser;
 use App\Models\personals;
+use App\Models\Proceso;
 use App\Models\User;
 use App\Models\UsuarioServicioAuditable;
 use App\Services\TenantService;
@@ -98,7 +99,10 @@ class ManageUsers extends Component implements HasActions, HasForms, HasTable
                             'password' => Hash::make($plainPassword),
                             'company_id' => $tenantId,
                             'estado' => $data['estado'] ?? true,
+                            'servicios_visibles' => $data['servicios_visibles'] ?? [],
                         ]);
+
+                        $user->procesosVisibles()->sync($data['procesos_visibles'] ?? []);
 
                         if (! empty($data['rol'])) {
                             $user->assignRole($data['rol']);
@@ -143,6 +147,8 @@ class ManageUsers extends Component implements HasActions, HasForms, HasTable
                         'estado' => $record->estado,
                         'rol' => $record->roles->first()?->name,
                         'servicios_auditables' => $record->serviciosAuditables()->pluck('tipo_servicio')->toArray(),
+                        'servicios_visibles' => $record->servicios_visibles ?? [],
+                        'procesos_visibles' => $record->procesosVisibles()->pluck('procesos.id')->toArray(),
                     ])
                     ->using(function (User $record, array $data): User {
                         $record->personal?->update([
@@ -157,7 +163,10 @@ class ManageUsers extends Component implements HasActions, HasForms, HasTable
                         $record->update([
                             'email' => $data['email'],
                             'estado' => $data['estado'],
+                            'servicios_visibles' => $data['servicios_visibles'] ?? [],
                         ]);
+
+                        $record->procesosVisibles()->sync($data['procesos_visibles'] ?? []);
 
                         if (filled($data['password'] ?? null)) {
                             $record->update(['password' => Hash::make($data['password'])]);
@@ -301,6 +310,26 @@ class ManageUsers extends Component implements HasActions, HasForms, HasTable
                         ->label('Activo')
                         ->default(true)
                         ->columnSpanFull(),
+                ]),
+
+            Section::make('Órdenes visibles')
+                ->description('Limita las órdenes de trabajo que ve el usuario. Si no se marca nada, ve todas. Si se eligen servicios y procesos, la orden debe cumplir ambos.')
+                ->schema([
+                    Forms\Components\CheckboxList::make('servicios_visibles')
+                        ->label('Servicios')
+                        ->options(
+                            collect(TipoServicio::cases())
+                                ->mapWithKeys(fn (TipoServicio $case) => [$case->value => $case->label()])
+                        )
+                        ->columns(2),
+
+                    Forms\Components\Select::make('procesos_visibles')
+                        ->label('Procesos')
+                        ->multiple()
+                        ->searchable()
+                        ->preload()
+                        ->options(fn () => Proceso::query()->orderBy('nombre')->pluck('nombre', 'id'))
+                        ->placeholder('Todos los procesos'),
                 ]),
         ];
     }

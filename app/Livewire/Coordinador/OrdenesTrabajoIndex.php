@@ -63,7 +63,7 @@ class OrdenesTrabajoIndex extends Component implements HasActions, HasForms, Has
     public function table(Table $table): Table
     {
         return $table
-            ->query(OrdenJob::query()->with(['personal', 'reportes.auditoria.tipoAnomalia', 'proceso', 'origenInformacion']))
+            ->query(OrdenJob::query()->visiblesPara(auth()->user())->with(['personal', 'reportes.auditoria.tipoAnomalia', 'proceso', 'origenInformacion']))
             ->columns([
                 Tables\Columns\TextColumn::make('numero_orden')
                     ->label('N° Orden')

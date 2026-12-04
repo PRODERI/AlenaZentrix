@@ -69,6 +69,7 @@ class InformeController extends Controller
     private function dataOrdenes(?string $fechaInicio, ?string $fechaFin, ?string $estado, ?string $servicio = null, ?string $subTipo = null): array
     {
         $ordenes = OrdenJob::query()
+            ->visiblesPara(auth()->user())
             ->with('personal')
             ->when($fechaInicio, fn ($q) => $q->whereDate('created_at', '>=', $fechaInicio))
             ->when($fechaFin, fn ($q) => $q->whereDate('created_at', '<=', $fechaFin))

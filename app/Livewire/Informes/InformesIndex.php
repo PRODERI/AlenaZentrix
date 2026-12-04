@@ -138,6 +138,7 @@ class InformesIndex extends Component
     private function baseQuery()
     {
         return OrdenJob::query()
+            ->visiblesPara(auth()->user())
             ->with([
                 'personal',
                 'proceso',

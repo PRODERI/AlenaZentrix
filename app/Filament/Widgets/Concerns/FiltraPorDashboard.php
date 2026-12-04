@@ -65,6 +65,7 @@ trait FiltraPorDashboard
     protected function aplicarCriteriosOrdenJob(Builder $query): Builder
     {
         return $query
+            ->visiblesPara(auth()->user())
             ->when($this->estado, fn ($q, $v) => $q->where('estado', $v))
             ->when($this->prioridad, fn ($q, $v) => $q->where('prioridad', $v))
             ->when($this->tipoServicio, fn ($q, $v) => $q->where('tipo_servicio', $v))
@@ -99,7 +100,8 @@ trait FiltraPorDashboard
             ->when($this->estadoAuditoria, fn ($q, $v) => $q->where('estado', $v))
             ->when($this->tipoAnomaliaId, fn ($q, $v) => $q->where('tipo_anomalia_id', $v))
             ->whereHas('reporte.ordenJob', function ($q) {
-                $q->when($this->desde, fn ($qq, $v) => $qq->whereDate('created_at', '>=', $v))
+                $q->visiblesPara(auth()->user())
+                    ->when($this->desde, fn ($qq, $v) => $qq->whereDate('created_at', '>=', $v))
                     ->when($this->hasta, fn ($qq, $v) => $qq->whereDate('created_at', '<=', $v))
                     ->when($this->estado, fn ($qq, $v) => $qq->where('estado', $v))
                     ->when($this->prioridad, fn ($qq, $v) => $qq->where('prioridad', $v))

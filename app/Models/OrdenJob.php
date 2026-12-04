@@ -9,6 +9,8 @@ use App\Enums\TipoServicio;
 use App\Models\Scopes\CompanyScope;
 use App\Services\TenantService;
 use App\Services\UbicacionDeLaOrden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -171,6 +173,25 @@ class OrdenJob extends Model
         $sequence = $last ? ((int) substr($last, 4)) + 1 : 1;
 
         return 'ODT-'.str_pad((string) $sequence, 6, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Limita las órdenes a las que el usuario tiene asignadas por servicio y por proceso.
+     * Cada criterio vacío no restringe; si ambos tienen valores, la orden debe cumplir los dos.
+     */
+    #[Scope]
+    protected function visiblesPara(Builder $query, ?User $user): void
+    {
+        if (! $user) {
+            return;
+        }
+
+        $servicios = $user->servicios_visibles ?? [];
+        $procesoIds = $user->procesosVisibles()->pluck('procesos.id')->all();
+
+        $query
+            ->when($servicios !== [], fn (Builder $q) => $q->whereIn('tipo_servicio', $servicios))
+            ->when($procesoIds !== [], fn (Builder $q) => $q->whereIn('proceso_id', $procesoIds));
     }
 
     public function proceso(): BelongsTo
