@@ -7,6 +7,7 @@ use App\Services\TenantService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -33,6 +34,7 @@ class User extends Authenticatable
         'is_superadmin',
         'password',
         'estado',
+        'servicios_visibles',
     ];
 
     protected $hidden = [
@@ -44,6 +46,7 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'estado' => 'boolean',
         'is_superadmin' => 'boolean',
+        'servicios_visibles' => 'array',
     ];
 
     protected static function booted(): void
@@ -71,6 +74,12 @@ class User extends Authenticatable
     public function serviciosAuditables(): HasMany
     {
         return $this->hasMany(UsuarioServicioAuditable::class, 'user_id');
+    }
+
+    /** Procesos cuyas órdenes puede ver. Vacío = sin restricción por proceso. */
+    public function procesosVisibles(): BelongsToMany
+    {
+        return $this->belongsToMany(Proceso::class, 'proceso_user');
     }
 
     /**
