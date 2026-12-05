@@ -538,13 +538,17 @@ class OrdenesTrabajoIndex extends Component implements HasActions, HasForms, Has
                 ->columns(2)
                 ->visible($tipoServicio === TipoServicio::AuditoriaCampo)
                 ->schema([
+                    // Las visitas de Suspensiones solo nacen desde Auditoría de Suspensiones, ligadas a su
+                    // registro de Survey123: el subtipo solo se ofrece a la orden que ya lo tiene.
                     Forms\Components\Select::make('tipo_auditoria_campo')
                         ->label('Subtipo de Auditoría')
                         ->options([
                             'visita_calidad_emergencia' => 'Visita de Calidad — Emergencia',
                             'visita_calidad_trabajos_varios' => 'Visita de Calidad — Trabajos Varios',
                             'visita_calidad_medidores_digitales' => 'Visita de Calidad — Medidores Digitales',
-                            'visita_calidad_suspensiones' => 'Visita de Calidad — Suspensiones',
+                            ...($record?->tipo_auditoria_campo === 'visita_calidad_suspensiones'
+                                ? ['visita_calidad_suspensiones' => 'Visita de Calidad — Suspensiones']
+                                : []),
                         ])
                         ->live()
                         ->placeholder('Seleccionar')
