@@ -322,3 +322,36 @@ test('POST reporte Vigilancia reenviado con el mismo turno no duplica el reporte
 
     expect($orden->fresh()->reportes()->count())->toBe(1);
 });
+
+// ── Vigilancia solo para el técnico asignado ─────────────────────────────────
+
+test('la API solo entrega y deja reportar las vigilancias asignadas al técnico', function () {
+    [$user, $token] = tecnicoConToken();
+    [$otro] = tecnicoConToken();
+
+    $propia = ordenAsignada($user, [
+        'tipo_servicio' => TipoServicio::Vigilancia->value,
+        'estado' => EstadoOrden::EnProgreso->value,
+    ]);
+    $ajena = ordenAsignada($otro, [
+        'company_id' => $user->company_id,
+        'tipo_servicio' => TipoServicio::Vigilancia->value,
+        'estado' => EstadoOrden::EnProgreso->value,
+    ]);
+
+    $ids = collect($this->withToken($token)->getJson('/api/tecnico/mis-ordenes')->assertOk()->json('data'))->pluck('id');
+
+    expect($ids)->toContain($propia->id)->not->toContain($ajena->id);
+
+    $this->withToken($token)->getJson("/api/tecnico/ordenes/{$ajena->id}")->assertForbidden();
+    $this->withToken($token)->postJson("/api/tecnico/ordenes/{$ajena->id}/cerrar-vigilancia")->assertForbidden();
+    $this->withToken($token)
+        ->postJson("/api/tecnico/ordenes/{$ajena->id}/reporte", [
+            'fecha_turno' => now()->toDateString(),
+            'hora_inicio' => '08:00',
+            'hora_fin' => '16:00',
+        ])
+        ->assertForbidden();
+
+    expect($ajena->fresh()->reportes()->count())->toBe(0);
+});

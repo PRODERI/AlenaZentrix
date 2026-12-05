@@ -283,15 +283,11 @@ class ReporteController extends Controller
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * Solo el técnico dueño de la orden (o quien tenga permiso real de edición) escribe reportes.
-     * En Vigilancia cualquier usuario con técnico asociado puede reportar turnos.
+     * Solo el técnico dueño de la orden (o quien tenga permiso real de edición) escribe reportes,
+     * también los turnos de Vigilancia.
      */
     private function puedeEscribirReporte(User $user, OrdenJob $orden): bool
     {
-        if ($orden->tipo_servicio === TipoServicio::Vigilancia) {
-            return filled($user->personals_id);
-        }
-
         if (filled($user->personals_id) && $user->personals_id === $orden->personals_id) {
             return true;
         }

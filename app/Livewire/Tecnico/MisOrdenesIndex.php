@@ -31,8 +31,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 #[Title('Mis Órdenes')]
 /**
- * Listado de órdenes activas para el técnico: incluye sus propias órdenes asignadas
- * y todas las órdenes de Vigilancia abiertas (sin técnico fijo).
+ * Listado de órdenes del técnico: solo las que tiene asignadas, también en Vigilancia.
  */
 class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTable
 {
@@ -115,8 +114,7 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
     }
 
     /**
-     * Órdenes que el usuario puede ver: las asignadas a él y las vigilancias abiertas
-     * (sin técnico fijo), o todas si tiene permiso para ver órdenes.
+     * Órdenes que el usuario puede ver: las asignadas a él, o todas si tiene permiso para ver órdenes.
      *
      * @return Builder<OrdenJob>
      */
@@ -125,10 +123,7 @@ class MisOrdenesIndex extends Component implements HasActions, HasForms, HasTabl
         $query = OrdenJob::query()->with(['reportes.auditoria']);
 
         if (! auth()->user()->can('ordenes.ver')) {
-            $query->where(function (Builder $q): void {
-                $q->where('personals_id', auth()->user()->personals_id)
-                    ->orWhere('tipo_servicio', TipoServicio::Vigilancia->value);
-            });
+            $query->where('personals_id', auth()->user()->personals_id);
         }
 
         return $query;
