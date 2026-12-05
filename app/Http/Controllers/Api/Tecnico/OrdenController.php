@@ -46,10 +46,7 @@ class OrdenController extends Controller
                 $q->where('estado', '!=', EstadoOrden::Completada->value)
                     ->orWhereRaw('COALESCE(fecha_completado, updated_at) >= ?', [$desde]);
             })
-            ->where(function ($q) use ($user) {
-                $q->where('personals_id', $user->personals_id)
-                    ->orWhere('tipo_servicio', TipoServicio::Vigilancia->value);
-            })
+            ->where('personals_id', $user->personals_id)
             ->when(
                 ! RequireAppVersionParaSubtipo::appSoportaSubtiposNuevos($request),
                 fn ($q) => $q->whereNot(function ($q) {
@@ -143,8 +140,7 @@ class OrdenController extends Controller
     }
 
     /**
-     * Dueño de la orden: el técnico asignado; en Vigilancia (compartida en la empresa)
-     * cualquier usuario con personal vinculado.
+     * Dueño de la orden: el técnico asignado, también en Vigilancia.
      */
     private function esDueno(User $user, OrdenJob $orden): bool
     {
@@ -152,8 +148,7 @@ class OrdenController extends Controller
             return false;
         }
 
-        return $orden->tipo_servicio === TipoServicio::Vigilancia
-            || $user->personals_id === $orden->personals_id;
+        return $user->personals_id === $orden->personals_id;
     }
 
     private function notificarCreador(OrdenJob $orden): void

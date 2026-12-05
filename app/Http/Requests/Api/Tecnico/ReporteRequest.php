@@ -15,8 +15,7 @@ class ReporteRequest extends FormRequest
         $user = $this->user();
 
         return $user->can('ordenes.ver')
-            || $orden->personals_id === $user->personals_id
-            || $orden->tipo_servicio === TipoServicio::Vigilancia;
+            || (filled($user->personals_id) && $orden->personals_id === $user->personals_id);
     }
 
     /** @return array<string, mixed> */

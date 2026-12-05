@@ -241,3 +241,26 @@ test('sí ofrece registrar auditoría en otros subtipos completados con auditor�
         ->test(MisOrdenesIndex::class, ['pestana' => MisOrdenesIndex::COMPLETADAS])
         ->assertTableActionVisible('registrar_auditoria', $orden->fresh());
 });
+
+test('no muestra vigilancias asignadas a otro técnico', function () {
+    $user = crearTecnico();
+    $otro = crearTecnico();
+
+    $propia = OrdenJob::factory()->create([
+        'personals_id' => $user->personals_id,
+        'tipo_servicio' => TipoServicio::Vigilancia->value,
+    ]);
+    $ajena = OrdenJob::factory()->create([
+        'personals_id' => $otro->personals_id,
+        'tipo_servicio' => TipoServicio::Vigilancia->value,
+    ]);
+    $sinAsignar = OrdenJob::factory()->create([
+        'personals_id' => null,
+        'tipo_servicio' => TipoServicio::Vigilancia->value,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(MisOrdenesIndex::class)
+        ->assertCanSeeTableRecords([$propia])
+        ->assertCanNotSeeTableRecords([$ajena, $sinAsignar]);
+});
