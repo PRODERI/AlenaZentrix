@@ -2,6 +2,7 @@
 
 use App\Enums\TipoServicio;
 use App\Livewire\Coordinador\OrdenCreate;
+use App\Livewire\Coordinador\OrdenesTrabajoIndex;
 use App\Livewire\Informes\InformesIndex;
 use App\Models\OrdenJob;
 use App\Models\reportes;
@@ -103,7 +104,7 @@ test('lecturaCoincide compara lecturas normalizando coma decimal y espacios', fu
     expect($entera->lecturaCoincide('1234.0'))->toBeTrue();
 });
 
-test('la lectura de referencia es obligatoria al crear una orden de suspensiones', function () {
+test('el formulario de nueva orden no permite crear visitas de suspensiones', function () {
     $user = User::factory()->create();
 
     Livewire::actingAs($user)
@@ -111,25 +112,51 @@ test('la lectura de referencia es obligatoria al crear una orden de suspensiones
         ->fillForm([
             'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
             'tipo_auditoria_campo' => 'visita_calidad_suspensiones',
-        ])
-        ->call('guardar')
-        ->assertHasFormErrors(['lectura_referencia' => 'required']);
-});
-
-test('una orden de suspensiones no exige cliente, barrio ni dirección', function () {
-    $user = User::factory()->create();
-
-    Livewire::actingAs($user)
-        ->test(OrdenCreate::class)
-        ->fillForm([
-            'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
-            'tipo_auditoria_campo' => 'visita_calidad_suspensiones',
-            'lectura_referencia' => '6972',
+            'cliente' => 'Ana',
             'tecnico' => 'Luis Quiroga',
             'contrato' => '296192',
+            'barrio' => 'Centro',
+            'direccion' => 'CL 1 # 2-3',
         ])
         ->call('guardar')
-        ->assertHasNoFormErrors();
+        ->assertHasFormErrors(['tipo_auditoria_campo']);
+
+    expect(OrdenJob::query()->where('tipo_auditoria_campo', 'visita_calidad_suspensiones')->exists())->toBeFalse();
+});
+
+test('al editar una orden no se puede cambiar su subtipo a suspensiones', function () {
+    $user = User::factory()->create();
+    $orden = OrdenJob::factory()->create([
+        'company_id' => $user->company_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo,
+        'tipo_auditoria_campo' => 'visita_calidad_emergencia',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(OrdenesTrabajoIndex::class)
+        ->callTableAction('edit', $orden, data: ['tipo_auditoria_campo' => 'visita_calidad_suspensiones'])
+        ->assertHasTableActionErrors(['tipo_auditoria_campo']);
+
+    expect($orden->fresh()->tipo_auditoria_campo)->toBe('visita_calidad_emergencia');
+});
+
+test('una orden que ya es de suspensiones se sigue pudiendo editar', function () {
+    $user = User::factory()->create();
+    $orden = OrdenJob::factory()->create([
+        'company_id' => $user->company_id,
+        'tipo_servicio' => TipoServicio::AuditoriaCampo,
+        'tipo_auditoria_campo' => 'visita_calidad_suspensiones',
+        'lectura_referencia' => '100',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(OrdenesTrabajoIndex::class)
+        ->callTableAction('edit', $orden, data: ['lectura_referencia' => '250'])
+        ->assertHasNoTableActionErrors();
+
+    expect($orden->fresh())
+        ->tipo_auditoria_campo->toBe('visita_calidad_suspensiones')
+        ->lectura_referencia->toBe('250');
 });
 
 test('otros subtipos de auditoría de campo siguen exigiendo cliente, barrio y dirección', function () {
