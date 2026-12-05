@@ -21,8 +21,16 @@ class OrdenShow extends Component
 {
     public OrdenJob $orden;
 
+    /** Solo la abre el técnico asignado o quien tiene permiso para ver todas las órdenes. */
     public function mount(OrdenJob $orden): void
     {
+        $usuario = auth()->user();
+
+        abort_unless(
+            $usuario->can('ordenes.ver') || (filled($usuario->personals_id) && $usuario->personals_id === $orden->personals_id),
+            403,
+        );
+
         $this->orden = $orden->load(['personal', 'surveyRegistro']);
     }
 
