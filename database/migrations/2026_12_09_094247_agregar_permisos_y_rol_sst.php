@@ -13,6 +13,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // En una instalación nueva (sin roles) los crea el seeder de permisos con todo lo demás.
+        if (! Role::query()->exists()) {
+            return;
+        }
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $llenar = Permission::query()->firstOrCreate(
