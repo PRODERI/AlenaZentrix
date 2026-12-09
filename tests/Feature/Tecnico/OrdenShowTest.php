@@ -37,7 +37,7 @@ function usuarioDeOrdenShow(Company $empresa, string $rol): User
     ]);
     $usuario->assignRole($rol);
 
-    return $usuario;
+    return conPreoperacionalDeHoy($usuario);
 }
 
 test('el técnico asignado abre el detalle de su orden', function () {
