@@ -11,6 +11,7 @@ use App\Models\User;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 
 uses(RefreshDatabase::class);
 
@@ -478,4 +479,54 @@ test('el pdf de auditoria campo suspensiones recibe las fotos de cada grupo', fu
     expect($vista)->toContain('$fotosFachada')
         ->and($reporte->datos_servicio['fotos_fachada'])->toHaveCount(1)
         ->and(substr_count($fuente, "'fotosFachada' => \$fotosFachada"))->toBe(1);
+});
+
+test('el pdf de auditoria campo muestra el contrato y sus datos basicos', function () {
+    Storage::fake('s3');
+
+    $user = User::factory()->create();
+    $user->assignRole('Coordinador');
+
+    $orden = OrdenJob::factory()->create([
+        'tipo_servicio' => TipoServicio::AuditoriaCampo->value,
+        'tipo_auditoria_campo' => 'visita_calidad_suspensiones',
+        'estado' => EstadoOrden::EnRevision->value,
+        'company_id' => $user->company_id,
+        'contrato' => '48151623',
+        'cliente' => 'ANA TORRES',
+        'direccion' => 'CL 10 # 20-30',
+        'barrio' => 'CENTRO',
+        'medidor' => 'MED-777',
+        'ciclo' => '12',
+    ]);
+
+    reportes::create([
+        'orden_job_id' => $orden->id,
+        'numero_orden' => $orden->numero_orden,
+        'company_id' => $user->company_id,
+        'imagenes' => [],
+        'datos_servicio' => [
+            'categoria_campo' => 'residencial',
+            'suspension_ejecutada' => true,
+            'ciudad' => 'Cartagena',
+        ],
+    ]);
+
+    $datosDeLaVista = null;
+    View::composer('pdf.reporte-auditoria-campo', function ($vista) use (&$datosDeLaVista): void {
+        $datosDeLaVista = $vista->getData();
+    });
+
+    $this->actingAs($user)
+        ->get(route('operaciones.ordenes-trabajo.reporte-auditoria-campo', $orden))
+        ->assertOk();
+
+    $html = view('pdf.reporte-auditoria-campo', $datosDeLaVista)->render();
+
+    expect($html)->toContain('DATOS DEL CONTRATO')
+        ->toContain('Contrato: <strong>48151623</strong>')
+        ->toContain('ANA TORRES')
+        ->toContain('CL 10 # 20-30, CENTRO')
+        ->toContain('Cartagena')
+        ->toContain('MED-777');
 });
