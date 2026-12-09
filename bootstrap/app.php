@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ModuloActivo;
+use App\Http\Middleware\RequierePreoperacionalDelDia;
 use App\Http\Middleware\RequireSuperAdmin;
 use App\Http\Middleware\SetTenantContext;
 use Illuminate\Foundation\Application;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'superadmin' => RequireSuperAdmin::class,
             'modulo' => ModuloActivo::class,
+            'preoperacional' => RequierePreoperacionalDelDia::class,
         ]);
 
         $middleware->appendToGroup('web', SetTenantContext::class);

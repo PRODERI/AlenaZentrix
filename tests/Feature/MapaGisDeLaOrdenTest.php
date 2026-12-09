@@ -47,7 +47,7 @@ function tecnicoConOrdenDeFraudes(bool $gisHabilitado = true, array $orden = [])
     $empresa = Company::factory()->create(['gis_habilitado' => $gisHabilitado]);
     $personal = personals::factory()->create(['company_id' => $empresa->id]);
     $tecnico = User::factory()->create(['company_id' => $empresa->id, 'personals_id' => $personal->id]);
-    $tecnico->assignRole('Lector');
+    conPreoperacionalDeHoy($tecnico)->assignRole('Lector');
 
     $ordenDeFraudes = OrdenJob::factory()->create($orden + [
         'company_id' => $empresa->id, 'personals_id' => $personal->id,

@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\PreoperacionalMoto;
+use App\Models\User;
 use App\Services\TenantService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -52,4 +54,14 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * Deja al técnico con el preoperacional de motocicleta de inicio de hoy, para que el bloqueo de SST no le cierre sus órdenes.
+ */
+function conPreoperacionalDeHoy(User $tecnico): User
+{
+    PreoperacionalMoto::factory()->create(['user_id' => $tecnico->id, 'company_id' => $tecnico->company_id]);
+
+    return $tecnico;
 }

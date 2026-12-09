@@ -47,7 +47,7 @@ function sinSenalAuditor(string $rol = 'Lector'): User
     ]);
     $usuario->assignRole($rol);
 
-    return $usuario;
+    return conPreoperacionalDeHoy($usuario);
 }
 
 function sinSenalVisita(User $auditor, array $atributos = []): OrdenJob

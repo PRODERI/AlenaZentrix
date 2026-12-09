@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\RequierePreoperacionalDelDia;
 use App\Models\Company;
 use App\Models\User;
 use App\Observers\CompanyObserver;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -38,6 +40,10 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureS3TemporaryUrls();
         $this->configureSiNoButtons();
+
+        // El bloqueo del preoperacional se vuelve a revisar en cada acción de Livewire de las páginas que lo llevan,
+        // para que una página abierta desde el día anterior no se pueda seguir usando sin el preoperacional de hoy.
+        Livewire::addPersistentMiddleware([RequierePreoperacionalDelDia::class]);
     }
 
     /**

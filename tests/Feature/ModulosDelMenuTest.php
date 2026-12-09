@@ -33,7 +33,8 @@ test('por defecto el menú muestra todos los módulos de Operaciones', function 
 
     $this->actingAs($admin)->get(route('dashboard'))
         ->assertSee(route('operaciones.ordenes-trabajo'), false)
-        ->assertSee(route('operaciones.revision-medidores.index'), false)->assertSee(route('operaciones.survey-auditoria.index'), false);
+        ->assertSee(route('operaciones.revision-medidores.index'), false)->assertSee(route('operaciones.survey-auditoria.index'), false)
+        ->assertSee(route('sst.preoperacionales.index'), false);
     $this->actingAs($admin)->get(route('operaciones.revision-medidores.index'))->assertOk();
     $this->actingAs($admin)->get(route('operaciones.survey-auditoria.index'))->assertOk();
 });
@@ -65,9 +66,9 @@ test('desactivar la auditoría de suspensiones cierra también el detalle y las 
 
 test('Órdenes de Trabajo no se puede desactivar y sigue abriendo', function () {
     $admin = administradorDeModulos();
-    ocultarModulos($admin->company, ['ordenes-trabajo', 'revision-medidores', 'survey-auditoria']);
+    ocultarModulos($admin->company, ['ordenes-trabajo', 'revision-medidores', 'survey-auditoria', 'sst-preoperacional']);
 
-    expect(AjusteModulos::ocultosDe($admin->company_id))->toBe(['revision-medidores', 'survey-auditoria']);
+    expect(AjusteModulos::ocultosDe($admin->company_id))->toBe(['revision-medidores', 'survey-auditoria', 'sst-preoperacional']);
     $this->actingAs($admin)->get(route('operaciones.ordenes-trabajo'))->assertOk();
 });
 
@@ -84,7 +85,7 @@ test('el administrador activa y desactiva módulos desde Configuración', functi
     $admin = administradorDeModulos();
 
     Livewire::actingAs($admin)->test(ConfiguracionModulos::class)
-        ->assertSet('visibles', ['revision-medidores' => true, 'survey-auditoria' => true])
+        ->assertSet('visibles', ['revision-medidores' => true, 'survey-auditoria' => true, 'sst-preoperacional' => true])
         ->set('visibles.revision-medidores', false)->call('guardar')->assertHasNoErrors();
 
     expect(AjusteModulos::activo('revision-medidores', $admin->company_id))->toBeFalse()
@@ -92,7 +93,7 @@ test('el administrador activa y desactiva módulos desde Configuración', functi
         ->and(AjusteModulos::query()->count())->toBe(1);
 
     Livewire::actingAs($admin)->test(ConfiguracionModulos::class)
-        ->assertSet('visibles', ['revision-medidores' => false, 'survey-auditoria' => true])
+        ->assertSet('visibles', ['revision-medidores' => false, 'survey-auditoria' => true, 'sst-preoperacional' => true])
         ->set('visibles.revision-medidores', true)->call('guardar');
 
     expect(AjusteModulos::activo('revision-medidores', $admin->company_id))->toBeTrue()

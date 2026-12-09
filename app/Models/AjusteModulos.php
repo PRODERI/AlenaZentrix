@@ -16,10 +16,13 @@ class AjusteModulos extends Model
 
     protected $table = 'ajustes_modulos';
 
+    public const SST_PREOPERACIONAL = 'sst-preoperacional';
+
     /** Módulos que se pueden activar o desactivar. Órdenes de Trabajo no está: es la base del sistema. */
     public const MODULOS = [
         'revision-medidores' => ['nombre' => 'Revisión de Medidores', 'detalle' => 'Importar y revisar medidores, y descargar sus informes.'],
         'survey-auditoria' => ['nombre' => 'Auditoría de Suspensiones', 'detalle' => 'Registros de Survey123, decisiones de auditoría y Excel.'],
+        self::SST_PREOPERACIONAL => ['nombre' => 'SST — Preoperacional', 'detalle' => 'Preoperacional de motocicleta del técnico (obligatorio para usar sus órdenes) y panel de SST.'],
     ];
 
     protected $fillable = ['company_id', 'ocultos'];

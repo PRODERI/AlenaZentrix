@@ -183,6 +183,7 @@ test('una orden normal usa su propio número y varias órdenes a la vez mandan u
 
 test('el botón de avisos aparece para quien ve sus órdenes, solo si el servidor los tiene configurados', function () {
     [$tecnico] = personaDeCampo(rol: 'Lector');
+    conPreoperacionalDeHoy($tecnico);
     [$legal] = personaDeCampo(rol: 'Legal');
 
     avisosConfigurados();
@@ -206,6 +207,7 @@ test('el service worker muestra el aviso y abre solo rutas del propio sitio', fu
 test('el botón de avisos explica el motivo real del fallo en lugar de un mensaje genérico', function () {
     avisosConfigurados();
     [$tecnico] = personaDeCampo(rol: 'Lector');
+    conPreoperacionalDeHoy($tecnico);
 
     $html = $this->actingAs($tecnico)->get(route('tecnico.mis-ordenes'))->assertOk()->getContent();
 

@@ -61,7 +61,7 @@ function auditorConOrden(array $registro = [], bool $conFachada = true, bool $ve
     $empresa = Company::factory()->create();
     $personal = personals::factory()->create(['company_id' => $empresa->id]);
     $auditor = User::factory()->create(['company_id' => $empresa->id, 'personals_id' => $personal->id]);
-    $auditor->assignRole('Lector');
+    conPreoperacionalDeHoy($auditor)->assignRole('Lector');
 
     $survey = SurveyRegistro::factory()->create($registro + ['company_id' => $empresa->id]);
 

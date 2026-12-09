@@ -92,6 +92,7 @@ class EditRolePermisos extends Component
             str_starts_with($permiso, 'usuarios.') => 'Usuarios',
             str_starts_with($permiso, 'roles.') => 'Roles',
             str_starts_with($permiso, 'admin.') => 'Administración',
+            str_starts_with($permiso, 'sst.') => 'SST',
             default => 'Otros',
         };
     }

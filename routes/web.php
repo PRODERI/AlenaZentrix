@@ -87,3 +87,4 @@ require __DIR__.'/mapa.php';
 require __DIR__.'/superadmin.php';
 require __DIR__.'/revision-medidores.php';
 require __DIR__.'/survey-auditoria.php';
+require __DIR__.'/sst.php';

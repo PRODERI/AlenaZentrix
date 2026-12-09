@@ -68,16 +68,39 @@
                     wire:navigate>
                     {{ __('Mis Órdenes') }}
                 </flux:sidebar.item>
-                @can('mis-ordenes.reportar')
-                    {{-- Página aparte (sin wire:navigate): funciona sin señal desde el celular. --}}
+                @if (auth()->user()->can('mis-ordenes.reportar') && ! \App\Http\Middleware\RequierePreoperacionalDelDia::bloquea(auth()->user()))
+                    {{-- Página aparte (sin wire:navigate): funciona sin señal desde el celular. Se oculta hasta enviar el preoperacional de hoy. --}}
                     <flux:sidebar.item icon="signal-slash"
                         :href="route('tecnico.sin-senal.pagina')"
                         data-test="enlace-sin-senal">
                         {{ __('Visitas sin señal') }}
                     </flux:sidebar.item>
-                @endcan
+                @endif
             </flux:sidebar.group>
             @endcan
+
+            @if (\App\Models\AjusteModulos::activo(\App\Models\AjusteModulos::SST_PREOPERACIONAL))
+            @canany(['sst.preoperacional', 'sst.ver'])
+            <flux:sidebar.group :heading="__('SST')" class="grid">
+                @can('sst.preoperacional')
+                <flux:sidebar.item icon="truck"
+                    :href="route('sst.preoperacional.inicio')"
+                    :current="request()->routeIs('sst.preoperacional.*')"
+                    wire:navigate>
+                    {{ __('Preoperacional moto') }}
+                </flux:sidebar.item>
+                @endcan
+                @can('sst.ver')
+                <flux:sidebar.item icon="shield-check"
+                    :href="route('sst.preoperacionales.index')"
+                    :current="request()->routeIs('sst.preoperacionales.*')"
+                    wire:navigate>
+                    {{ __('Panel SST') }}
+                </flux:sidebar.item>
+                @endcan
+            </flux:sidebar.group>
+            @endcanany
+            @endif
 
             @canany(['informes.ordenes', 'informes.tecnico', 'informes.auditorias'])
             <flux:sidebar.group :heading="__('Informes')" class="grid">
