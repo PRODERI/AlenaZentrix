@@ -2,6 +2,7 @@
 
 namespace App\Services\survey123;
 
+use App\Enums\EstadoOrden;
 use App\Enums\ResultadoComparacion;
 use App\Models\Company;
 use App\Models\DecisionAuditoria;
@@ -55,6 +56,7 @@ class DatosPdfAuditoria
             'ultimaDecision' => $decisiones === [] ? null : end($decisiones),
             'firma' => $ultima === null ? null : $this->firma($ultima, $zona),
             'visita' => $this->visita($registro),
+            'cierreVisita' => $this->cierreVisita($registro, $zona),
             'ubicacion' => [
                 'latitud' => $registro->latitud,
                 'longitud' => $registro->longitud,
@@ -200,6 +202,32 @@ class DatosPdfAuditoria
                 'parcial' => ($f['resultado'] ?? null) === 'parcial',
                 'detalle' => $f['detalle'] ?? null,
             ])->all(),
+        ];
+    }
+
+    /**
+     * Conclusión final que se escribe al completar la orden de la visita de campo, después de
+     * revisar el reporte del auditor. Es distinta de la decisión del Survey y es la que cierra el caso.
+     *
+     * @return array{resultado: ?string, conclusion: string, fecha: ?string}|null
+     */
+    private function cierreVisita(SurveyRegistro $registro, string $zona): ?array
+    {
+        $orden = $registro->ordenes->sortByDesc('created_at')->first();
+        $conclusion = $orden?->reportes->sortByDesc('created_at')->first()?->conclusion;
+
+        if ($orden?->estado !== EstadoOrden::Completada || blank($conclusion)) {
+            return null;
+        }
+
+        return [
+            'resultado' => match ($orden->resultado) {
+                'positivo' => 'Positivo',
+                'negativo' => 'Negativo',
+                default => null,
+            },
+            'conclusion' => (string) $conclusion,
+            'fecha' => $orden->fecha_completado?->timezone($zona)->format('d/m/Y h:i a'),
         ];
     }
 

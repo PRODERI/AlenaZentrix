@@ -901,6 +901,23 @@
             @endif
         </div>
 
+        {{-- Conclusión final de la visita de campo --}}
+        @if ($cierreVisita ?? null)
+            <div class="section-largo">
+                <div class="section-title">{{ ++$n }}. CONCLUSIÓN FINAL DE LA VISITA DE CAMPO</div>
+                <div class="decision-box">
+                    @if ($cierreVisita['resultado'])
+                        <span class="badge badge-grande" style="background-color:#003E72;">Resultado: {{ $cierreVisita['resultado'] }}</span>
+                    @endif
+                    @if ($cierreVisita['fecha'])
+                        <div class="decision-meta"><strong>Fecha de cierre:</strong> {{ $cierreVisita['fecha'] }}</div>
+                    @endif
+                    <div class="sub-title">Conclusión</div>
+                    <div style="font-size:8pt; line-height:1.4;">{{ $cierreVisita['conclusion'] }}</div>
+                </div>
+            </div>
+        @endif
+
         {{-- Firma --}}
         @if ($firma)
             <div class="firma-section">

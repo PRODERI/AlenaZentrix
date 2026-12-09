@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ConclusionAuditoria;
+use App\Enums\EstadoOrden;
 use App\Models\Company;
 use App\Models\OrdenJob;
 use App\Models\reportes;
@@ -272,6 +273,52 @@ test('arma la comparación del auditor desde el reporte de la visita', function 
     expect($visita['resultado'])->toBe('No conforme')
         ->and($visita['filas'][0])->toMatchArray(['variable' => 'Serie del medidor', 'coincide' => false])
         ->and($visita['filas'][1]['coincide'])->toBeNull();
+});
+
+test('muestra la conclusión final de la visita de campo cuando la orden se completó', function () {
+    [$usuario, $registro] = auditorConRegistroParaPdf();
+    $orden = OrdenJob::factory()->create([
+        'company_id' => $usuario->company_id,
+        'survey_registro_id' => $registro->id,
+        'estado' => EstadoOrden::EnRevision,
+    ]);
+    reportes::factory()->create([
+        'orden_job_id' => $orden->id,
+        'company_id' => $usuario->company_id,
+        'conclusion' => 'Se confirma la suspensión; la serie difiere por un error de digitación.',
+    ]);
+    $orden->update(['estado' => EstadoOrden::Completada, 'resultado' => 'positivo']);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    $html = view('pdf.auditoria-suspension', $datos)->render();
+
+    expect($datos['cierreVisita'])->toMatchArray([
+        'resultado' => 'Positivo',
+        'conclusion' => 'Se confirma la suspensión; la serie difiere por un error de digitación.',
+    ])
+        ->and($datos['cierreVisita']['fecha'])->not->toBeNull()
+        ->and($html)->toContain('CONCLUSIÓN FINAL DE LA VISITA DE CAMPO')
+        ->toContain('Resultado: Positivo')
+        ->toContain('error de digitación');
+});
+
+test('sin completar la orden no aparece la conclusión final de la visita', function () {
+    [$usuario, $registro] = auditorConRegistroParaPdf();
+    $orden = OrdenJob::factory()->create([
+        'company_id' => $usuario->company_id,
+        'survey_registro_id' => $registro->id,
+        'estado' => EstadoOrden::EnRevision,
+    ]);
+    reportes::factory()->create([
+        'orden_job_id' => $orden->id,
+        'company_id' => $usuario->company_id,
+        'conclusion' => 'Borrador que todavía no se confirma.',
+    ]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+
+    expect($datos['cierreVisita'])->toBeNull()
+        ->and(view('pdf.auditoria-suspension', $datos)->render())->not->toContain('CONCLUSIÓN FINAL DE LA VISITA DE CAMPO');
 });
 
 test('cada dato lleva el check de sus hallazgos: error, alerta, sin hallazgos o sin auditar', function () {
