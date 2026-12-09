@@ -16,8 +16,8 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Preoperacionales de motocicleta con los filtros del panel de SST: un registro (inicio o cierre) por fila
- * y una columna por cada punto de la revisión.
+ * Jornadas de preoperacional de motocicleta con los filtros del panel de SST: una fila por jornada (el inicio con su cierre)
+ * y una columna por cada punto de la revisión del inicio.
  */
 class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithMapping, WithStrictNullComparison, WithStyles, WithTitle
 {
@@ -30,7 +30,8 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
     public function query(): Builder
     {
         return $this->preoperacionales->clone()
-            ->with(['cierre', 'inicio'])
+            ->inicios()
+            ->with('cierre')
             ->reorder()
             ->orderByDesc('created_at');
     }
@@ -52,45 +53,48 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
         }
 
         return [
-            'Fecha', 'Hora', 'Registro', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa', 'Latitud', 'Longitud', 'Kilometraje',
-            'Km fin', 'Km recorridos', 'Con novedades', 'Observaciones', 'Número de fotos',
+            'Fecha', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa',
+            'Hora inicio', 'Latitud inicio', 'Longitud inicio', 'Km inicial',
+            'Hora cierre', 'Latitud cierre', 'Longitud cierre', 'Km final', 'Km recorridos',
+            'Con novedades', 'Observaciones', 'Fotos inicio', 'Fotos cierre',
             ...$puntos,
         ];
     }
 
     /**
-     * @param  PreoperacionalMoto  $preoperacional
+     * @param  PreoperacionalMoto  $inicio
      * @return array<int, mixed>
      */
-    public function map($preoperacional): array
+    public function map($inicio): array
     {
-        $cierre = $preoperacional->esInicio() ? $preoperacional->cierre : $preoperacional;
+        $cierre = $inicio->cierre;
         $puntos = [];
 
         foreach (PreoperacionalMoto::REVISION as $grupo => $definicion) {
             foreach (array_keys($definicion['puntos']) as $punto) {
-                $puntos[] = $preoperacional->esInicio()
-                    ? (($preoperacional->revision[$grupo][$punto] ?? false) === true ? 'Cumple' : 'No cumple')
-                    : null;
+                $puntos[] = ($inicio->revision[$grupo][$punto] ?? false) === true ? 'Cumple' : 'No cumple';
             }
         }
 
         return [
-            $preoperacional->fecha->format('d/m/Y'),
-            $preoperacional->horaCorta(),
-            $preoperacional->esInicio() ? 'Inicio' : 'Cierre',
-            $preoperacional->nombre_completo,
-            $this->numeroOTexto($preoperacional->cedula),
-            $preoperacional->cargo_empresa,
-            $preoperacional->placa,
-            $preoperacional->latitud,
-            $preoperacional->longitud,
-            $preoperacional->kilometraje,
+            $inicio->fecha->format('d/m/Y'),
+            $inicio->nombre_completo,
+            $this->numeroOTexto($inicio->cedula),
+            $inicio->cargo_empresa,
+            $inicio->placa,
+            $inicio->horaCorta(),
+            $inicio->latitud,
+            $inicio->longitud,
+            $inicio->kilometraje,
+            $cierre?->horaCorta(),
+            $cierre?->latitud,
+            $cierre?->longitud,
             $cierre?->kilometraje,
             $cierre?->km_recorridos,
-            $preoperacional->con_novedades ? 'Sí' : 'No',
-            $preoperacional->observaciones,
-            count($preoperacional->fotos ?? []),
+            $inicio->con_novedades ? 'Sí' : 'No',
+            $inicio->observaciones,
+            count($inicio->fotos ?? []),
+            $cierre === null ? null : count($cierre->fotos ?? []),
             ...$puntos,
         ];
     }

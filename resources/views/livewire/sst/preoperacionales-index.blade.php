@@ -1,7 +1,7 @@
 <div class="space-y-6">
     <div>
         <flux:heading size="xl">SST — Preoperacionales de motocicleta</flux:heading>
-        <flux:text class="mt-1 text-sm">Registros de inicio y cierre de jornada enviados por los técnicos. Los indicadores son de hoy.</flux:text>
+        <flux:text class="mt-1 text-sm">Una fila por jornada (el inicio con su cierre). Haz clic en una para ver el detalle. Los indicadores son de hoy.</flux:text>
     </div>
 
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">

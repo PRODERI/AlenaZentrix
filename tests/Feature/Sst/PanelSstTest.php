@@ -48,7 +48,7 @@ function leerExcelPreoperacional(PreoperacionalesMotoExport $export): array
     return ['hoja' => $hoja, 'encabezados' => array_shift($filas), 'filas' => $filas];
 }
 
-test('el panel muestra solo la propia empresa y el resumen del día', function () {
+test('el panel lista una fila por jornada, solo de la propia empresa, y el resumen del día', function () {
     $empresa = Company::factory()->create();
     $sst = usuarioDelPanel($empresa, 'SST');
 
@@ -60,20 +60,25 @@ test('el panel muestra solo la propia empresa y el resumen del día', function (
 
     $inicioNovedad = PreoperacionalMoto::factory()->conNoCumple()->create(['user_id' => $conNovedad->id]);
     $inicioCerrado = PreoperacionalMoto::factory()->create(['user_id' => $sinNovedad->id]);
-    $cierre = PreoperacionalMoto::factory()->cierreDe($inicioCerrado, 80)->create();
+    $cierre = PreoperacionalMoto::factory()->cierreDe($inicioCerrado, 80)->create(['hora' => '17:45:00']);
     $ayerAbierto = PreoperacionalMoto::factory()->create(['user_id' => $sinNovedad->id, 'fecha' => PreoperacionalMoto::hoy()->subDay()->toDateString(), 'created_at' => now()->subDay()]);
 
     $ajeno = PreoperacionalMoto::factory()->conNoCumple()->create();
     app(TenantService::class)->set($empresa);
 
     Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
-        ->assertCanSeeTableRecords([$inicioNovedad, $inicioCerrado, $cierre, $ayerAbierto])
-        ->assertCanNotSeeTableRecords([$ajeno])
+        ->assertCanSeeTableRecords([$inicioNovedad, $inicioCerrado, $ayerAbierto])
+        ->assertCanNotSeeTableRecords([$cierre, $ajeno])
+        ->assertCountTableRecords(3)
+        ->assertTableColumnStateSet('hora_cierre', '17:45', $inicioCerrado)
+        ->assertTableColumnStateSet('hora_cierre', '—', $ayerAbierto)
+        ->assertTableColumnStateSet('km_final', number_format($cierre->kilometraje, 0, ',', '.'), $inicioCerrado)
+        ->assertTableColumnStateSet('km_final', '—', $ayerAbierto)
         ->assertViewHas('resumen', ['iniciaron' => 2, 'sin_preoperacional' => 1, 'con_novedades' => 1, 'abiertas' => 2])
         ->assertSee('Cerrada · 80 km')->assertSee('Abierta')->assertSee('No cumple (2)');
 });
 
-test('los filtros acotan el historial, incluidas las jornadas abiertas', function () {
+test('los filtros acotan las jornadas, incluidas las abiertas', function () {
     $empresa = Company::factory()->create();
     $sst = usuarioDelPanel($empresa, 'SST');
     $ana = usuarioDelPanel($empresa, 'Lector');
@@ -84,35 +89,87 @@ test('los filtros acotan el historial, incluidas las jornadas abiertas', functio
     $cierre = PreoperacionalMoto::factory()->cierreDe($cerrado)->create(['fecha' => '2026-11-01']);
 
     app(TenantService::class)->set($empresa);
-    $panel = fn () => Livewire::actingAs($sst)->test(PreoperacionalesIndex::class);
+    // Los filtros quedan guardados en la sesión (para volver de una jornada con ellos); cada caso empieza sin filtros.
+    $panel = function () use ($sst) {
+        session()->flush();
 
-    $panel()->filterTable('tipo', PreoperacionalMoto::CIERRE)
-        ->assertCanSeeTableRecords([$cierre])->assertCanNotSeeTableRecords([$abierto, $cerrado]);
+        return Livewire::actingAs($sst)->test(PreoperacionalesIndex::class);
+    };
+
+    $panel()->assertCanSeeTableRecords([$abierto, $cerrado])->assertCanNotSeeTableRecords([$cierre]);
     $panel()->filterTable('user_id', $ana->id)
-        ->assertCanSeeTableRecords([$abierto])->assertCanNotSeeTableRecords([$cerrado, $cierre]);
+        ->assertCanSeeTableRecords([$abierto])->assertCanNotSeeTableRecords([$cerrado]);
     $panel()->filterTable('placa', ['placa' => 'bbb'])
-        ->assertCanSeeTableRecords([$cerrado, $cierre])->assertCanNotSeeTableRecords([$abierto]);
+        ->assertCanSeeTableRecords([$cerrado])->assertCanNotSeeTableRecords([$abierto, $cierre]);
     $panel()->filterTable('con_novedades', true)
-        ->assertCanSeeTableRecords([$abierto])->assertCanNotSeeTableRecords([$cerrado, $cierre]);
+        ->assertCanSeeTableRecords([$abierto])->assertCanNotSeeTableRecords([$cerrado]);
     $panel()->filterTable('abiertas')
-        ->assertCanSeeTableRecords([$abierto])->assertCanNotSeeTableRecords([$cerrado, $cierre]);
+        ->assertCanSeeTableRecords([$abierto])->assertCanNotSeeTableRecords([$cerrado]);
     $panel()->filterTable('fecha', ['desde' => '2026-10-30', 'hasta' => '2026-11-02'])
-        ->assertCanSeeTableRecords([$cerrado, $cierre])->assertCanNotSeeTableRecords([$abierto]);
+        ->assertCanSeeTableRecords([$cerrado])->assertCanNotSeeTableRecords([$abierto, $cierre]);
+
+    Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
+        ->assertCanSeeTableRecords([$cerrado])->assertCanNotSeeTableRecords([$abierto]);
 });
 
-test('el detalle muestra cada punto, resalta los No cumple y trae observaciones y firma', function () {
+test('la acción Ver y el clic en la fila llevan a la página de la jornada', function () {
     $empresa = Company::factory()->create();
     $sst = usuarioDelPanel($empresa, 'SST');
-    $inicio = PreoperacionalMoto::factory()->conNoCumple()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
     app(TenantService::class)->set($empresa);
 
     Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
-        ->mountAction(TestAction::make('ver')->table($inicio))
-        ->assertMountedActionModalSee(['Freno delantero', '✘ No cumple', '✔ Cumple', 'Freno delantero flojo y casco sin visor.', 'Sin fotos.', 'Abierta'])
-        ->assertMountedActionModalSeeHtml(['bg-red-50', 'src="'.$inicio->firma.'"']);
+        ->assertActionHasUrl(TestAction::make('ver')->table($inicio), route('sst.preoperacionales.show', $inicio))
+        ->assertSeeHtml(route('sst.preoperacionales.show', $inicio));
 });
 
-test('el detalle y la tabla muestran la ubicación, o «Sin ubicación» si el celular no la dio', function () {
+test('la página de una jornada abierta muestra cada punto, resalta los No cumple y avisa que falta el cierre', function () {
+    $empresa = Company::factory()->create();
+    $sst = usuarioDelPanel($empresa, 'SST');
+    $inicio = PreoperacionalMoto::factory()->conNoCumple()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id, 'kilometraje' => 1000]);
+
+    $this->actingAs($sst)->get(route('sst.preoperacionales.show', $inicio))->assertOk()
+        ->assertSee([$inicio->nombre_completo, $inicio->placa, $inicio->cedula, 'Abierta', '2 No cumple', 'Puntos que no cumplen'])
+        ->assertSee(['Freno delantero', '✘ No cumple', '✔ Cumple', '2/3', '4/5', '25 / 27', '1.000 km'])
+        ->assertSee(['Freno delantero flojo y casco sin visor.', 'Sin fotos.', 'La jornada no se ha cerrado', PreoperacionalMoto::DECLARACION])
+        ->assertSee('bg-red-50', false)
+        ->assertSee('src="'.$inicio->firma.'"', false)
+        ->assertSee(route('sst.preoperacionales.index'), false);
+});
+
+test('la página de una jornada cerrada muestra el inicio y el cierre con sus kilómetros, fotos y firma', function () {
+    $empresa = Company::factory()->create();
+    $sst = usuarioDelPanel($empresa, 'SST');
+    $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id, 'kilometraje' => 1000, 'fotos' => ['a.png']]);
+    $cierre = PreoperacionalMoto::factory()->cierreDe($inicio, 150)->create(['fotos' => ['b.png', 'c.png'], 'hora' => '17:45:00']);
+
+    $this->actingAs($sst)->get(route('sst.preoperacionales.show', $inicio))->assertOk()
+        ->assertSee(['Cerrada · 150 km', 'Todo cumple', '27 / 27', '1.000 km', '1.150 km', 'cierre 17:45', 'Fotos del inicio (1)', 'Fotos del cierre (2)'])
+        ->assertDontSee('La jornada no se ha cerrado')
+        ->assertDontSee('Puntos que no cumplen')
+        ->assertSee('src="'.$cierre->firma.'"', false)
+        ->assertSee(e(route('sst.preoperacionales.foto', [$cierre, 1])), false);
+});
+
+test('con el id de un cierre se llega a la página de su inicio', function () {
+    $empresa = Company::factory()->create();
+    $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    $cierre = PreoperacionalMoto::factory()->cierreDe($inicio)->create();
+
+    $this->actingAs(usuarioDelPanel($empresa, 'SST'))->get(route('sst.preoperacionales.show', $cierre))
+        ->assertRedirect(route('sst.preoperacionales.show', $inicio));
+});
+
+test('la página de la jornada exige el permiso de ver y solo abre jornadas de la propia empresa', function () {
+    $empresa = Company::factory()->create();
+    $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+
+    $this->actingAs(usuarioDelPanel($empresa, 'Lector'))->get(route('sst.preoperacionales.show', $inicio))->assertForbidden();
+    $this->actingAs(usuarioDelPanel(Company::factory()->create(), 'SST'))->get(route('sst.preoperacionales.show', $inicio))->assertNotFound();
+    $this->actingAs(usuarioDelPanel($empresa, 'Administrador'))->get(route('sst.preoperacionales.show', $inicio))->assertOk();
+});
+
+test('la tabla y la página muestran la ubicación, o «Sin ubicación» si el celular no la dio', function () {
     $empresa = Company::factory()->create();
     $sst = usuarioDelPanel($empresa, 'SST');
     $conUbicacion = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id, 'latitud' => 10.3910485, 'longitud' => -75.4794257]);
@@ -121,13 +178,11 @@ test('el detalle y la tabla muestran la ubicación, o «Sin ubicación» si el c
 
     Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
         ->assertTableColumnStateSet('ubicacion', 'Ver en el mapa', $conUbicacion)
-        ->assertTableColumnStateSet('ubicacion', 'Sin ubicación', $sinUbicacion)
-        ->mountAction(TestAction::make('ver')->table($sinUbicacion))
-        ->assertMountedActionModalSee('Sin ubicación');
+        ->assertTableColumnStateSet('ubicacion', 'Sin ubicación', $sinUbicacion);
 
-    Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
-        ->mountAction(TestAction::make('ver')->table($conUbicacion))
-        ->assertMountedActionModalSeeHtml('https://www.google.com/maps?q=10.3910485,-75.4794257');
+    $this->actingAs($sst)->get(route('sst.preoperacionales.show', $sinUbicacion))->assertOk()->assertSee('Sin ubicación');
+    $this->actingAs($sst)->get(route('sst.preoperacionales.show', $conUbicacion))->assertOk()
+        ->assertSee('https://www.google.com/maps?q=10.3910485,-75.4794257', false);
 });
 
 test('las fotos se ven con una URL temporal firmada y solo dentro de la propia empresa', function () {
@@ -148,44 +203,57 @@ test('las fotos se ven con una URL temporal firmada y solo dentro de la propia e
     $this->actingAs($otraEmpresa)->get($url)->assertNotFound();
 });
 
-test('el Excel trae una fila por registro con sus columnas y una por punto', function () {
+test('el Excel trae una fila por jornada con el inicio, el cierre y una columna por punto', function () {
     $empresa = Company::factory()->create();
     $lector = usuarioDelPanel($empresa, 'Lector');
     $inicio = PreoperacionalMoto::factory()->conNoCumple()->create([
         'user_id' => $lector->id, 'placa' => 'ABC12D', 'kilometraje' => 1000, 'cedula' => '1012345678',
         'observaciones' => '=HYPERLINK("http://malo")', 'fotos' => ['a.png', 'b.png'], 'created_at' => now()->subHour(),
     ]);
-    PreoperacionalMoto::factory()->cierreDe($inicio, 150)->create();
+    $cierre = PreoperacionalMoto::factory()->cierreDe($inicio, 150)->create(['fotos' => ['c.png'], 'hora' => '17:45:00']);
+    $abierto = PreoperacionalMoto::factory()->create([
+        'user_id' => $lector->id, 'fecha' => PreoperacionalMoto::hoy()->subDay()->toDateString(), 'created_at' => now()->subDay(),
+    ]);
     PreoperacionalMoto::factory()->create();
 
     app(TenantService::class)->set($empresa);
     ['hoja' => $hoja, 'encabezados' => $encabezados, 'filas' => $filas] = leerExcelPreoperacional(new PreoperacionalesMotoExport(PreoperacionalMoto::query()));
 
-    expect($encabezados)->toHaveCount(15 + 27)
-        ->and(array_slice($encabezados, 0, 15))->toBe(['Fecha', 'Hora', 'Registro', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa', 'Latitud', 'Longitud', 'Kilometraje', 'Km fin', 'Km recorridos', 'Con novedades', 'Observaciones', 'Número de fotos'])
+    expect($encabezados)->toHaveCount(18 + 27)
+        ->and(array_slice($encabezados, 0, 18))->toBe([
+            'Fecha', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa',
+            'Hora inicio', 'Latitud inicio', 'Longitud inicio', 'Km inicial',
+            'Hora cierre', 'Latitud cierre', 'Longitud cierre', 'Km final', 'Km recorridos',
+            'Con novedades', 'Observaciones', 'Fotos inicio', 'Fotos cierre',
+        ])
         ->and($encabezados)->toContain('Sistema de frenos — Freno delantero')
         ->and($filas)->toHaveCount(2);
 
-    [$filaCierre, $filaInicio] = $filas;
+    [$filaCerrada, $filaAbierta] = $filas;
     $columna = fn (string $titulo): int => array_search($titulo, $encabezados, true);
 
-    expect($filaInicio[1])->toBe(substr($inicio->hora, 0, 5))
-        ->and($filaInicio[2])->toBe('Inicio')
-        ->and($filaInicio[4])->toBe(1012345678)
-        ->and($filaInicio[6])->toBe('ABC12D')
-        ->and($filaInicio[7])->toEqualWithDelta($inicio->latitud, 0.0000001)
-        ->and($filaInicio[8])->toEqualWithDelta($inicio->longitud, 0.0000001)
-        ->and($filaInicio[9])->toBe(1000)
-        ->and($filaInicio[10])->toBe(1150)
-        ->and($filaInicio[11])->toBe(150)
-        ->and($filaInicio[12])->toBe('Sí')
-        ->and($filaInicio[13])->toBe('=HYPERLINK("http://malo")')
-        ->and($filaInicio[14])->toBe(2)
-        ->and($filaInicio[$columna('Sistema de frenos — Freno delantero')])->toBe('No cumple')
-        ->and($filaInicio[$columna('Sistema de frenos — Freno trasero')])->toBe('Cumple')
-        ->and($filaCierre[2])->toBe('Cierre')
-        ->and($filaCierre[$columna('Sistema de frenos — Freno delantero')])->toBeNull()
-        ->and($hoja->getCell('N3')->getDataType())->toBe(DataType::TYPE_STRING);
+    expect($filaCerrada[2])->toBe(1012345678)
+        ->and($filaCerrada[4])->toBe('ABC12D')
+        ->and($filaCerrada[5])->toBe(substr($inicio->hora, 0, 5))
+        ->and($filaCerrada[6])->toEqualWithDelta($inicio->latitud, 0.0000001)
+        ->and($filaCerrada[7])->toEqualWithDelta($inicio->longitud, 0.0000001)
+        ->and($filaCerrada[8])->toBe(1000)
+        ->and($filaCerrada[9])->toBe('17:45')
+        ->and($filaCerrada[10])->toEqualWithDelta($cierre->latitud, 0.0000001)
+        ->and($filaCerrada[11])->toEqualWithDelta($cierre->longitud, 0.0000001)
+        ->and($filaCerrada[12])->toBe(1150)
+        ->and($filaCerrada[13])->toBe(150)
+        ->and($filaCerrada[14])->toBe('Sí')
+        ->and($filaCerrada[15])->toBe('=HYPERLINK("http://malo")')
+        ->and($filaCerrada[16])->toBe(2)
+        ->and($filaCerrada[17])->toBe(1)
+        ->and($filaCerrada[$columna('Sistema de frenos — Freno delantero')])->toBe('No cumple')
+        ->and($filaCerrada[$columna('Sistema de frenos — Freno trasero')])->toBe('Cumple')
+        ->and($filaAbierta[8])->toBe($abierto->kilometraje)
+        ->and(array_slice($filaAbierta, 9, 5))->toBe([null, null, null, null, null])
+        ->and($filaAbierta[17])->toBeNull()
+        ->and($filaAbierta[$columna('Sistema de frenos — Freno delantero')])->toBe('Cumple')
+        ->and($hoja->getCell('P2')->getDataType())->toBe(DataType::TYPE_STRING);
 });
 
 test('exportar desde el panel descarga el Excel con los filtros activos', function () {
@@ -214,6 +282,7 @@ test('sin el permiso de ver no se entra al panel', function () {
 test('con el módulo apagado el menú no muestra SST y sus páginas dan 404', function () {
     $empresa = Company::factory()->create();
     $admin = usuarioDelPanel($empresa, 'Administrador');
+    $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
 
     $this->actingAs($admin)->get(route('dashboard'))
         ->assertSee(route('sst.preoperacionales.index'), false)->assertSee(route('sst.preoperacional.inicio'), false);
@@ -224,6 +293,7 @@ test('con el módulo apagado el menú no muestra SST y sus páginas dan 404', fu
     $this->actingAs($admin)->get(route('dashboard'))
         ->assertDontSee(route('sst.preoperacionales.index'), false)->assertDontSee(route('sst.preoperacional.inicio'), false);
     $this->actingAs($admin)->get(route('sst.preoperacionales.index'))->assertNotFound();
+    $this->actingAs($admin)->get(route('sst.preoperacionales.show', $inicio))->assertNotFound();
     $this->actingAs($admin)->get(route('sst.preoperacional.inicio'))->assertNotFound();
 });
 
