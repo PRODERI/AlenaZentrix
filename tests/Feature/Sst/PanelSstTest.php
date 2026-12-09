@@ -131,7 +131,8 @@ test('la página de una jornada abierta muestra cada punto, resalta los No cumpl
     $this->actingAs($sst)->get(route('sst.preoperacionales.show', $inicio))->assertOk()
         ->assertSee([$inicio->nombre_completo, $inicio->placa, $inicio->cedula, 'Abierta', '2 No cumple', 'Puntos que no cumplen'])
         ->assertSee(['Freno delantero', '✘ No cumple', '✔ Cumple', '2/3', '4/5', '25 / 27', '1.000 km'])
-        ->assertSee(['Freno delantero flojo y casco sin visor.', 'Sin fotos.', 'La jornada no se ha cerrado', PreoperacionalMoto::DECLARACION])
+        ->assertSee(['C.C. '.$inicio->cedula.' · '.$inicio->cargo_empresa, 'Freno delantero flojo y casco sin visor.', 'La jornada no se ha cerrado', 'Pendiente: aún no se ha cerrado', PreoperacionalMoto::DECLARACION])
+        ->assertDontSee(['Fotos del inicio', 'Fotos del cierre', 'Sin fotos.'])
         ->assertSee('bg-red-50', false)
         ->assertSee('src="'.$inicio->firma.'"', false)
         ->assertSee(route('sst.preoperacionales.index'), false);
@@ -147,7 +148,7 @@ test('la página de una jornada cerrada muestra el inicio y el cierre con sus ki
         ->assertSee(['Cerrada · 150 km', 'Todo cumple', '27 / 27', '1.000 km', '1.150 km', 'cierre 17:45', 'Fotos del inicio (1)', 'Fotos del cierre (2)'])
         ->assertDontSee('La jornada no se ha cerrado')
         ->assertDontSee('Puntos que no cumplen')
-        ->assertSee('src="'.$cierre->firma.'"', false)
+        ->assertSeeInOrder(['data-test="firmas"', 'src="'.$inicio->firma.'"', 'src="'.$cierre->firma.'"'], false)
         ->assertSee(e(route('sst.preoperacionales.foto', [$cierre, 1])), false);
 });
 

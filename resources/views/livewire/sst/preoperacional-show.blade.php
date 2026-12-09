@@ -10,6 +10,9 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
             <flux:heading size="xl">{{ $inicio->nombre_completo }} · {{ $inicio->placa }}</flux:heading>
+            <flux:text class="mt-1 text-sm" data-test="datos-conductor">
+                C.C. {{ $inicio->cedula }} · {{ $inicio->cargo_empresa }}
+            </flux:text>
             <flux:text class="mt-1 text-sm">
                 Jornada del {{ $inicio->fecha->format('d/m/Y') }} · inicio {{ $inicio->horaCorta() }}{{ $cierre ? ' · cierre '.$cierre->horaCorta() : '' }}
             </flux:text>
@@ -86,37 +89,35 @@
                 <p class="mt-2 whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-300">{{ filled($inicio->observaciones) ? $inicio->observaciones : 'Sin observaciones.' }}</p>
             </div>
 
-            <div class="{{ $tarjeta }}">
-                <h3 class="{{ $tituloTarjeta }}">Fotos del inicio ({{ count($fotosInicio) }})</h3>
-                @include('livewire.sst.partials.fotos-de-jornada', ['fotos' => $fotosInicio, 'prefijo' => 'inicio'])
-            </div>
+            @if (count($fotosInicio) > 0)
+                <div class="{{ $tarjeta }}">
+                    <h3 class="{{ $tituloTarjeta }}">Fotos del inicio ({{ count($fotosInicio) }})</h3>
+                    @include('livewire.sst.partials.fotos-de-jornada', ['fotos' => $fotosInicio, 'prefijo' => 'inicio'])
+                </div>
+            @endif
 
-            <div class="{{ $tarjeta }}">
-                <h3 class="{{ $tituloTarjeta }}">Firma del inicio</h3>
-                <img src="{{ $inicio->firma }}" alt="Firma del conductor al inicio" class="mt-3 max-h-40 rounded-md border border-zinc-200 bg-white p-2 dark:border-zinc-700">
-                <p class="mt-2 text-xs text-zinc-500">{{ PreoperacionalMoto::DECLARACION }}</p>
+            <div class="{{ $tarjeta }}" data-test="firmas">
+                <h3 class="{{ $tituloTarjeta }}">Firmas</h3>
+                <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <div class="text-xs text-zinc-500">Inicio · {{ $inicio->horaCorta() }}</div>
+                        <img src="{{ $inicio->firma }}" alt="Firma del conductor al inicio" class="mt-2 h-32 w-full rounded-md border border-zinc-200 bg-white object-contain p-2 dark:border-zinc-700">
+                    </div>
+                    <div>
+                        <div class="text-xs text-zinc-500">Cierre{{ $cierre ? ' · '.$cierre->horaCorta() : '' }}</div>
+                        @if ($cierre)
+                            <img src="{{ $cierre->firma }}" alt="Firma del conductor al cierre" class="mt-2 h-32 w-full rounded-md border border-zinc-200 bg-white object-contain p-2 dark:border-zinc-700">
+                        @else
+                            <div class="mt-2 flex h-32 items-center justify-center rounded-md border border-dashed border-zinc-300 text-sm text-zinc-500 dark:border-zinc-700">Pendiente: aún no se ha cerrado</div>
+                        @endif
+                    </div>
+                </div>
+                <p class="mt-3 text-xs text-zinc-500">{{ PreoperacionalMoto::DECLARACION }}</p>
             </div>
         </div>
 
-        {{-- Datos del conductor y cierre --}}
+        {{-- Inicio y cierre --}}
         <div class="space-y-5">
-            <div class="{{ $tarjeta }}">
-                <h3 class="{{ $tituloTarjeta }}">Conductor</h3>
-                <dl class="mt-3 space-y-2 text-sm">
-                    @foreach ([
-                        'Nombre' => $inicio->nombre_completo,
-                        'Cédula' => $inicio->cedula,
-                        'Cargo / Empresa' => $inicio->cargo_empresa,
-                        'Placa' => $inicio->placa,
-                    ] as $etiqueta => $valor)
-                        <div wire:key="conductor-{{ $loop->index }}">
-                            <dt class="text-xs text-zinc-500">{{ $etiqueta }}</dt>
-                            <dd class="font-medium">{{ $valor }}</dd>
-                        </div>
-                    @endforeach
-                </dl>
-            </div>
-
             <div class="{{ $tarjeta }}">
                 <h3 class="{{ $tituloTarjeta }}">Inicio</h3>
                 @include('livewire.sst.partials.registro-de-jornada', ['registro' => $inicio])
@@ -127,11 +128,10 @@
                 @if ($cierre)
                     @include('livewire.sst.partials.registro-de-jornada', ['registro' => $cierre])
 
-                    <div class="mt-4 text-xs text-zinc-500">Fotos del cierre ({{ count($fotosCierre) }})</div>
-                    @include('livewire.sst.partials.fotos-de-jornada', ['fotos' => $fotosCierre, 'prefijo' => 'cierre'])
-
-                    <div class="mt-4 text-xs text-zinc-500">Firma del cierre</div>
-                    <img src="{{ $cierre->firma }}" alt="Firma del conductor al cierre" class="mt-2 max-h-32 rounded-md border border-zinc-200 bg-white p-2 dark:border-zinc-700">
+                    @if (count($fotosCierre) > 0)
+                        <div class="mt-4 text-xs text-zinc-500">Fotos del cierre ({{ count($fotosCierre) }})</div>
+                        @include('livewire.sst.partials.fotos-de-jornada', ['fotos' => $fotosCierre, 'prefijo' => 'cierre'])
+                    @endif
                 @else
                     <flux:callout variant="warning" icon="clock" class="mt-3" data-test="sin-cierre"
                         heading="La jornada no se ha cerrado"
