@@ -1,8 +1,8 @@
 <?php
 
 use App\Http\Controllers\Sst\PreoperacionalFotoController;
-use App\Livewire\Sst\PreoperacionalMotoForm;
 use App\Livewire\Sst\PreoperacionalesIndex;
+use App\Livewire\Sst\PreoperacionalMotoForm;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'modulo:sst-preoperacional'])
