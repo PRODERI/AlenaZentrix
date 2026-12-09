@@ -29,8 +29,18 @@
             <span class="detail-value">{{ $preoperacional->fecha->format('d/m/Y') }}</span>
         </div>
         <div class="detail-row">
-            <span class="detail-label">Lugar y hora</span>
-            <span class="detail-value">{{ $preoperacional->lugar_hora_revision }}</span>
+            <span class="detail-label">Hora</span>
+            <span class="detail-value">{{ $preoperacional->horaCorta() }}</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Ubicación</span>
+            <span class="detail-value">
+                @if ($preoperacional->tieneUbicacion())
+                    <a href="{{ $preoperacional->urlDelMapa() }}">Ver en el mapa ({{ $preoperacional->latitud }}, {{ $preoperacional->longitud }})</a>
+                @else
+                    Sin ubicación
+                @endif
+            </span>
         </div>
         <div class="detail-row">
             <span class="detail-label">Kilometraje</span>

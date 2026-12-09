@@ -112,6 +112,24 @@ test('el detalle muestra cada punto, resalta los No cumple y trae observaciones 
         ->assertMountedActionModalSeeHtml(['bg-red-50', 'src="'.$inicio->firma.'"']);
 });
 
+test('el detalle y la tabla muestran la ubicación, o «Sin ubicación» si el celular no la dio', function () {
+    $empresa = Company::factory()->create();
+    $sst = usuarioDelPanel($empresa, 'SST');
+    $conUbicacion = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id, 'latitud' => 10.3910485, 'longitud' => -75.4794257]);
+    $sinUbicacion = PreoperacionalMoto::factory()->sinUbicacion()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    app(TenantService::class)->set($empresa);
+
+    Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
+        ->assertTableColumnStateSet('ubicacion', 'Ver en el mapa', $conUbicacion)
+        ->assertTableColumnStateSet('ubicacion', 'Sin ubicación', $sinUbicacion)
+        ->mountAction(TestAction::make('ver')->table($sinUbicacion))
+        ->assertMountedActionModalSee('Sin ubicación');
+
+    Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
+        ->mountAction(TestAction::make('ver')->table($conUbicacion))
+        ->assertMountedActionModalSeeHtml('https://www.google.com/maps?q=10.3910485,-75.4794257');
+});
+
 test('las fotos se ven con una URL temporal firmada y solo dentro de la propia empresa', function () {
     Storage::fake('s3');
     $empresa = Company::factory()->create();
@@ -143,28 +161,31 @@ test('el Excel trae una fila por registro con sus columnas y una por punto', fun
     app(TenantService::class)->set($empresa);
     ['hoja' => $hoja, 'encabezados' => $encabezados, 'filas' => $filas] = leerExcelPreoperacional(new PreoperacionalesMotoExport(PreoperacionalMoto::query()));
 
-    expect($encabezados)->toHaveCount(13 + 27)
-        ->and(array_slice($encabezados, 0, 13))->toBe(['Fecha', 'Registro', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa', 'Lugar y hora', 'Kilometraje', 'Km fin', 'Km recorridos', 'Con novedades', 'Observaciones', 'Número de fotos'])
+    expect($encabezados)->toHaveCount(15 + 27)
+        ->and(array_slice($encabezados, 0, 15))->toBe(['Fecha', 'Hora', 'Registro', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa', 'Latitud', 'Longitud', 'Kilometraje', 'Km fin', 'Km recorridos', 'Con novedades', 'Observaciones', 'Número de fotos'])
         ->and($encabezados)->toContain('Sistema de frenos — Freno delantero')
         ->and($filas)->toHaveCount(2);
 
     [$filaCierre, $filaInicio] = $filas;
     $columna = fn (string $titulo): int => array_search($titulo, $encabezados, true);
 
-    expect($filaInicio[1])->toBe('Inicio')
-        ->and($filaInicio[3])->toBe(1012345678)
-        ->and($filaInicio[5])->toBe('ABC12D')
-        ->and($filaInicio[7])->toBe(1000)
-        ->and($filaInicio[8])->toBe(1150)
-        ->and($filaInicio[9])->toBe(150)
-        ->and($filaInicio[10])->toBe('Sí')
-        ->and($filaInicio[11])->toBe('=HYPERLINK("http://malo")')
-        ->and($filaInicio[12])->toBe(2)
+    expect($filaInicio[1])->toBe(substr($inicio->hora, 0, 5))
+        ->and($filaInicio[2])->toBe('Inicio')
+        ->and($filaInicio[4])->toBe(1012345678)
+        ->and($filaInicio[6])->toBe('ABC12D')
+        ->and($filaInicio[7])->toEqualWithDelta($inicio->latitud, 0.0000001)
+        ->and($filaInicio[8])->toEqualWithDelta($inicio->longitud, 0.0000001)
+        ->and($filaInicio[9])->toBe(1000)
+        ->and($filaInicio[10])->toBe(1150)
+        ->and($filaInicio[11])->toBe(150)
+        ->and($filaInicio[12])->toBe('Sí')
+        ->and($filaInicio[13])->toBe('=HYPERLINK("http://malo")')
+        ->and($filaInicio[14])->toBe(2)
         ->and($filaInicio[$columna('Sistema de frenos — Freno delantero')])->toBe('No cumple')
         ->and($filaInicio[$columna('Sistema de frenos — Freno trasero')])->toBe('Cumple')
-        ->and($filaCierre[1])->toBe('Cierre')
+        ->and($filaCierre[2])->toBe('Cierre')
         ->and($filaCierre[$columna('Sistema de frenos — Freno delantero')])->toBeNull()
-        ->and($hoja->getCell('L3')->getDataType())->toBe(DataType::TYPE_STRING);
+        ->and($hoja->getCell('N3')->getDataType())->toBe(DataType::TYPE_STRING);
 });
 
 test('exportar desde el panel descarga el Excel con los filtros activos', function () {

@@ -36,14 +36,42 @@
             <flux:callout variant="success" icon="check-circle" heading="Ya enviaste y cerraste la jornada de hoy. Si vas a usar otra moto, envía un nuevo inicio." />
         @endif
 
+        {{-- Ubicación del celular: si no la da (permiso negado o sin GPS) se envía igual, sin coordenadas. --}}
+        <div wire:ignore data-test="ubicacion"
+            x-data="{
+                estado: 'buscando',
+                tomar() {
+                    if (! navigator.geolocation) {
+                        this.estado = 'sin';
+                        return;
+                    }
+
+                    this.estado = 'buscando';
+                    navigator.geolocation.getCurrentPosition(
+                        (posicion) => {
+                            $wire.latitud = Number(posicion.coords.latitude.toFixed(7));
+                            $wire.longitud = Number(posicion.coords.longitude.toFixed(7));
+                            this.estado = 'tomada';
+                        },
+                        () => {
+                            $wire.latitud = null;
+                            $wire.longitud = null;
+                            this.estado = 'sin';
+                        },
+                        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+                    );
+                },
+            }"
+            x-init="tomar()"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700">
+            <span x-show="estado === 'buscando'" class="text-zinc-500">Tomando la ubicación del celular…</span>
+            <span x-show="estado === 'tomada'" x-cloak class="text-emerald-600">✔ Ubicación tomada</span>
+            <span x-show="estado === 'sin'" x-cloak class="text-amber-600">Sin ubicación: puedes enviar igual, o activa el GPS y reintenta.</span>
+            <flux:button size="xs" icon="map-pin" x-show="estado === 'sin'" x-cloak x-on:click="tomar()">Reintentar ubicación</flux:button>
+        </div>
+
         <form wire:submit="submit" class="space-y-6">
             {{ $this->form }}
-
-            <div class="flex justify-end">
-                <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled">
-                    {{ $this->esCierre() ? 'Enviar cierre' : 'Enviar preoperacional' }}
-                </flux:button>
-            </div>
         </form>
     @endif
 

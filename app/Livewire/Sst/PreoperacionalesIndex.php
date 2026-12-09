@@ -64,6 +64,10 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                         ? 'No cumple ('.count($record->puntosNoCumple()).')'
                         : ($record->esInicio() ? 'Sin novedades' : '—'))
                     ->color(fn (PreoperacionalMoto $record): string => $record->con_novedades ? 'danger' : 'gray'),
+                Tables\Columns\TextColumn::make('ubicacion')->label('Ubicación')
+                    ->state(fn (PreoperacionalMoto $record): string => $record->tieneUbicacion() ? 'Ver en el mapa' : 'Sin ubicación')
+                    ->url(fn (PreoperacionalMoto $record): ?string => $record->urlDelMapa(), shouldOpenInNewTab: true)
+                    ->color(fn (PreoperacionalMoto $record): string => $record->tieneUbicacion() ? 'info' : 'warning'),
                 Tables\Columns\TextColumn::make('created_at')->label('Enviado')->dateTime('d/m/Y H:i')->sortable(),
             ])
             ->defaultSort('created_at', 'desc')

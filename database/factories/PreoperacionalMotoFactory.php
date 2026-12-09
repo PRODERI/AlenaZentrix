@@ -30,7 +30,9 @@ class PreoperacionalMotoFactory extends Factory
             'cargo_empresa' => 'Técnico / '.fake()->company(),
             'fecha' => PreoperacionalMoto::hoy()->toDateString(),
             'placa' => strtoupper(fake()->bothify('???##?')),
-            'lugar_hora_revision' => now()->format('H:i').' — '.fake()->city(),
+            'hora' => now(PreoperacionalMoto::ZONA_HORARIA)->format('H:i:s'),
+            'latitud' => fake()->latitude(10.3, 10.5),
+            'longitud' => fake()->longitude(-75.6, -75.4),
             'kilometraje' => fake()->numberBetween(1000, 90000),
             'revision' => PreoperacionalMoto::normalizarRevision($this->todoCumple()),
             'con_novedades' => false,
@@ -54,6 +56,12 @@ class PreoperacionalMotoFactory extends Factory
                 'observaciones' => 'Freno delantero flojo y casco sin visor.',
             ];
         });
+    }
+
+    /** Enviado sin coordenadas (el celular no dio la ubicación). */
+    public function sinUbicacion(): static
+    {
+        return $this->state(['latitud' => null, 'longitud' => null]);
     }
 
     /** Cierre ligado a un inicio: toma usuario, empresa y placa del inicio. */

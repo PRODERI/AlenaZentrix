@@ -55,7 +55,6 @@ function llenarInicio(User $usuario, string $placa = 'abc12d', int $kilometraje 
 {
     return Livewire::actingAs($usuario)->test(PreoperacionalMotoForm::class)
         ->set('data.placa', $placa)
-        ->set('data.lugar_hora_revision', '07:00 — Bodega Mamonal')
         ->set('data.kilometraje', $kilometraje)
         ->set('data.firma', PreoperacionalMotoFactory::FIRMA);
 }
@@ -99,6 +98,61 @@ test('los datos del perfil y la fecha no se pueden alterar desde el formulario',
         ->and($inicio->cedula)->toBe('1012345678')
         ->and($inicio->cargo_empresa)->toBe('Técnico / PRODERI')
         ->and($inicio->fecha->toDateString())->toBe(PreoperacionalMoto::hoy()->toDateString());
+});
+
+test('la hora es la del servidor en Colombia y no la que envíe el formulario', function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-09 12:34:56', 'UTC'));
+    $conductor = conductorSst();
+
+    llenarInicio($conductor)->assertSet('data.fecha', '09/12/2026 07:34')
+        ->set('data.fecha', '09/12/2026 05:00')->set('data.hora', '05:00:00')
+        ->call('submit')->assertHasNoErrors();
+
+    expect(PreoperacionalMoto::query()->sole()->hora)->toBe('07:34:56');
+    Carbon::setTestNow();
+});
+
+test('el inicio guarda las coordenadas que toma el celular', function () {
+    $conductor = conductorSst();
+
+    llenarInicio($conductor)->set('latitud', 10.3910485)->set('longitud', -75.4794257)->call('submit')->assertHasNoErrors();
+
+    $inicio = PreoperacionalMoto::query()->sole();
+
+    expect($inicio->latitud)->toBe(10.3910485)
+        ->and($inicio->longitud)->toBe(-75.4794257)
+        ->and($inicio->urlDelMapa())->toBe('https://www.google.com/maps?q=10.3910485,-75.4794257');
+});
+
+test('sin la ubicación del celular el inicio se guarda igual, sin coordenadas', function () {
+    $conductor = conductorSst();
+
+    llenarInicio($conductor)->call('submit')->assertHasNoErrors();
+
+    $inicio = PreoperacionalMoto::query()->sole();
+
+    expect($inicio->latitud)->toBeNull()->and($inicio->longitud)->toBeNull()->and($inicio->tieneUbicacion())->toBeFalse();
+});
+
+test('coordenadas fuera de rango o incompletas se rechazan', function (?float $latitud, ?float $longitud, string $error) {
+    $conductor = conductorSst();
+
+    llenarInicio($conductor)->set('latitud', $latitud)->set('longitud', $longitud)->call('submit')->assertHasErrors([$error]);
+
+    expect(PreoperacionalMoto::query()->count())->toBe(0);
+})->with([
+    'latitud mayor a 90' => [95.0, -75.4, 'latitud'],
+    'longitud menor a -180' => [10.4, -190.0, 'longitud'],
+    'solo latitud' => [10.4, null, 'longitud'],
+]);
+
+test('el wizard valida el paso antes de avanzar: sin kilometraje marca el error', function () {
+    $conductor = conductorSst();
+    PreoperacionalMoto::factory()->create(['user_id' => $conductor->id]);
+
+    Livewire::actingAs($conductor)->test(PreoperacionalMotoForm::class, ['tipo' => 'cierre'])
+        ->goToWizardStep(2)
+        ->assertHasErrors(['data.kilometraje']);
 });
 
 test('si el perfil no tiene el cargo, se deja digitar', function () {
@@ -175,7 +229,7 @@ test('el aviso llega solo a los correos de alerta activos de la misma empresa', 
 
     $html = (new PreoperacionalConNovedades(PreoperacionalMoto::query()->sole()))->render();
 
-    expect($html)->toContain('Ana Prueba')->toContain('1012345678')->toContain('ABC12D')->toContain('07:00 — Bodega Mamonal')
+    expect($html)->toContain('Ana Prueba')->toContain('1012345678')->toContain('ABC12D')->toContain('Sin ubicación')
         ->toContain('Elementos de protección personal — Casco certificado')->toContain('Casco roto')->toContain('15.000 km');
 });
 
@@ -258,7 +312,7 @@ test('la firma ausente o inválida se rechaza', function (?string $firma) {
 ]);
 
 test('una firma demasiado grande se rechaza', function () {
-    $datos = ['placa' => 'ABC12D', 'lugar_hora_revision' => '07:00', 'kilometraje' => 100, 'firma' => 'data:image/png;base64,'.str_repeat('A', RegistroPreoperacional::MAX_FIRMA)];
+    $datos = ['placa' => 'ABC12D', 'kilometraje' => 100, 'firma' => 'data:image/png;base64,'.str_repeat('A', RegistroPreoperacional::MAX_FIRMA)];
 
     expect(fn () => app(RegistroPreoperacional::class)->registrarInicio(conductorSst(), $datos))
         ->toThrow(ValidationException::class, 'firma');
