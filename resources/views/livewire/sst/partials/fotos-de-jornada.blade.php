@@ -1,6 +1,6 @@
 {{-- Galería de fotos de un registro de la jornada; cada una se abre a tamaño completo en el visor de la página. --}}
 @if (count($fotos) > 0)
-    <div class="mt-3 grid grid-cols-2 gap-3 {{ $prefijo === 'inicio' ? 'md:grid-cols-4' : '' }}">
+    <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         @foreach ($fotos as $indice => $url)
             <button type="button" @click="src = @js($url); abierta = true" wire:key="foto-{{ $prefijo }}-{{ $indice }}"
                 class="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-sky-500 dark:border-zinc-700">
