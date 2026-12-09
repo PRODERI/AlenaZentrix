@@ -79,6 +79,29 @@
             </flux:sidebar.group>
             @endcan
 
+            @if (\App\Models\AjusteModulos::activo(\App\Models\AjusteModulos::SST_PREOPERACIONAL))
+            @canany(['sst.preoperacional', 'sst.ver'])
+            <flux:sidebar.group :heading="__('SST')" class="grid">
+                @can('sst.preoperacional')
+                <flux:sidebar.item icon="truck"
+                    :href="route('sst.preoperacional.inicio')"
+                    :current="request()->routeIs('sst.preoperacional.*')"
+                    wire:navigate>
+                    {{ __('Preoperacional moto') }}
+                </flux:sidebar.item>
+                @endcan
+                @can('sst.ver')
+                <flux:sidebar.item icon="shield-check"
+                    :href="route('sst.preoperacionales.index')"
+                    :current="request()->routeIs('sst.preoperacionales.*')"
+                    wire:navigate>
+                    {{ __('Panel SST') }}
+                </flux:sidebar.item>
+                @endcan
+            </flux:sidebar.group>
+            @endcanany
+            @endif
+
             @canany(['informes.ordenes', 'informes.tecnico', 'informes.auditorias'])
             <flux:sidebar.group :heading="__('Informes')" class="grid">
                 <flux:sidebar.item icon="document-chart-bar"
