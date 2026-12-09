@@ -3,6 +3,7 @@
 use App\Http\Controllers\Sst\PreoperacionalFotoController;
 use App\Livewire\Sst\PreoperacionalesIndex;
 use App\Livewire\Sst\PreoperacionalMotoForm;
+use App\Livewire\Sst\PreoperacionalShow;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'modulo:sst-preoperacional'])
@@ -16,6 +17,7 @@ Route::middleware(['auth', 'verified', 'modulo:sst-preoperacional'])
 
         Route::middleware('permission:sst.ver')->group(function () {
             Route::get('preoperacionales', PreoperacionalesIndex::class)->name('preoperacionales.index');
+            Route::get('preoperacionales/{preoperacional}', PreoperacionalShow::class)->name('preoperacionales.show');
             Route::get('preoperacionales/{preoperacional}/fotos/{indice}', PreoperacionalFotoController::class)
                 ->middleware('signed')
                 ->whereNumber('indice')

@@ -3,7 +3,6 @@
 namespace App\Livewire\Sst;
 
 use App\Exports\PreoperacionalesMotoExport;
-use App\Http\Controllers\Sst\PreoperacionalFotoController;
 use App\Models\PreoperacionalMoto;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -26,7 +25,8 @@ use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Panel de SST: indicadores del día, historial de preoperacionales de motocicleta con filtros, detalle y Excel.
+ * Panel de SST: indicadores del día y las jornadas de preoperacional de motocicleta (una fila por inicio, con su cierre),
+ * con filtros, enlace a la página de cada jornada y Excel.
  */
 #[Layout('layouts.app')]
 #[Title('SST — Preoperacionales')]
@@ -44,38 +44,44 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
     public function table(Table $table): Table
     {
         return $table
-            ->query(PreoperacionalMoto::query()->with('cierre'))
+            ->query(PreoperacionalMoto::query()->inicios()->with('cierre'))
             ->columns([
                 Tables\Columns\TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->sortable(),
-                Tables\Columns\TextColumn::make('tipo')->label('Registro')->badge()
-                    ->formatStateUsing(fn (string $state): string => $state === PreoperacionalMoto::INICIO ? 'Inicio' : 'Cierre')
-                    ->color(fn (string $state): string => $state === PreoperacionalMoto::INICIO ? 'info' : 'gray'),
                 Tables\Columns\TextColumn::make('nombre_completo')->label('Conductor')->sortable(),
                 Tables\Columns\TextColumn::make('cedula')->label('Cédula')
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('placa')->label('Placa')->sortable(),
-                Tables\Columns\TextColumn::make('kilometraje')->label('Kilometraje')
-                    ->numeric(thousandsSeparator: '.')->suffix(' km')->sortable(),
+                Tables\Columns\TextColumn::make('hora')->label('Hora inicio')
+                    ->formatStateUsing(fn (PreoperacionalMoto $record): string => $record->horaCorta())->sortable(),
+                Tables\Columns\TextColumn::make('hora_cierre')->label('Hora cierre')
+                    ->state(fn (PreoperacionalMoto $record): string => $record->cierre?->horaCorta() ?? '—'),
+                Tables\Columns\TextColumn::make('kilometraje')->label('Km inicial')
+                    ->numeric(thousandsSeparator: '.')->sortable(),
+                Tables\Columns\TextColumn::make('km_final')->label('Km final')
+                    ->state(fn (PreoperacionalMoto $record): string => $record->cierre === null
+                        ? '—'
+                        : number_format($record->cierre->kilometraje, 0, ',', '.')),
                 Tables\Columns\TextColumn::make('estado_jornada')->label('Jornada')->badge()
                     ->state(fn (PreoperacionalMoto $record): string => self::estadoDeJornada($record))
                     ->color(fn (string $state): string => $state === 'Abierta' ? 'warning' : 'success'),
                 Tables\Columns\TextColumn::make('con_novedades')->label('Novedades')->badge()
                     ->state(fn (PreoperacionalMoto $record): string => $record->con_novedades
                         ? 'No cumple ('.count($record->puntosNoCumple()).')'
-                        : ($record->esInicio() ? 'Sin novedades' : '—'))
+                        : 'Sin novedades')
                     ->color(fn (PreoperacionalMoto $record): string => $record->con_novedades ? 'danger' : 'gray'),
                 Tables\Columns\TextColumn::make('ubicacion')->label('Ubicación')
                     ->state(fn (PreoperacionalMoto $record): string => $record->tieneUbicacion() ? 'Ver en el mapa' : 'Sin ubicación')
                     ->url(fn (PreoperacionalMoto $record): ?string => $record->urlDelMapa(), shouldOpenInNewTab: true)
                     ->color(fn (PreoperacionalMoto $record): string => $record->tieneUbicacion() ? 'info' : 'warning'),
-                Tables\Columns\TextColumn::make('created_at')->label('Enviado')->dateTime('d/m/Y H:i')->sortable(),
+                Tables\Columns\TextColumn::make('created_at')->label('Enviado')->dateTime('d/m/Y H:i')->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->recordUrl(fn (PreoperacionalMoto $record): string => route('sst.preoperacionales.show', $record))
+            ->persistFiltersInSession()
             ->defaultSort('created_at', 'desc')
             ->filters([
-                Tables\Filters\SelectFilter::make('tipo')->label('Registro')
-                    ->options([PreoperacionalMoto::INICIO => 'Inicio', PreoperacionalMoto::CIERRE => 'Cierre']),
                 Tables\Filters\SelectFilter::make('user_id')->label('Técnico')
-                    ->options(fn (): array => PreoperacionalMoto::query()
+                    ->options(fn (): array => PreoperacionalMoto::query()->inicios()
                         ->selectRaw('user_id, max(nombre_completo) as nombre')
                         ->groupBy('user_id')->orderBy('nombre')
                         ->pluck('nombre', 'user_id')->all())
@@ -131,17 +137,7 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                 Action::make('ver')
                     ->label('Ver')
                     ->icon('heroicon-o-eye')
-                    ->modalHeading(fn (PreoperacionalMoto $record): string => 'Preoperacional de '.($record->esInicio() ? 'inicio' : 'cierre').' — '.$record->placa)
-                    ->modalWidth('3xl')
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel('Cerrar')
-                    ->authorize(fn (): bool => auth()->user()?->can('sst.ver') ?? false)
-                    ->modalContent(fn (PreoperacionalMoto $record): View => view('livewire.sst.partials.preoperacional-detalle', [
-                        'preoperacional' => $record,
-                        'estadoJornada' => self::estadoDeJornada($record),
-                        'fotos' => collect($record->fotos ?? [])->keys()
-                            ->map(fn (int $indice): string => PreoperacionalFotoController::urlTemporal($record, $indice))->all(),
-                    ])),
+                    ->url(fn (PreoperacionalMoto $record): string => route('sst.preoperacionales.show', $record)),
             ]);
     }
 
