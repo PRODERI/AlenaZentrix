@@ -148,6 +148,7 @@ test('la página de una jornada cerrada muestra el inicio y el cierre con sus ki
         ->assertSee(['Cerrada · 150 km', 'Todo cumple', '27 / 27', '1.000 km', '1.150 km', 'cierre 17:45', 'Fotos del inicio (1)', 'Fotos del cierre (2)'])
         ->assertDontSee('La jornada no se ha cerrado')
         ->assertDontSee(['Puntos que no cumplen', 'Fecha y hora'])
+        ->assertSee(['grid auto-rows-fr', 'sm:col-span-2 lg:col-start-2', 'sm:col-span-2 sm:col-start-2 lg:col-start-auto'], false)
         ->assertSeeInOrder(['data-test="bloque-cierre"', 'Revisión del inicio', 'Observaciones / novedades'], false)
         ->assertSeeInOrder(['data-test="bloque-inicio"', 'src="'.$inicio->firma.'"', 'src="'.$cierre->firma.'"'], false)
         ->assertSee(e(route('sst.preoperacionales.foto', [$cierre, 1])), false);

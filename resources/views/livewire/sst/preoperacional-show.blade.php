@@ -85,11 +85,23 @@
             </div>
         @endif
 
-        {{-- Columnas tipo mosaico: cada grupo ocupa solo su alto, sin huecos entre tarjetas. --}}
-        <div class="mt-4 gap-3 sm:columns-2 lg:columns-3 2xl:columns-4">
+        {{-- Cuadrícula simétrica: todas las tarjetas del mismo alto y ancho; la última fila incompleta queda centrada. --}}
+        <div class="mt-4 grid auto-rows-fr gap-3 sm:grid-cols-4 lg:grid-cols-8">
             @foreach ($grupos as $clave => $grupo)
-                @php($completo = $grupo['cumplen'] === $grupo['total'])
-                <div class="mb-3 break-inside-avoid rounded-lg border {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-300 dark:border-red-800' }}" wire:key="grupo-{{ $clave }}">
+                @php
+                    $completo = $grupo['cumplen'] === $grupo['total'];
+                    $restoDeCuatro = $loop->count % 4;
+                    $centrado = '';
+                    if ($loop->last && $loop->count % 2 === 1) {
+                        $centrado .= ' sm:col-start-2';
+                    }
+                    if ($restoDeCuatro !== 0 && $loop->iteration === $loop->count - $restoDeCuatro + 1) {
+                        $centrado .= [1 => ' lg:col-start-4', 2 => ' lg:col-start-3', 3 => ' lg:col-start-2'][$restoDeCuatro];
+                    } elseif ($loop->last && $loop->count % 2 === 1) {
+                        $centrado .= ' lg:col-start-auto';
+                    }
+                @endphp
+                <div class="flex flex-col rounded-lg border sm:col-span-2{{ $centrado }} {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-300 dark:border-red-800' }}" wire:key="grupo-{{ $clave }}">
                     <div class="flex items-center justify-between gap-2 border-b px-3 py-2 {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30' }}">
                         <span class="text-sm font-semibold">{{ $grupo['nombre'] }}</span>
                         <span class="text-xs font-semibold {{ $completo ? 'text-emerald-600' : 'text-red-600' }}">{{ $grupo['cumplen'] }}/{{ $grupo['total'] }}</span>
