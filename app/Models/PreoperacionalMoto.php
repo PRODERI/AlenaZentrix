@@ -87,14 +87,16 @@ class PreoperacionalMoto extends Model
     protected $table = 'preoperacionales_moto';
 
     protected $fillable = [
-        'company_id', 'user_id', 'inicio_id', 'tipo', 'nombre_completo', 'cedula', 'cargo_empresa', 'fecha', 'placa',
-        'lugar_hora_revision', 'kilometraje', 'km_recorridos', 'revision', 'con_novedades', 'observaciones', 'fotos', 'firma',
+        'company_id', 'user_id', 'inicio_id', 'tipo', 'nombre_completo', 'cedula', 'cargo_empresa', 'fecha', 'hora',
+        'latitud', 'longitud', 'placa', 'kilometraje', 'km_recorridos', 'revision', 'con_novedades', 'observaciones', 'fotos', 'firma',
     ];
 
     protected function casts(): array
     {
         return [
             'fecha' => 'date',
+            'latitud' => 'float',
+            'longitud' => 'float',
             'kilometraje' => 'integer',
             'km_recorridos' => 'integer',
             'revision' => 'array',
@@ -163,6 +165,25 @@ class PreoperacionalMoto extends Model
         }
 
         return $fallas;
+    }
+
+    public function tieneUbicacion(): bool
+    {
+        return $this->latitud !== null && $this->longitud !== null;
+    }
+
+    /** Enlace a Google Maps con las coordenadas que dio el celular; null si no las dio. */
+    public function urlDelMapa(): ?string
+    {
+        return $this->tieneUbicacion()
+            ? 'https://www.google.com/maps?q='.$this->latitud.','.$this->longitud
+            : null;
+    }
+
+    /** Hora del envío en formato HH:mm. */
+    public function horaCorta(): string
+    {
+        return substr((string) $this->hora, 0, 5);
     }
 
     public function esInicio(): bool

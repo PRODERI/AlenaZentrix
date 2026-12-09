@@ -52,7 +52,7 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
         }
 
         return [
-            'Fecha', 'Registro', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa', 'Lugar y hora', 'Kilometraje',
+            'Fecha', 'Hora', 'Registro', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa', 'Latitud', 'Longitud', 'Kilometraje',
             'Km fin', 'Km recorridos', 'Con novedades', 'Observaciones', 'Número de fotos',
             ...$puntos,
         ];
@@ -77,12 +77,14 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
 
         return [
             $preoperacional->fecha->format('d/m/Y'),
+            $preoperacional->horaCorta(),
             $preoperacional->esInicio() ? 'Inicio' : 'Cierre',
             $preoperacional->nombre_completo,
             $this->numeroOTexto($preoperacional->cedula),
             $preoperacional->cargo_empresa,
             $preoperacional->placa,
-            $preoperacional->lugar_hora_revision,
+            $preoperacional->latitud,
+            $preoperacional->longitud,
             $preoperacional->kilometraje,
             $cierre?->kilometraje,
             $cierre?->km_recorridos,

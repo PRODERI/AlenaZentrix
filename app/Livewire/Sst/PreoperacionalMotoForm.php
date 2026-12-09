@@ -11,10 +11,13 @@ use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Wizard;
+use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -22,7 +25,8 @@ use Livewire\Component;
 
 /**
  * Preoperacional de motocicleta del técnico: el de inicio (con la revisión de puntos) y el de cierre (kilometraje final).
- * La ruta define cuál se muestra (parámetro tipo).
+ * La ruta define cuál se muestra (parámetro tipo). Va en pasos (wizard) para no desplazarse en el celular, y toma
+ * la ubicación del celular; si no la da, se envía igual sin coordenadas.
  */
 #[Layout('layouts.app')]
 class PreoperacionalMotoForm extends Component implements HasActions, HasForms
@@ -43,6 +47,11 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
     /** @var array<string, mixed> */
     public array $data = [];
 
+    /** Coordenadas que da el celular (navigator.geolocation); null si no las dio. */
+    public ?float $latitud = null;
+
+    public ?float $longitud = null;
+
     public function mount(string $tipo = PreoperacionalMoto::INICIO): void
     {
         abort_unless(in_array($tipo, [PreoperacionalMoto::INICIO, PreoperacionalMoto::CIERRE], true), 404);
@@ -53,7 +62,7 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
 
         $datos = [
             ...$this->perfil,
-            'fecha' => PreoperacionalMoto::hoy()->format('d/m/Y'),
+            'fecha' => now(PreoperacionalMoto::ZONA_HORARIA)->format('d/m/Y H:i'),
             'fotos' => [],
             'firma' => null,
         ];
@@ -61,7 +70,6 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
         if ($this->esCierre()) {
             $datos['placa'] = $this->inicioAbierto()?->placa;
         } else {
-            $datos['lugar_hora_revision'] = now(PreoperacionalMoto::ZONA_HORARIA)->format('H:i').' — ';
             $datos['revision'] = collect(PreoperacionalMoto::REVISION)
                 ->map(fn (array $grupo): array => array_fill_keys(array_keys($grupo['puntos']), 1))
                 ->all();
@@ -73,9 +81,15 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
     public function form(Schema $form): Schema
     {
         return $form->schema([
-            $this->seccionDeDatos(),
-            ...($this->esCierre() ? [] : $this->seccionesDeRevision()),
-            $this->seccionDeEvidencias(),
+            Wizard::make([
+                $this->pasoDeDatos(),
+                ...($this->esCierre() ? [] : $this->pasosDeRevision()),
+                $this->pasoDeEvidencias(),
+            ])
+                ->submitAction(new HtmlString(Blade::render(
+                    '<x-filament::button type="submit" icon="heroicon-o-paper-airplane" wire:loading.attr="disabled">{{ $texto }}</x-filament::button>',
+                    ['texto' => $this->esCierre() ? 'Enviar cierre' : 'Enviar preoperacional'],
+                ))),
         ])->statePath('data');
     }
 
@@ -88,6 +102,8 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
         abort_if(! $this->esCierre() && PreoperacionalMoto::inicioAbiertoDe($usuario) !== null, 403, 'Tienes una jornada abierta: envía su cierre antes de un nuevo inicio.');
 
         $datos = $this->form->getState();
+        $datos['latitud'] = $this->latitud;
+        $datos['longitud'] = $this->longitud;
         $datos['fotos'] = collect($datos['fotos'] ?? [])
             ->filter(fn (mixed $ruta): bool => is_string($ruta) && ! str_starts_with($ruta, 'livewire-file:'))
             ->values()->all();
@@ -100,7 +116,9 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
                 : $registro->registrarInicio($usuario, $datos);
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(
-                collect($e->errors())->mapWithKeys(fn (array $mensajes, string $campo): array => ['data.'.$campo => $mensajes])->all()
+                collect($e->errors())->mapWithKeys(fn (array $mensajes, string $campo): array => [
+                    (in_array($campo, ['latitud', 'longitud'], true) ? $campo : 'data.'.$campo) => $mensajes,
+                ])->all()
             );
         }
 
@@ -135,11 +153,11 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
         return $this->inicioAbiertoId ? PreoperacionalMoto::query()->find($this->inicioAbiertoId) : null;
     }
 
-    private function seccionDeDatos(): Section
+    private function pasoDeDatos(): Step
     {
         $bloqueado = fn (string $campo): bool => filled($this->perfil[$campo] ?? null);
 
-        return Section::make('Datos')
+        return Step::make($this->esCierre() ? 'Datos y kilometraje final' : 'Datos')
             ->icon('heroicon-o-identification')
             ->columns(2)
             ->schema([
@@ -149,16 +167,12 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
                     ->required()->maxLength(30)->disabled($bloqueado('cedula')),
                 Forms\Components\TextInput::make('cargo_empresa')->label('Cargo / Empresa')
                     ->required()->maxLength(255)->disabled($bloqueado('cargo_empresa')),
-                Forms\Components\TextInput::make('fecha')->label('Fecha')
+                Forms\Components\TextInput::make('fecha')->label('Fecha y hora')
                     ->disabled()->dehydrated(false),
                 Forms\Components\TextInput::make('placa')->label('Placa de la motocicleta')
                     ->required(! $this->esCierre())->maxLength(10)
                     ->disabled($this->esCierre())->dehydrated(! $this->esCierre())
                     ->extraInputAttributes(['style' => 'text-transform: uppercase', 'autocomplete' => 'off']),
-                Forms\Components\TextInput::make('lugar_hora_revision')->label('Lugar y hora de revisión')
-                    ->helperText('La hora ya está puesta; agrega el lugar.')
-                    ->required()->maxLength(255)
-                    ->visible(! $this->esCierre()),
                 Forms\Components\TextInput::make('kilometraje')
                     ->label($this->esCierre() ? 'Kilometraje final' : 'Kilometraje al inicio')
                     ->required()->integer()->minValue($this->esCierre() ? (int) $this->inicioAbierto()?->kilometraje : 0)
@@ -169,11 +183,11 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
             ]);
     }
 
-    /** @return array<int, Section> */
-    private function seccionesDeRevision(): array
+    /** @return array<int, Step> */
+    private function pasosDeRevision(): array
     {
         return collect(PreoperacionalMoto::REVISION)
-            ->map(fn (array $definicion, string $grupo): Section => Section::make($definicion['nombre'])
+            ->map(fn (array $definicion, string $grupo): Step => Step::make($definicion['nombre'])
                 ->icon('heroicon-o-check-badge')
                 ->schema(collect($definicion['puntos'])
                     ->map(fn (string $nombre, string $punto): Forms\Components\ToggleButtons => Forms\Components\ToggleButtons::make('revision.'.$grupo.'.'.$punto)
@@ -184,9 +198,9 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
             ->values()->all();
     }
 
-    private function seccionDeEvidencias(): Section
+    private function pasoDeEvidencias(): Step
     {
-        return Section::make($this->esCierre() ? 'Fotos y firma' : 'Observaciones, fotos y firma')
+        return Step::make($this->esCierre() ? 'Fotos y firma' : 'Observaciones, fotos y firma')
             ->icon('heroicon-o-camera')
             ->schema([
                 Forms\Components\Textarea::make('observaciones')->label('Observaciones / novedades')

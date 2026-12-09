@@ -2,12 +2,11 @@
     <dl class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         @foreach ([
             'Registro' => $preoperacional->esInicio() ? 'Inicio' : 'Cierre',
-            'Fecha' => $preoperacional->fecha->format('d/m/Y'),
+            'Fecha' => $preoperacional->fecha->format('d/m/Y').' '.$preoperacional->horaCorta(),
             'Conductor' => $preoperacional->nombre_completo,
             'Cédula' => $preoperacional->cedula,
             'Cargo / Empresa' => $preoperacional->cargo_empresa,
             'Placa' => $preoperacional->placa,
-            'Lugar y hora' => $preoperacional->lugar_hora_revision,
             'Kilometraje' => number_format($preoperacional->kilometraje, 0, ',', '.').' km',
             'Jornada' => $estadoJornada,
             'Enviado' => $preoperacional->created_at->format('d/m/Y H:i'),
@@ -17,6 +16,16 @@
                 <dd class="font-medium">{{ $valor }}</dd>
             </div>
         @endforeach
+        <div>
+            <dt class="text-xs text-zinc-500">Ubicación</dt>
+            <dd class="font-medium">
+                @if ($preoperacional->tieneUbicacion())
+                    <a href="{{ $preoperacional->urlDelMapa() }}" target="_blank" rel="noopener" class="text-sky-600 underline">Ver en el mapa</a>
+                @else
+                    <span class="text-amber-600">Sin ubicación</span>
+                @endif
+            </dd>
+        </div>
     </dl>
 
     @if ($preoperacional->esInicio())

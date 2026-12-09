@@ -60,7 +60,6 @@ class RegistroPreoperacional
         $validos = Validator::make($datos, [
             ...$this->reglasComunes($usuario),
             'placa' => ['required', 'string', 'max:10'],
-            'lugar_hora_revision' => ['required', 'string', 'max:255'],
             'kilometraje' => ['required', 'integer', 'min:0', 'max:9999999'],
             'revision' => ['nullable', 'array'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
@@ -76,9 +75,8 @@ class RegistroPreoperacional
             'nombre_completo' => $validos['nombre_completo'],
             'cedula' => $validos['cedula'],
             'cargo_empresa' => $validos['cargo_empresa'],
-            'fecha' => PreoperacionalMoto::hoy()->toDateString(),
+            ...$this->fechaHoraYUbicacion($validos),
             'placa' => mb_strtoupper(trim($validos['placa'])),
-            'lugar_hora_revision' => $validos['lugar_hora_revision'],
             'kilometraje' => (int) $validos['kilometraje'],
             'revision' => $revision,
             'con_novedades' => $conNovedades,
@@ -131,10 +129,8 @@ class RegistroPreoperacional
                 'nombre_completo' => $validos['nombre_completo'],
                 'cedula' => $validos['cedula'],
                 'cargo_empresa' => $validos['cargo_empresa'],
-                'fecha' => PreoperacionalMoto::hoy()->toDateString(),
+                ...$this->fechaHoraYUbicacion($validos),
                 'placa' => $inicio->placa,
-                // El cierre no pide lugar: queda la hora en que se envió.
-                'lugar_hora_revision' => now(PreoperacionalMoto::ZONA_HORARIA)->format('H:i'),
                 'kilometraje' => (int) $validos['kilometraje'],
                 'km_recorridos' => (int) $validos['kilometraje'] - $inicio->kilometraje,
                 'revision' => null,
@@ -174,6 +170,27 @@ class RegistroPreoperacional
             'fotos' => ['nullable', 'array', 'max:'.self::MAX_FOTOS],
             'fotos.*' => ['string', 'max:255', 'starts_with:'.$carpeta, 'not_regex:/\.\./'],
             'firma' => ['required', 'string', 'max:'.self::MAX_FIRMA, $this->reglaDeFirma()],
+            'latitud' => ['nullable', 'required_with:longitud', 'numeric', 'between:-90,90'],
+            'longitud' => ['nullable', 'required_with:latitud', 'numeric', 'between:-180,180'],
+        ];
+    }
+
+    /**
+     * Fecha y hora del servidor en Colombia (nunca las enviadas) y las coordenadas que dio el celular, si las dio.
+     *
+     * @param  array<string, mixed>  $validos
+     * @return array{fecha: string, hora: string, latitud: ?float, longitud: ?float}
+     */
+    private function fechaHoraYUbicacion(array $validos): array
+    {
+        $ahora = now(PreoperacionalMoto::ZONA_HORARIA);
+        $conUbicacion = filled($validos['latitud'] ?? null) && filled($validos['longitud'] ?? null);
+
+        return [
+            'fecha' => $ahora->toDateString(),
+            'hora' => $ahora->format('H:i:s'),
+            'latitud' => $conUbicacion ? round((float) $validos['latitud'], 7) : null,
+            'longitud' => $conUbicacion ? round((float) $validos['longitud'], 7) : null,
         ];
     }
 
@@ -205,7 +222,8 @@ class RegistroPreoperacional
             'cedula' => 'cédula',
             'cargo_empresa' => 'cargo / empresa',
             'placa' => 'placa de la motocicleta',
-            'lugar_hora_revision' => 'lugar y hora de revisión',
+            'latitud' => 'latitud',
+            'longitud' => 'longitud',
             'kilometraje' => 'kilometraje',
             'firma' => 'firma',
             'fotos' => 'fotos',
