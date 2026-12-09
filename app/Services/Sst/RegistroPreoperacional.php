@@ -6,6 +6,7 @@ use App\Jobs\AvisarNovedadesPreoperacionalJob;
 use App\Models\PreoperacionalMoto;
 use App\Models\User;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
@@ -20,6 +21,9 @@ class RegistroPreoperacional
     public const MAX_FIRMA = 1_000_000;
 
     public const MAX_FOTOS = 4;
+
+    /** Solo fotos que el navegador muestra sin ejecutar nada (un SVG podría traer código). */
+    public const TIPOS_DE_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
 
     /**
      * Datos de identificación que da el perfil; null en los que el perfil no tiene.
@@ -49,6 +53,8 @@ class RegistroPreoperacional
     /** @param array<string, mixed> $datos */
     public function registrarInicio(User $usuario, array $datos): PreoperacionalMoto
     {
+        abort_if(PreoperacionalMoto::inicioAbiertoDe($usuario) !== null, 403, 'Tienes una jornada abierta: envía su cierre antes de un nuevo inicio.');
+
         $datos = $this->conDatosDelPerfil($usuario, $datos);
 
         $validos = Validator::make($datos, [
@@ -96,38 +102,47 @@ class RegistroPreoperacional
      */
     public function registrarCierre(User $usuario, array $datos): PreoperacionalMoto
     {
-        $inicio = PreoperacionalMoto::inicioAbiertoDe($usuario);
-
-        abort_if($inicio === null, 403, 'No tienes un preoperacional de inicio abierto para cerrar.');
+        abort_if(PreoperacionalMoto::inicioAbiertoDe($usuario) === null, 403, 'No tienes un preoperacional de inicio abierto para cerrar.');
 
         $datos = $this->conDatosDelPerfil($usuario, $datos);
 
-        $validos = Validator::make($datos, [
-            ...$this->reglasComunes($usuario),
-            'kilometraje' => ['required', 'integer', 'min:'.$inicio->kilometraje, 'max:9999999'],
-        ], [
-            'kilometraje.min' => 'El kilometraje final no puede ser menor al inicial ('.number_format($inicio->kilometraje, 0, ',', '.').' km).',
-        ], $this->nombresDeCampos())->validate();
+        // Se bloquea el inicio mientras se cierra: un doble envío no puede crear dos cierres para la misma jornada.
+        return DB::transaction(function () use ($usuario, $datos): PreoperacionalMoto {
+            $inicio = PreoperacionalMoto::query()->abiertos()
+                ->where('user_id', $usuario->id)
+                ->latest('created_at')
+                ->lockForUpdate()
+                ->first();
 
-        return PreoperacionalMoto::query()->create([
-            'company_id' => $usuario->company_id,
-            'user_id' => $usuario->id,
-            'inicio_id' => $inicio->id,
-            'tipo' => PreoperacionalMoto::CIERRE,
-            'nombre_completo' => $validos['nombre_completo'],
-            'cedula' => $validos['cedula'],
-            'cargo_empresa' => $validos['cargo_empresa'],
-            'fecha' => PreoperacionalMoto::hoy()->toDateString(),
-            'placa' => $inicio->placa,
-            // El cierre no pide lugar: queda la hora en que se envió.
-            'lugar_hora_revision' => now(PreoperacionalMoto::ZONA_HORARIA)->format('H:i'),
-            'kilometraje' => (int) $validos['kilometraje'],
-            'km_recorridos' => (int) $validos['kilometraje'] - $inicio->kilometraje,
-            'revision' => null,
-            'con_novedades' => false,
-            'fotos' => array_values($validos['fotos'] ?? []),
-            'firma' => $validos['firma'],
-        ]);
+            abort_if($inicio === null, 403, 'No tienes un preoperacional de inicio abierto para cerrar.');
+
+            $validos = Validator::make($datos, [
+                ...$this->reglasComunes($usuario),
+                'kilometraje' => ['required', 'integer', 'min:'.$inicio->kilometraje, 'max:9999999'],
+            ], [
+                'kilometraje.min' => 'El kilometraje final no puede ser menor al inicial ('.number_format($inicio->kilometraje, 0, ',', '.').' km).',
+            ], $this->nombresDeCampos())->validate();
+
+            return PreoperacionalMoto::query()->create([
+                'company_id' => $usuario->company_id,
+                'user_id' => $usuario->id,
+                'inicio_id' => $inicio->id,
+                'tipo' => PreoperacionalMoto::CIERRE,
+                'nombre_completo' => $validos['nombre_completo'],
+                'cedula' => $validos['cedula'],
+                'cargo_empresa' => $validos['cargo_empresa'],
+                'fecha' => PreoperacionalMoto::hoy()->toDateString(),
+                'placa' => $inicio->placa,
+                // El cierre no pide lugar: queda la hora en que se envió.
+                'lugar_hora_revision' => now(PreoperacionalMoto::ZONA_HORARIA)->format('H:i'),
+                'kilometraje' => (int) $validos['kilometraje'],
+                'km_recorridos' => (int) $validos['kilometraje'] - $inicio->kilometraje,
+                'revision' => null,
+                'con_novedades' => false,
+                'fotos' => array_values($validos['fotos'] ?? []),
+                'firma' => $validos['firma'],
+            ]);
+        });
     }
 
     /**

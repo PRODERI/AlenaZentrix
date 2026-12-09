@@ -9,8 +9,6 @@
 
         @if ($this->esCierre())
             <flux:button size="sm" icon="arrow-left" :href="route('sst.preoperacional.inicio')" wire:navigate>Inicio de jornada</flux:button>
-        @elseif ($inicioAbierto)
-            <flux:button size="sm" icon="flag" :href="route('sst.preoperacional.cierre')" wire:navigate data-test="ir-a-cierre">Cierre de jornada</flux:button>
         @endif
     </div>
 
@@ -22,12 +20,20 @@
         <flux:callout variant="danger" icon="no-symbol" data-test="sin-inicio-abierto"
             heading="No tienes un preoperacional de inicio abierto."
             text="Para enviar el cierre primero debes enviar el preoperacional de inicio de la jornada." />
+    @elseif (! $this->esCierre() && $inicioAbierto)
+        <flux:callout variant="warning" icon="flag" data-test="jornada-abierta"
+            :heading="'Tienes abierta la jornada del '.$inicioAbierto->fecha->format('d/m/Y').' con la moto '.$inicioAbierto->placa.'.'"
+            text="Envía su cierre con el kilometraje final antes de iniciar una nueva jornada.">
+            <x-slot name="actions">
+                <flux:button size="sm" variant="primary" icon="flag" :href="route('sst.preoperacional.cierre')" wire:navigate>Enviar el cierre</flux:button>
+            </x-slot>
+        </flux:callout>
     @else
         @if ($this->esCierre())
             <flux:callout icon="information-circle"
                 :heading="'Cierre de la jornada iniciada el '.$inicioAbierto->fecha->format('d/m/Y').' con la moto '.$inicioAbierto->placa.'.'" />
         @elseif ($yaInicioHoy)
-            <flux:callout variant="success" icon="check-circle" heading="Ya enviaste el preoperacional de inicio de hoy." />
+            <flux:callout variant="success" icon="check-circle" heading="Ya enviaste y cerraste la jornada de hoy. Si vas a usar otra moto, envía un nuevo inicio." />
         @endif
 
         <form wire:submit="submit" class="space-y-6">

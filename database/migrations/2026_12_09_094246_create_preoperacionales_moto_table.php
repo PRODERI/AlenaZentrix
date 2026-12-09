@@ -35,6 +35,7 @@ return new class extends Migration
             $table->index(['company_id', 'fecha']);
             $table->index(['company_id', 'placa', 'fecha']);
             $table->index(['company_id', 'con_novedades']);
+            $table->unique('inicio_id');
         });
     }
 

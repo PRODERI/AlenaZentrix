@@ -50,10 +50,10 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                 Tables\Columns\TextColumn::make('tipo')->label('Registro')->badge()
                     ->formatStateUsing(fn (string $state): string => $state === PreoperacionalMoto::INICIO ? 'Inicio' : 'Cierre')
                     ->color(fn (string $state): string => $state === PreoperacionalMoto::INICIO ? 'info' : 'gray'),
-                Tables\Columns\TextColumn::make('nombre_completo')->label('Conductor')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('cedula')->label('Cédula')->searchable()
+                Tables\Columns\TextColumn::make('nombre_completo')->label('Conductor')->sortable(),
+                Tables\Columns\TextColumn::make('cedula')->label('Cédula')
                     ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('placa')->label('Placa')->searchable()->sortable(),
+                Tables\Columns\TextColumn::make('placa')->label('Placa')->sortable(),
                 Tables\Columns\TextColumn::make('kilometraje')->label('Kilometraje')
                     ->numeric(thousandsSeparator: '.')->suffix(' km')->sortable(),
                 Tables\Columns\TextColumn::make('estado_jornada')->label('Jornada')->badge()
@@ -113,11 +113,15 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                 Action::make('exportar_excel')
                     ->label('Exportar Excel')
                     ->icon('heroicon-o-arrow-down-tray')
-                    ->action(fn (): BinaryFileResponse => Excel::download(
-                        new PreoperacionalesMotoExport($this->getFilteredTableQuery()),
-                        'preoperacionales-moto-'.now()->format('Ymd-His').'.xlsx',
-                        TipoExcel::XLSX,
-                    )),
+                    ->action(function (): BinaryFileResponse {
+                        abort_unless(auth()->user()?->can('sst.ver'), 403);
+
+                        return Excel::download(
+                            new PreoperacionalesMotoExport($this->getFilteredTableQuery()),
+                            'preoperacionales-moto-'.now()->format('Ymd-His').'.xlsx',
+                            TipoExcel::XLSX,
+                        );
+                    }),
             ])
             ->recordActions([
                 Action::make('ver')
@@ -127,6 +131,7 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                     ->modalWidth('3xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
+                    ->authorize(fn (): bool => auth()->user()?->can('sst.ver') ?? false)
                     ->modalContent(fn (PreoperacionalMoto $record): View => view('livewire.sst.partials.preoperacional-detalle', [
                         'preoperacional' => $record,
                         'estadoJornada' => self::estadoDeJornada($record),

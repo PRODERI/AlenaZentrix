@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\AjusteModulos;
 use App\Models\PreoperacionalMoto;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,14 +19,7 @@ class RequierePreoperacionalDelDia
 
     public function handle(Request $request, Closure $next): Response
     {
-        $usuario = $request->user();
-
-        if ($usuario === null
-            || $usuario->is_superadmin
-            || ! AjusteModulos::activo(AjusteModulos::SST_PREOPERACIONAL)
-            || ! $usuario->can('sst.preoperacional')
-            || $usuario->can('ordenes.ver')
-            || PreoperacionalMoto::inicioHoy($usuario)) {
+        if (! self::bloquea($request->user())) {
             return $next($request);
         }
 
@@ -34,5 +28,16 @@ class RequierePreoperacionalDelDia
         }
 
         return redirect()->route('sst.preoperacional.inicio')->with('aviso_preoperacional', self::MENSAJE);
+    }
+
+    /** ¿Al usuario le falta hoy el preoperacional para usar sus órdenes? (también oculta «Visitas sin señal» del menú) */
+    public static function bloquea(?User $usuario): bool
+    {
+        return $usuario !== null
+            && ! $usuario->is_superadmin
+            && AjusteModulos::activo(AjusteModulos::SST_PREOPERACIONAL)
+            && $usuario->can('sst.preoperacional')
+            && ! $usuario->can('ordenes.ver')
+            && ! PreoperacionalMoto::inicioHoy($usuario);
     }
 }

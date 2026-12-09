@@ -68,14 +68,14 @@
                     wire:navigate>
                     {{ __('Mis Órdenes') }}
                 </flux:sidebar.item>
-                @can('mis-ordenes.reportar')
-                    {{-- Página aparte (sin wire:navigate): funciona sin señal desde el celular. --}}
+                @if (auth()->user()->can('mis-ordenes.reportar') && ! \App\Http\Middleware\RequierePreoperacionalDelDia::bloquea(auth()->user()))
+                    {{-- Página aparte (sin wire:navigate): funciona sin señal desde el celular. Se oculta hasta enviar el preoperacional de hoy. --}}
                     <flux:sidebar.item icon="signal-slash"
                         :href="route('tecnico.sin-senal.pagina')"
                         data-test="enlace-sin-senal">
                         {{ __('Visitas sin señal') }}
                     </flux:sidebar.item>
-                @endcan
+                @endif
             </flux:sidebar.group>
             @endcan
 

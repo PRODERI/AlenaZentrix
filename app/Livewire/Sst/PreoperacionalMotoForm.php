@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -29,11 +30,14 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
     use InteractsWithActions;
     use InteractsWithForms;
 
+    #[Locked]
     public string $tipo = PreoperacionalMoto::INICIO;
 
     /** @var array{nombre_completo: ?string, cedula: ?string, cargo_empresa: ?string} */
+    #[Locked]
     public array $perfil = [];
 
+    #[Locked]
     public ?string $inicioAbiertoId = null;
 
     /** @var array<string, mixed> */
@@ -81,6 +85,7 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
 
         abort_unless($usuario->can('sst.preoperacional'), 403);
         abort_if($this->esCierre() && PreoperacionalMoto::inicioAbiertoDe($usuario) === null, 403, 'No tienes un preoperacional de inicio abierto para cerrar.');
+        abort_if(! $this->esCierre() && PreoperacionalMoto::inicioAbiertoDe($usuario) !== null, 403, 'Tienes una jornada abierta: envía su cierre antes de un nuevo inicio.');
 
         $datos = $this->form->getState();
         $datos['fotos'] = collect($datos['fotos'] ?? [])
@@ -102,7 +107,7 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
         Notification::make()
             ->title($this->esCierre()
                 ? 'Cierre enviado. Recorriste '.number_format((int) $preoperacional->km_recorridos, 0, ',', '.').' km.'
-                : ($preoperacional->con_novedades ? 'Preoperacional enviado con novedades. Se avisó a SST.' : 'Preoperacional enviado.'))
+                : ($preoperacional->con_novedades ? 'Preoperacional enviado con novedades.' : 'Preoperacional enviado.'))
             ->{$preoperacional->con_novedades ? 'warning' : 'success'}()
             ->send();
 
@@ -196,6 +201,7 @@ class PreoperacionalMotoForm extends Component implements HasActions, HasForms
                     ->fetchFileInformation(false)
                     ->multiple()
                     ->image()
+                    ->acceptedFileTypes(RegistroPreoperacional::TIPOS_DE_FOTO)
                     ->imagePreviewHeight('100')
                     ->maxFiles(RegistroPreoperacional::MAX_FOTOS)
                     ->maxSize(5120)

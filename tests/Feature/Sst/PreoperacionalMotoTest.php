@@ -335,3 +335,43 @@ test('el lector ve en el menú el preoperacional y no el panel de SST', function
         ->assertSee(route('sst.preoperacional.inicio'), false)
         ->assertDontSee(route('sst.preoperacionales.index'), false);
 });
+
+test('una jornada no se puede cerrar dos veces', function () {
+    $conductor = conductorSst();
+    PreoperacionalMoto::factory()->create(['user_id' => $conductor->id, 'kilometraje' => 100]);
+    $datos = ['kilometraje' => 150, 'firma' => PreoperacionalMotoFactory::FIRMA];
+
+    app(RegistroPreoperacional::class)->registrarCierre($conductor, $datos);
+
+    expect(fn () => app(RegistroPreoperacional::class)->registrarCierre($conductor, $datos))
+        ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(PreoperacionalMoto::query()->where('tipo', PreoperacionalMoto::CIERRE)->count())->toBe(1);
+});
+
+test('con una jornada abierta no se puede enviar un nuevo inicio hasta cerrarla', function () {
+    $conductor = conductorSst();
+    $abierto = PreoperacionalMoto::factory()->create(['user_id' => $conductor->id, 'placa' => 'XYZ98A', 'fecha' => PreoperacionalMoto::hoy()->subDay()->toDateString()]);
+
+    $this->actingAs($conductor)->get(route('sst.preoperacional.inicio'))->assertOk()
+        ->assertSee('Tienes abierta la jornada del')->assertSee('XYZ98A')
+        ->assertSee(route('sst.preoperacional.cierre'), false)->assertDontSee('Enviar preoperacional');
+
+    llenarInicio($conductor)->call('submit')->assertForbidden();
+
+    PreoperacionalMoto::factory()->cierreDe($abierto)->create();
+
+    llenarInicio($conductor)->call('submit')->assertHasNoErrors();
+    expect(PreoperacionalMoto::query()->inicios()->count())->toBe(2);
+});
+
+test('«Visitas sin señal» no aparece en el menú hasta enviar el preoperacional de hoy', function () {
+    $conductor = conductorSst();
+
+    $this->actingAs($conductor)->get(route('sst.preoperacional.inicio'))->assertOk()
+        ->assertDontSee('data-test="enlace-sin-senal"', false);
+
+    conPreoperacionalDeHoy($conductor);
+
+    $this->actingAs($conductor)->get(route('sst.preoperacional.inicio'))->assertOk()
+        ->assertSee('data-test="enlace-sin-senal"', false);
+});
