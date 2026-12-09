@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
+use Livewire\Drawer\Utils;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
 
@@ -344,7 +346,7 @@ test('una jornada no se puede cerrar dos veces', function () {
     app(RegistroPreoperacional::class)->registrarCierre($conductor, $datos);
 
     expect(fn () => app(RegistroPreoperacional::class)->registrarCierre($conductor, $datos))
-        ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+        ->toThrow(HttpException::class);
     expect(PreoperacionalMoto::query()->where('tipo', PreoperacionalMoto::CIERRE)->count())->toBe(1);
 });
 
@@ -374,4 +376,47 @@ test('«Visitas sin señal» no aparece en el menú hasta enviar el preoperacion
 
     $this->actingAs($conductor)->get(route('sst.preoperacional.inicio'))->assertOk()
         ->assertSee('data-test="enlace-sin-senal"', false);
+});
+
+/** Hace una acción de Livewire ($refresh) sobre el primer componente de la página, como lo haría el navegador. */
+function accionDeLivewire(string $html)
+{
+    $snapshot = Utils::extractAttributeDataFromHtml($html, 'wire:snapshot');
+
+    return test()->withHeader('X-Livewire', '1')->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [['snapshot' => json_encode($snapshot), 'updates' => [], 'calls' => [['path' => '', 'method' => '$refresh', 'params' => []]]]],
+    ]);
+}
+
+test('una página de órdenes abierta desde ayer manda al formulario en la siguiente acción de Livewire', function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-09 17:30:00', PreoperacionalMoto::ZONA_HORARIA));
+    $conductor = conductorSst();
+    conPreoperacionalDeHoy($conductor);
+
+    $html = $this->actingAs($conductor)->get(route('tecnico.mis-ordenes'))->assertOk()->getContent();
+
+    Carbon::setTestNow(Carbon::parse('2026-12-10 07:00:00', PreoperacionalMoto::ZONA_HORARIA));
+
+    accionDeLivewire($html)->assertRedirect(route('sst.preoperacional.inicio'));
+
+    Carbon::setTestNow();
+});
+
+// Livewire recuerda en memoria las rutas a las que ya aplicó el middleware y solo lo olvida al terminar la petición,
+// así que el caso «mismo día» va en su propia prueba.
+test('el mismo día las acciones de Livewire de las órdenes siguen funcionando', function () {
+    $conductor = conductorSst();
+    conPreoperacionalDeHoy($conductor);
+
+    $html = $this->actingAs($conductor)->get(route('tecnico.mis-ordenes'))->assertOk()->getContent();
+
+    accionDeLivewire($html)->assertOk();
+});
+
+test('las acciones de Livewire del formulario del preoperacional no se bloquean', function () {
+    $conductor = conductorSst();
+
+    $html = $this->actingAs($conductor)->get(route('sst.preoperacional.inicio'))->assertOk()->getContent();
+
+    accionDeLivewire($html)->assertOk();
 });

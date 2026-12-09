@@ -23,7 +23,8 @@ class RequierePreoperacionalDelDia
             return $next($request);
         }
 
-        if ($request->expectsJson()) {
+        // En una acción de Livewire la redirección la sigue el navegador y lleva al formulario (no sale el modal de error).
+        if ($request->expectsJson() && ! $request->hasHeader('X-Livewire')) {
             return response()->json(['message' => self::MENSAJE, 'preoperacional_url' => route('sst.preoperacional.inicio')], 423);
         }
 
