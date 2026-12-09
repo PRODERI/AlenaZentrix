@@ -43,102 +43,73 @@
         @endforeach
     </div>
 
-    <div class="grid items-start gap-5 lg:grid-cols-3">
-        {{-- Inicio de la jornada --}}
-        <div class="space-y-5 lg:col-span-2" data-test="bloque-inicio">
-            <div class="{{ $tarjeta }}">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h3 class="{{ $tituloTarjeta }}">Revisión del inicio</h3>
-                    <span class="text-sm text-zinc-500">{{ $cumplen }} de {{ $totalPuntos }} puntos cumplen</span>
-                </div>
-
-                @if (count($noCumple) > 0)
-                    <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/30" data-test="resumen-no-cumple">
-                        <div class="font-semibold text-red-800 dark:text-red-200">Puntos que no cumplen</div>
-                        <ul class="mt-2 grid gap-1 text-sm text-red-700 sm:grid-cols-2 dark:text-red-300">
-                            @foreach ($noCumple as $indice => $falla)
-                                <li wire:key="falla-{{ $indice }}">✘ {{ $falla['punto'] }} <span class="text-red-500 dark:text-red-400">· {{ $falla['grupo'] }}</span></li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-
-                <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    @foreach ($grupos as $clave => $grupo)
-                        @php($completo = $grupo['cumplen'] === $grupo['total'])
-                        <div class="rounded-lg border {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-300 dark:border-red-800' }}" wire:key="grupo-{{ $clave }}">
-                            <div class="flex items-center justify-between gap-2 border-b px-3 py-2 {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30' }}">
-                                <span class="text-sm font-semibold">{{ $grupo['nombre'] }}</span>
-                                <span class="text-xs font-semibold {{ $completo ? 'text-emerald-600' : 'text-red-600' }}">{{ $grupo['cumplen'] }}/{{ $grupo['total'] }}</span>
-                            </div>
-                            <ul class="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
-                                @foreach ($grupo['puntos'] as $punto => $detalle)
-                                    <li class="flex items-center justify-between gap-2 px-3 py-1.5 {{ $detalle['cumple'] ? '' : 'bg-red-50 font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300' }}" wire:key="punto-{{ $clave }}-{{ $punto }}">
-                                        <span>{{ $detalle['nombre'] }}</span>
-                                        <span class="shrink-0 {{ $detalle['cumple'] ? 'text-emerald-600' : '' }}">{{ $detalle['cumple'] ? '✔ Cumple' : '✘ No cumple' }}</span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-
-            <div class="{{ $tarjeta }}">
-                <h3 class="{{ $tituloTarjeta }}">Observaciones / novedades</h3>
-                <p class="mt-2 whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-300">{{ filled($inicio->observaciones) ? $inicio->observaciones : 'Sin observaciones.' }}</p>
-            </div>
-
-            @if (count($fotosInicio) > 0)
-                <div class="{{ $tarjeta }}">
-                    <h3 class="{{ $tituloTarjeta }}">Fotos del inicio ({{ count($fotosInicio) }})</h3>
-                    @include('livewire.sst.partials.fotos-de-jornada', ['fotos' => $fotosInicio, 'prefijo' => 'inicio'])
-                </div>
-            @endif
-
-            <div class="{{ $tarjeta }}" data-test="firmas">
-                <h3 class="{{ $tituloTarjeta }}">Firmas</h3>
-                <div class="mt-3 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <div class="text-xs text-zinc-500">Inicio · {{ $inicio->horaCorta() }}</div>
-                        <img src="{{ $inicio->firma }}" alt="Firma del conductor al inicio" class="mt-2 h-32 w-full rounded-md border border-zinc-200 bg-white object-contain p-2 dark:border-zinc-700">
-                    </div>
-                    <div>
-                        <div class="text-xs text-zinc-500">Cierre{{ $cierre ? ' · '.$cierre->horaCorta() : '' }}</div>
-                        @if ($cierre)
-                            <img src="{{ $cierre->firma }}" alt="Firma del conductor al cierre" class="mt-2 h-32 w-full rounded-md border border-zinc-200 bg-white object-contain p-2 dark:border-zinc-700">
-                        @else
-                            <div class="mt-2 flex h-32 items-center justify-center rounded-md border border-dashed border-zinc-300 text-sm text-zinc-500 dark:border-zinc-700">Pendiente: aún no se ha cerrado</div>
-                        @endif
-                    </div>
-                </div>
-                <p class="mt-3 text-xs text-zinc-500">{{ PreoperacionalMoto::DECLARACION }}</p>
-            </div>
-        </div>
-
-        {{-- Inicio y cierre --}}
-        <div class="space-y-5">
-            <div class="{{ $tarjeta }}">
-                <h3 class="{{ $tituloTarjeta }}">Inicio</h3>
-                @include('livewire.sst.partials.registro-de-jornada', ['registro' => $inicio])
+    {{-- Inicio y cierre: ubicación, fotos y firma de cada registro --}}
+    <div>
+        <div class="grid items-stretch gap-5 lg:grid-cols-2">
+            <div class="{{ $tarjeta }}" data-test="bloque-inicio">
+                <h3 class="{{ $tituloTarjeta }}">Inicio · {{ $inicio->horaCorta() }}</h3>
+                @include('livewire.sst.partials.registro-de-jornada', ['registro' => $inicio, 'fotos' => $fotosInicio, 'prefijo' => 'inicio'])
             </div>
 
             <div class="{{ $tarjeta }}" data-test="bloque-cierre">
-                <h3 class="{{ $tituloTarjeta }}">Cierre</h3>
+                <h3 class="{{ $tituloTarjeta }}">Cierre{{ $cierre ? ' · '.$cierre->horaCorta() : '' }}</h3>
                 @if ($cierre)
-                    @include('livewire.sst.partials.registro-de-jornada', ['registro' => $cierre])
-
-                    @if (count($fotosCierre) > 0)
-                        <div class="mt-4 text-xs text-zinc-500">Fotos del cierre ({{ count($fotosCierre) }})</div>
-                        @include('livewire.sst.partials.fotos-de-jornada', ['fotos' => $fotosCierre, 'prefijo' => 'cierre'])
-                    @endif
+                    @include('livewire.sst.partials.registro-de-jornada', ['registro' => $cierre, 'fotos' => $fotosCierre, 'prefijo' => 'cierre'])
                 @else
                     <flux:callout variant="warning" icon="clock" class="mt-3" data-test="sin-cierre"
                         heading="La jornada no se ha cerrado"
                         text="El conductor todavía no ha enviado el preoperacional de cierre con el kilometraje final." />
+                    <div class="mt-4 text-xs text-zinc-500">Firma</div>
+                    <div class="mt-2 flex h-32 items-center justify-center rounded-md border border-dashed border-zinc-300 text-sm text-zinc-500 dark:border-zinc-700">Pendiente: aún no se ha cerrado</div>
                 @endif
             </div>
         </div>
+        <p class="mt-2 text-xs text-zinc-500">{{ PreoperacionalMoto::DECLARACION }}</p>
+    </div>
+
+    {{-- Revisión del inicio a todo el ancho --}}
+    <div class="{{ $tarjeta }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="{{ $tituloTarjeta }}">Revisión del inicio</h3>
+            <span class="text-sm text-zinc-500">{{ $cumplen }} de {{ $totalPuntos }} puntos cumplen</span>
+        </div>
+
+        @if (count($noCumple) > 0)
+            <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/30" data-test="resumen-no-cumple">
+                <div class="font-semibold text-red-800 dark:text-red-200">Puntos que no cumplen</div>
+                <ul class="mt-2 grid gap-1 text-sm text-red-700 sm:grid-cols-2 lg:grid-cols-3 dark:text-red-300">
+                    @foreach ($noCumple as $indice => $falla)
+                        <li wire:key="falla-{{ $indice }}">✘ {{ $falla['punto'] }} <span class="text-red-500 dark:text-red-400">· {{ $falla['grupo'] }}</span></li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        {{-- Columnas tipo mosaico: cada grupo ocupa solo su alto, sin huecos entre tarjetas. --}}
+        <div class="mt-4 gap-3 sm:columns-2 lg:columns-3 2xl:columns-4">
+            @foreach ($grupos as $clave => $grupo)
+                @php($completo = $grupo['cumplen'] === $grupo['total'])
+                <div class="mb-3 break-inside-avoid rounded-lg border {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-300 dark:border-red-800' }}" wire:key="grupo-{{ $clave }}">
+                    <div class="flex items-center justify-between gap-2 border-b px-3 py-2 {{ $completo ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30' }}">
+                        <span class="text-sm font-semibold">{{ $grupo['nombre'] }}</span>
+                        <span class="text-xs font-semibold {{ $completo ? 'text-emerald-600' : 'text-red-600' }}">{{ $grupo['cumplen'] }}/{{ $grupo['total'] }}</span>
+                    </div>
+                    <ul class="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+                        @foreach ($grupo['puntos'] as $punto => $detalle)
+                            <li class="flex items-center justify-between gap-2 px-3 py-1.5 {{ $detalle['cumple'] ? '' : 'bg-red-50 font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300' }}" wire:key="punto-{{ $clave }}-{{ $punto }}">
+                                <span>{{ $detalle['nombre'] }}</span>
+                                <span class="shrink-0 {{ $detalle['cumple'] ? 'text-emerald-600' : '' }}">{{ $detalle['cumple'] ? '✔ Cumple' : '✘ No cumple' }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endforeach
+        </div>
+    </div>
+
+    <div class="{{ $tarjeta }}">
+        <h3 class="{{ $tituloTarjeta }}">Observaciones / novedades</h3>
+        <p class="mt-2 whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-300">{{ filled($inicio->observaciones) ? $inicio->observaciones : 'Sin observaciones.' }}</p>
     </div>
 
     {{-- Visor de fotos a tamaño completo --}}

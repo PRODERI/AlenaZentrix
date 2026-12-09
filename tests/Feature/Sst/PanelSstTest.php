@@ -147,8 +147,9 @@ test('la página de una jornada cerrada muestra el inicio y el cierre con sus ki
     $this->actingAs($sst)->get(route('sst.preoperacionales.show', $inicio))->assertOk()
         ->assertSee(['Cerrada · 150 km', 'Todo cumple', '27 / 27', '1.000 km', '1.150 km', 'cierre 17:45', 'Fotos del inicio (1)', 'Fotos del cierre (2)'])
         ->assertDontSee('La jornada no se ha cerrado')
-        ->assertDontSee('Puntos que no cumplen')
-        ->assertSeeInOrder(['data-test="firmas"', 'src="'.$inicio->firma.'"', 'src="'.$cierre->firma.'"'], false)
+        ->assertDontSee(['Puntos que no cumplen', 'Fecha y hora'])
+        ->assertSeeInOrder(['data-test="bloque-cierre"', 'Revisión del inicio', 'Observaciones / novedades'], false)
+        ->assertSeeInOrder(['data-test="bloque-inicio"', 'src="'.$inicio->firma.'"', 'src="'.$cierre->firma.'"'], false)
         ->assertSee(e(route('sst.preoperacionales.foto', [$cierre, 1])), false);
 });
 
