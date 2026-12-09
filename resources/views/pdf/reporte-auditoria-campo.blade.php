@@ -362,6 +362,8 @@
                     <h2>{{ $datosOrden['subtipo'] ?? 'Control y Seguimiento de Visita en Campo' }}</h2>
                     <div class="header-meta">
                         Orden: <strong>{{ $orden->numero_orden }}</strong>
+                        &nbsp;&nbsp;|&nbsp;&nbsp;
+                        Contrato: <strong>{{ $datosOrden['contrato'] }}</strong>
                         @if (!empty($datosOrden['proceso']))
                             &nbsp;&nbsp;|&nbsp;&nbsp;
                             Proceso: <strong>{{ $datosOrden['proceso'] }}</strong>
@@ -400,64 +402,49 @@
 
     <div class="content">
 
-        {{-- ── Datos de la Orden ── --}}
-        {{-- <div class="section">
-            <div class="section-title">DATOS DE LA ORDEN</div>
+        {{-- ── Datos del Contrato ── --}}
+        <div class="section">
+            <div class="section-title">DATOS DEL CONTRATO</div>
             <div class="info-box">
-                <div class="info-grid">
-                    <div class="info-row">
-                        <div class="info-label">Número de Orden:</div>
-                        <div class="info-value">{{ $datosOrden['numero_orden'] }}</div>
-                    </div>
-                    <div class="info-row">
-                        <div class="info-label">Subtipo de Auditoría:</div>
-                        <div class="info-value"><span class="badge badge-blue">{{ $datosOrden['subtipo'] }}</span></div>
-                    </div>
-                    <div class="info-row">
-                        <div class="info-label">Estado:</div>
-                        <div class="info-value">{{ $datosOrden['estado'] }}</div>
-                    </div>
-                    <div class="info-row">
-                        <div class="info-label">Auditor:</div>
-                        <div class="info-value">{{ $datosOrden['tecnico'] }}</div>
-                    </div>
-                    <div class="info-row">
-                        <div class="info-label">Contrato:</div>
-                        <div class="info-value">{{ $datosOrden['contrato'] }}</div>
-                    </div>
-                    <div class="info-row">
-                        <div class="info-label">Nombre del Usuario:</div>
-                        <div class="info-value">{{ $datosOrden['cliente'] }}</div>
-                    </div>
-                    <div class="info-row">
-                        <div class="info-label">Dirección:</div>
-                        <div class="info-value">{{ $datosOrden['direccion'] }}</div>
-                    </div>
-                    @if ($datosReporte['ciudad'])
-                        <div class="info-row">
-                            <div class="info-label">Ciudad:</div>
-                            <div class="info-value">{{ $datosReporte['ciudad'] }}</div>
-                        </div>
-                    @endif
-                    @if ($datosReporte['celular_usuario'])
-                        <div class="info-row">
-                            <div class="info-label">Celular del Usuario:</div>
-                            <div class="info-value">{{ $datosReporte['celular_usuario'] }}</div>
-                        </div>
-                    @endif
-                    @if ($datosReporte['fecha_hora_atencion'])
-                        <div class="info-row">
-                            <div class="info-label">Fecha y Hora Atención:</div>
-                            <div class="info-value">{{ $datosReporte['fecha_hora_atencion'] }}</div>
-                        </div>
-                    @endif
-                    <div class="info-row">
-                        <div class="info-label">Fecha de Asignación:</div>
-                        <div class="info-value">{{ $datosOrden['fecha_asignacion'] }}</div>
-                    </div>
-                </div>
+                <table class="col2-tabla">
+                    <tr>
+                        <td class="col2-lbl">Contrato:</td>
+                        <td class="col2-val"><strong>{{ $datosOrden['contrato'] }}</strong></td>
+                        <td class="col2-sep"></td>
+                        <td class="col2-lbl-r">Usuario:</td>
+                        <td class="col2-val-r">{{ $datosOrden['cliente'] }}</td>
+                    </tr>
+                    <tr>
+                        <td class="col2-lbl">Dirección:</td>
+                        <td class="col2-val">{{ $datosOrden['direccion'] }}</td>
+                        <td class="col2-sep"></td>
+                        <td class="col2-lbl-r">Ciudad:</td>
+                        <td class="col2-val-r">{{ $datosReporte['ciudad'] ?: '—' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="col2-lbl">Medidor:</td>
+                        <td class="col2-val">{{ $datosOrden['medidor'] }}</td>
+                        <td class="col2-sep"></td>
+                        <td class="col2-lbl-r">Tipo de medidor:</td>
+                        <td class="col2-val-r">{{ $datosOrden['tipo_medidor'] }}</td>
+                    </tr>
+                    <tr>
+                        <td class="col2-lbl">Ciclo:</td>
+                        <td class="col2-val">{{ $datosOrden['ciclo'] }}</td>
+                        <td class="col2-sep"></td>
+                        <td class="col2-lbl-r">Celular del usuario:</td>
+                        <td class="col2-val-r">{{ $datosReporte['celular_usuario'] ?: '—' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="col2-lbl">Auditor:</td>
+                        <td class="col2-val">{{ $datosOrden['tecnico'] }}</td>
+                        <td class="col2-sep"></td>
+                        <td class="col2-lbl-r">Fecha de asignación:</td>
+                        <td class="col2-val-r">{{ $datosOrden['fecha_asignacion'] }}</td>
+                    </tr>
+                </table>
             </div>
-        </div> --}}
+        </div>
 
         {{-- ── Solicitud y comentarios ── --}}
         @if ($datosReporte['comentario_usuario'])
