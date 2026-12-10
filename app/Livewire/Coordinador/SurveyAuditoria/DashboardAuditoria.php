@@ -9,10 +9,14 @@ use App\Models\SurveyRegistro;
 use App\Services\survey123\EstadisticasAuditoria;
 use App\Services\TenantService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
 #[Title('Dashboard de Auditoría de Suspensiones')]
@@ -21,6 +25,11 @@ use Livewire\Component;
  */
 class DashboardAuditoria extends Component
 {
+    use WithPagination;
+
+    /** Filas por página de las tablas de técnicos y de visitas de campo. */
+    public const FILAS_POR_PAGINA = 10;
+
     public string $desde = '';
 
     public string $hasta = '';
@@ -61,11 +70,20 @@ class DashboardAuditoria extends Component
         $this->restablecer();
     }
 
+    /** Al cambiar cualquier filtro las tablas vuelven a la primera página. */
+    public function updated(string $propiedad): void
+    {
+        $this->resetPage('tecnicos');
+        $this->resetPage('visitas');
+    }
+
     public function ordenarTecnicos(string $columna): void
     {
-        if (! in_array($columna, ['tecnico', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad'], true)) {
+        if (! in_array($columna, ['tecnico', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad', 'visitas_campo', 'no_conformes'], true)) {
             return;
         }
+
+        $this->resetPage('tecnicos');
 
         $this->direccionTecnicos = $this->ordenTecnicos === $columna && $this->direccionTecnicos === 'desc' ? 'asc' : 'desc';
         $this->ordenTecnicos = $columna;
@@ -81,17 +99,35 @@ class DashboardAuditoria extends Component
 
         $tecnicos = collect($datos['tecnicos'])
             ->sortBy($this->ordenTecnicos, SORT_NATURAL | SORT_FLAG_CASE, $this->direccionTecnicos === 'desc')
-            ->values()->all();
+            ->values();
 
         return view('livewire.coordinador.survey-auditoria.dashboard-auditoria', [
             'datos' => $datos,
-            'tecnicos' => $tecnicos,
+            'tecnicos' => $this->paginar($tecnicos, 'tecnicos'),
+            'visitas' => $this->paginar(collect($datos['campo']['visitas']), 'visitas'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
             'listaDeCategorias' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('categoria')->distinct()->orderBy('categoria')->pluck('categoria'),
             'opcionesDeDecision' => FiltrosSurveyExportacion::DECISIONES_ESPECIALES + ConclusionAuditoria::opciones(),
             'opcionesDeEstado' => collect(EstadoSurveyRegistro::cases())->mapWithKeys(fn (EstadoSurveyRegistro $e) => [$e->value => $e->label()])->all(),
         ]);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $filas
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function paginar(Collection $filas, string $nombre): LengthAwarePaginator
+    {
+        $pagina = max(1, min($this->getPage($nombre), (int) ceil(max(1, $filas->count()) / self::FILAS_POR_PAGINA)));
+
+        return new LengthAwarePaginator(
+            $filas->forPage($pagina, self::FILAS_POR_PAGINA)->values(),
+            $filas->count(),
+            self::FILAS_POR_PAGINA,
+            $pagina,
+            ['path' => Paginator::resolveCurrentPath(), 'pageName' => $nombre],
+        );
     }
 
     /** @return array<string, string|bool> */

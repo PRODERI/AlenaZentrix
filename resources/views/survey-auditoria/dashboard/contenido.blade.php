@@ -1,108 +1,229 @@
-{{-- Indicadores, gráficos y tablas del dashboard. Se usa tal cual en la pantalla y en el PDF.
-     $datos: arreglo de EstadisticasAuditoria; $tecnicos: filas ya ordenadas; $ordenable: true solo en la pantalla (encabezados que ordenan). --}}
+{{-- Dashboard en pirámide invertida: primero el resumen, luego el recorrido del proceso, los resultados de campo,
+     el ranking de técnicos y al final el detalle técnico. Se usa tal cual en la pantalla y en el PDF (solo tablas y estilos en línea).
+     $datos: arreglo de EstadisticasAuditoria; $tecnicos y $visitas: filas (paginadas en pantalla); $ordenable: true solo en la pantalla. --}}
 @php
     $ordenable = $ordenable ?? false;
+    $enPdf = ! empty($pdf);
+    $visitas = $visitas ?? $datos['campo']['visitas'];
+    $paginado = fn ($filas): bool => $filas instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $filas->hasPages();
     $entero = fn (int $n): string => number_format($n, 0, ',', '.');
     $decimal = fn (float $n): string => number_format($n, 1, ',', '.');
+    $pct = fn (int $parte, int $total): float => $total > 0 ? round($parte * 100 / $total, 1) : 0.0;
     $d = $datos;
+    $c = $d['campo'];
     $colores = ['dark' => '#17222E', 'verde' => '#3F7D20', 'rojo' => '#C0101B', 'ambar' => '#B7791F', 'gris' => '#5B6573'];
-    $tarjeta = function (string $etiqueta, string $valor, string $color, ?string $detalle = null) {
-        return compact('etiqueta', 'valor', 'color', 'detalle');
-    };
-    $grupos = [
+
+    /** Semáforo de la efectividad: verde desde 80 %, ámbar desde 50 %, rojo por debajo. */
+    $semaforo = fn (float $valor): string => $valor >= 80 ? $colores['verde'] : ($valor >= 50 ? $colores['ambar'] : $colores['rojo']);
+
+    $efectividad = $pct($d['ejecutadas'], $d['total']);
+    $noConformes = $c['comparacion']['no_conforme'];
+
+    $resumen = [
+        ['etiqueta' => 'Suspensiones reportadas', 'valor' => $entero($d['total']), 'color' => $colores['dark'], 'detalle' => 'Registros de Survey123 en el periodo'],
+        ['etiqueta' => 'Efectividad', 'valor' => $decimal($efectividad).' %', 'color' => $semaforo($efectividad), 'detalle' => $entero($d['ejecutadas']).' de '.$entero($d['total']).' se ejecutaron'],
+        ['etiqueta' => 'Con errores', 'valor' => $decimal($d['pct_errores']).' %', 'color' => $d['con_errores'] > 0 ? $colores['rojo'] : $colores['verde'], 'detalle' => $entero($d['con_errores']).' registros con datos que no cumplen las reglas'],
+        ['etiqueta' => 'Verificadas en campo', 'valor' => $entero($c['visitadas']), 'color' => $colores['dark'], 'detalle' => $entero($noConformes).' no coinciden con lo reportado'],
+    ];
+
+    $embudo = [
+        ['etiqueta' => 'Suspensiones reportadas', 'valor' => $d['total'], 'color' => '#17222E'],
+        ['etiqueta' => 'Ejecutadas por el técnico', 'valor' => $d['ejecutadas'], 'color' => '#2B8A6E'],
+        ['etiqueta' => 'Enviadas a auditoría de campo', 'valor' => $c['ordenes'], 'color' => '#95C11F'],
+        ['etiqueta' => 'Visitadas por el auditor', 'valor' => $c['visitadas'], 'color' => '#FBBE12'],
+        ['etiqueta' => 'Conformes (coinciden con lo reportado)', 'valor' => $c['comparacion']['conforme'], 'color' => '#3F7D20'],
+    ];
+
+    $preliminares = ['positivo' => ['Positivo', '#3F7D20'], 'negativo' => ['Negativo', '#E30613'], 'pendiente' => ['Sin resultado aún', '#9AA3AF']];
+    $comparaciones = ['conforme' => ['Conforme', '#3F7D20'], 'no_conforme' => ['No conforme', '#E30613'], 'no_verificable' => ['No verificable', '#B7791F'], 'sin_resultado' => ['Sin comparar', '#9AA3AF']];
+    $filasPreliminar = collect($preliminares)->map(fn ($p, $k) => ['etiqueta' => $p[0], 'valor' => $c['preliminar'][$k], 'color' => $p[1]])->values()->all();
+    $filasComparacion = collect($comparaciones)->map(fn ($p, $k) => ['etiqueta' => $p[0], 'valor' => $c['comparacion'][$k], 'color' => $p[1]])->values()->all();
+
+    $detalle = [
         'Resultado de las reglas de auditoría' => [
-            $tarjeta('Registros', $entero($d['total']), $colores['dark']),
-            $tarjeta('Con errores', $decimal($d['pct_errores']).' %', $colores['rojo'], $entero($d['con_errores']).' registros'),
-            $tarjeta('Con alertas', $decimal($d['pct_alertas']).' %', $colores['ambar'], $entero($d['con_alertas']).' registros'),
-            $tarjeta('Limpios', $decimal($d['pct_limpios']).' %', $colores['verde'], $entero($d['limpios']).' registros'),
-        ],
-        'Asignación y ejecución' => [
-            $tarjeta('Pendientes por asignar', $entero($d['pendientes']), $colores['ambar']),
-            $tarjeta('Asignados a campo', $entero($d['asignados']), $colores['verde']),
-            $tarjeta('Suspensiones ejecutadas', $entero($d['ejecutadas']), $colores['verde']),
-            $tarjeta('No ejecutadas', $entero($d['no_ejecutadas']), $colores['rojo']),
+            ['etiqueta' => 'Para revisar (alertas)', 'valor' => $decimal($d['pct_alertas']).' %', 'color' => $colores['ambar'], 'detalle' => $entero($d['con_alertas']).' registros con algo que conviene mirar'],
+            ['etiqueta' => 'Limpios', 'valor' => $decimal($d['pct_limpios']).' %', 'color' => $colores['verde'], 'detalle' => $entero($d['limpios']).' registros sin hallazgos'],
+            ['etiqueta' => 'Sin auditar', 'valor' => $d['sin_auditar'], 'color' => $colores['gris'], 'detalle' => 'Aún no pasan por las reglas'],
         ],
         'Decisiones de auditoría' => [
-            $tarjeta('Se aprueba', $entero($d['decisiones']['aprobada']), $colores['verde']),
-            $tarjeta('Aprobada solicitando correcciones', $entero($d['decisiones']['aprobada_con_correcciones']), $colores['ambar']),
-            $tarjeta('Aprobada tras la corrección', $entero($d['decisiones']['aprobada_tras_correccion']), $colores['verde']),
-            $tarjeta('No se aprueba', $entero($d['decisiones']['no_aprobada']), $colores['rojo']),
-            $tarjeta('Sin decisión', $entero($d['decisiones']['sin_decision']), $colores['gris']),
-            $tarjeta('Correcciones pendientes', $entero($d['correcciones_pendientes']), $colores['ambar']),
-            $tarjeta('Correcciones recibidas', $entero($d['correcciones_recibidas']), $colores['dark']),
+            ['etiqueta' => 'Se aprueba', 'valor' => $d['decisiones']['aprobada'], 'color' => $colores['verde']],
+            ['etiqueta' => 'Aprobada solicitando correcciones', 'valor' => $d['decisiones']['aprobada_con_correcciones'], 'color' => $colores['ambar']],
+            ['etiqueta' => 'Aprobada tras la corrección', 'valor' => $d['decisiones']['aprobada_tras_correccion'], 'color' => $colores['verde']],
+            ['etiqueta' => 'No se aprueba', 'valor' => $d['decisiones']['no_aprobada'], 'color' => $colores['rojo']],
+            ['etiqueta' => 'Correcciones pendientes', 'valor' => $d['correcciones_pendientes'], 'color' => $colores['ambar']],
+            ['etiqueta' => 'Correcciones recibidas', 'valor' => $d['correcciones_recibidas'], 'color' => $colores['dark']],
         ],
         'Revisión de fotos' => [
-            $tarjeta('Con observaciones', $entero($d['ia']['con_observaciones']), $colores['ambar']),
-            $tarjeta('Sin observaciones', $entero($d['ia']['sin_observaciones']), $colores['verde']),
-            $tarjeta('Fotos sin revisar', $entero($d['ia']['sin_revisar']), $colores['gris']),
-            $tarjeta('De acuerdo con la revisión', $entero($d['ia']['de_acuerdo']), $colores['verde']),
-            $tarjeta('En desacuerdo con la revisión', $entero($d['ia']['en_desacuerdo']), $colores['rojo']),
+            ['etiqueta' => 'Con observaciones', 'valor' => $d['ia']['con_observaciones'], 'color' => $colores['ambar']],
+            ['etiqueta' => 'Sin observaciones', 'valor' => $d['ia']['sin_observaciones'], 'color' => $colores['verde']],
+            ['etiqueta' => 'De acuerdo con la revisión', 'valor' => $d['ia']['de_acuerdo'], 'color' => $colores['verde']],
+            ['etiqueta' => 'En desacuerdo con la revisión', 'valor' => $d['ia']['en_desacuerdo'], 'color' => $colores['rojo']],
         ],
     ];
-
-    $decisiones = [
-        'aprobada' => ['Se aprueba', '#95C11F'],
-        'aprobada_con_correcciones' => ['Se aprueba solicitando correcciones', '#FBBE12'],
-        'aprobada_tras_correccion' => ['Se aprueba tras la corrección', '#2B8A6E'],
-        'no_aprobada' => ['No se aprueba', '#E30613'],
-        'sin_decision' => ['Sin decisión', '#9AA3AF'],
+    $vacios = [
+        'Decisiones de auditoría' => 'Todavía no hay decisiones registradas ('.$entero($d['decisiones']['sin_decision']).' registros sin decisión).',
+        'Revisión de fotos' => 'Todavía no hay fotos con resultado de revisión ('.$entero($d['ia']['sin_revisar']).' registros sin revisar).',
     ];
-    $filasDecision = collect($decisiones)->map(fn ($c, $k) => ['etiqueta' => $c[0], 'valor' => $d['decisiones'][$k], 'color' => $c[1]])->values()->all();
-    $filasEstado = collect($d['por_estado'])->map(fn ($n, $k) => ['etiqueta' => \App\Enums\EstadoSurveyRegistro::from($k)->label(), 'valor' => $n, 'color' => $k === 'pendiente' ? '#FBBE12' : '#95C11F'])->values()->all();
+
     $filasMetodo = collect($d['por_metodo'])->map(fn ($n, $k) => ['etiqueta' => \App\Models\SurveyRegistro::METODOS[$k] ?? $k, 'valor' => $n, 'color' => '#17222E'])->values()->all();
     $filasMotivo = collect($d['motivos'])->map(fn ($n, $k) => ['etiqueta' => \App\Models\SurveyRegistro::MOTIVOS[$k] ?? $k, 'valor' => $n, 'color' => '#E30613'])->values()->all();
-    $filasRegla = collect($d['reglas'])->take(10)->map(fn ($r) => ['etiqueta' => $r['nombre'], 'valor' => $r['total'], 'color' => '#E30613', 'segmentos' => [[$r['errores'], '#E30613'], [$r['alertas'], '#FBBE12']]])->all();
+    $filasRegla = collect($d['reglas'])->map(fn ($r) => ['etiqueta' => $r['nombre'], 'valor' => $r['total'], 'color' => '#E30613', 'segmentos' => [[$r['errores'], '#E30613'], [$r['alertas'], '#FBBE12']]])->all();
+
     $titulo = 'margin:0 0 6px 0;font-size:14px;font-weight:bold;color:#17222E;';
+    $seccion = $titulo.'margin-top:16px;border-bottom:2px solid #95C11F;padding-bottom:3px;';
+    $ayuda = 'margin:2px 0 8px 0;font-size:11px;color:#5B6573;';
     $caja = 'border:1px solid #D9DCE1;border-radius:6px;padding:10px 12px;background:#FFFFFF;';
+    $celda = 'border:1px solid #D9DCE1;padding:5px 8px;font-size:12px;';
+    $encabezado = $celda.'background:#17222E;color:#FFFFFF;text-align:center;';
 @endphp
 
-@if (empty($pdf))
-    <style>
-        .da-tarjeta { display: inline-block; width: 23.5%; margin: 0 0.5% 8px 0; vertical-align: top; box-sizing: border-box; }
-        @media (max-width: 900px) { .da-tarjeta { width: 48%; } .da-col { display: block !important; width: 100% !important; margin-bottom: 10px; } .da-sep { display: none !important; } }
-    </style>
-@else
-    <style>
-        .da-tarjeta { display: inline-block; width: 23%; margin: 0 0.5% 8px 0; vertical-align: top; }
-    </style>
-@endif
-
 <div style="color:#17222E;">
-    @foreach ($grupos as $nombreDelGrupo => $tarjetas)
-        <h3 style="{{ $titulo }} margin-top:12px;border-bottom:2px solid #95C11F;padding-bottom:3px;">{{ $nombreDelGrupo }}</h3>
-        <div style="margin-top:8px;">
-            @foreach ($tarjetas as $t)
-                <div class="da-tarjeta" data-test="indicador">
-                    <div style="{{ $caja }}background:#F4F5F7;">
-                        <div style="font-size:11px;color:#5B6573;">{{ $t['etiqueta'] }}</div>
-                        <div style="font-size:22px;font-weight:bold;color:{{ $t['color'] }};">{{ $t['valor'] }}</div>
-                        @if ($t['detalle'])
-                            <div style="font-size:10px;color:#5B6573;">{{ $t['detalle'] }}</div>
-                        @endif
-                    </div>
-                </div>
-            @endforeach
-        </div>
+
+    {{-- 1. Resumen: la respuesta en una frase y cuatro cifras --}}
+    <h3 style="{{ $seccion }} margin-top:4px;">Resumen</h3>
+    <p data-test="frase-resumen" style="margin:6px 0 8px 0;font-size:13px;line-height:1.45;">
+        De <strong>{{ $entero($d['total']) }}</strong> suspensiones reportadas, <strong>{{ $entero($d['ejecutadas']) }}</strong> se ejecutaron ({{ $decimal($efectividad) }} %).
+        @if ($c['ordenes'] > 0)
+            Se enviaron <strong>{{ $entero($c['ordenes']) }}</strong> a auditoría de campo, se visitaron <strong>{{ $entero($c['visitadas']) }}</strong>
+            y <strong style="color:{{ $noConformes > 0 ? $colores['rojo'] : $colores['verde'] }};">{{ $entero($noConformes) }}</strong> no coinciden con lo que reportó el técnico.
+        @else
+            Todavía no se ha enviado ninguna a auditoría de campo.
+        @endif
+    </p>
+    @include('survey-auditoria.dashboard.tarjetas', ['tarjetas' => $resumen])
+
+    {{-- 2. Recorrido del proceso --}}
+    <h3 style="{{ $seccion }}">Recorrido del proceso</h3>
+    <p style="{{ $ayuda }}">Cuántas suspensiones llegan a cada paso, desde el reporte del técnico hasta la verificación en campo.</p>
+    <div data-test="embudo" style="{{ $caja }}">
+        @include('survey-auditoria.dashboard.barras', ['filas' => $embudo])
+    </div>
+
+    {{-- 3. Resultados de campo --}}
+    <h3 style="{{ $seccion }}">Resultados de campo</h3>
+    <p style="{{ $ayuda }}">
+        <strong>Resultado preliminar</strong>: lo que concluyó la visita (positivo o negativo).
+        <strong>Comparación</strong>: si lo que encontró el auditor coincide con lo que reportó el técnico.
+    </p>
+    <table style="width:100%;border-collapse:separate;border-spacing:0;">
+        <tr>
+            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
+                <h4 style="{{ $titulo }}">Resultado preliminar</h4>
+                @include('survey-auditoria.dashboard.barras', ['filas' => $filasPreliminar])
+            </td>
+            <td class="da-sep" style="width:2%;padding:0;border:0;"></td>
+            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
+                <h4 style="{{ $titulo }}">Comparación con lo reportado</h4>
+                @include('survey-auditoria.dashboard.barras', ['filas' => $filasComparacion])
+            </td>
+        </tr>
+    </table>
+
+    <h4 style="{{ $titulo }} margin-top:12px;">Visitas de campo</h4>
+    @if (count($visitas) === 0)
+        <p style="font-size:12px;color:#5B6573;">No hay visitas de campo para estos filtros.</p>
+    @else
+        <table data-test="tabla-visitas" style="width:100%;border-collapse:collapse;margin-top:6px;">
+            <thead>
+                <tr>
+                    @foreach (['Orden', 'Contrato', 'Técnico', 'Auditor', 'Estado', 'Visitada', 'Resultado preliminar', 'Comparación'] as $nombre)
+                        <th style="{{ $encabezado }}">{{ $nombre }}</th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($visitas as $visita)
+                    <tr>
+                        <td style="{{ $celda }}">{{ $visita['orden'] }}</td>
+                        <td style="{{ $celda }}">{{ $visita['contrato'] }}</td>
+                        <td style="{{ $celda }}">{{ $visita['tecnico'] }}</td>
+                        <td style="{{ $celda }}">{{ $visita['auditor'] }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $visita['estado'] }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $visita['visitado_en'] ?? '—' }}</td>
+                        <td style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $preliminares[$visita['preliminar']][1] }};">{{ $preliminares[$visita['preliminar']][0] }}</td>
+                        <td style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $comparaciones[$visita['comparacion']][1] }};">{{ $comparaciones[$visita['comparacion']][0] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        @if ($paginado($visitas))
+            <div style="margin-top:8px;">{{ $visitas->links(data: ['scrollTo' => false]) }}</div>
+        @endif
+    @endif
+
+    {{-- 4. Técnicos --}}
+    <h3 style="{{ $seccion }}">Técnicos</h3>
+    <p style="{{ $ayuda }}">
+        Efectividad = suspensiones ejecutadas ÷ registros.
+        <span style="color:{{ $colores['verde'] }};">&#9632;</span> 80 % o más &nbsp;
+        <span style="color:{{ $colores['ambar'] }};">&#9632;</span> 50 % a 79,9 % &nbsp;
+        <span style="color:{{ $colores['rojo'] }};">&#9632;</span> menos de 50 %
+    </p>
+    @php
+        $columnas = ['tecnico' => 'Técnico', 'registros' => 'Registros', 'pct_efectividad' => 'Efectividad', 'no_ejecutadas' => 'No ejecutadas', 'pct_errores' => '% con errores', 'pct_alertas' => '% para revisar', 'visitas_campo' => 'Visitas de campo', 'no_conformes' => 'No conformes'];
+    @endphp
+    @if (count($tecnicos) === 0)
+        <p style="font-size:12px;color:#5B6573;">Sin técnicos para estos filtros.</p>
+    @else
+        <table data-test="tabla-tecnicos" style="width:100%;border-collapse:collapse;margin-top:6px;">
+            <thead>
+                <tr>
+                    @foreach ($columnas as $clave => $nombre)
+                        <th @if ($ordenable) wire:click="ordenarTecnicos('{{ $clave }}')" @endif style="{{ $encabezado }}text-align:{{ $clave === 'tecnico' ? 'left' : 'center' }};{{ $ordenable ? 'cursor:pointer;' : '' }}">
+                            {{ $nombre }}@if ($ordenable && ($orden ?? null) === $clave) {{ ($direccion ?? 'desc') === 'asc' ? '▲' : '▼' }}@endif
+                        </th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($tecnicos as $fila)
+                    <tr>
+                        <td style="{{ $celda }}">{{ $fila['tecnico'] }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['registros']) }}</td>
+                        <td data-test="efectividad" style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $semaforo($fila['pct_efectividad']) }};">{{ $decimal($fila['pct_efectividad']) }} % ({{ $entero($fila['ejecutadas']) }})</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_ejecutadas']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_errores']) }} % ({{ $entero($fila['con_errores']) }})</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_alertas']) }} % ({{ $entero($fila['con_alertas']) }})</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['visitas_campo']) }}</td>
+                        <td style="{{ $celda }}text-align:center;{{ $fila['no_conformes'] > 0 ? 'font-weight:bold;color:'.$colores['rojo'].';' : '' }}">{{ $entero($fila['no_conformes']) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        @if ($paginado($tecnicos))
+            <div style="margin-top:8px;">{{ $tecnicos->links(data: ['scrollTo' => false]) }}</div>
+        @endif
+    @endif
+
+    {{-- 5. Detalle técnico: plegado en la pantalla, completo en el PDF --}}
+    @if ($enPdf)
+        <h3 style="{{ $seccion }}">Detalle de la auditoría</h3>
+    @else
+        <details data-test="detalle" style="margin-top:16px;">
+            <summary style="{{ $titulo }}cursor:pointer;border-bottom:2px solid #95C11F;padding-bottom:3px;">Detalle de la auditoría (reglas, decisiones, fotos y gráficas)</summary>
+    @endif
+
+    @foreach ($detalle as $nombreDelGrupo => $tarjetas)
+        <h4 style="{{ $titulo }} margin-top:12px;">{{ $nombreDelGrupo }}</h4>
+        @php
+            $conDatos = collect($tarjetas)
+                ->filter(fn (array $t): bool => ! is_int($t['valor']) || $t['valor'] > 0)
+                ->map(fn (array $t): array => is_int($t['valor']) ? ['valor' => $entero($t['valor'])] + $t : $t)
+                ->values()->all();
+        @endphp
+        @if ($conDatos === [])
+            <p style="font-size:12px;color:#5B6573;margin:0 0 6px 0;">{{ $vacios[$nombreDelGrupo] ?? 'Sin datos para estos filtros.' }}</p>
+        @else
+            @include('survey-auditoria.dashboard.tarjetas', ['tarjetas' => $conDatos])
+        @endif
     @endforeach
 
-    <h3 style="{{ $titulo }} margin-top:14px;border-bottom:2px solid #95C11F;padding-bottom:3px;">Registros por día</h3>
+    <h4 style="{{ $titulo }} margin-top:12px;">Registros por día</h4>
     <div style="{{ $caja }}">
         @include('survey-auditoria.dashboard.serie-dias', ['serie' => $d['por_dia']])
     </div>
 
-    {{-- Cada tarjeta es la propia celda: las dos de una fila quedan con la misma altura (también en el PDF). --}}
     <table style="width:100%;border-collapse:separate;border-spacing:0 10px;margin-top:6px;">
-        <tr>
-            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
-                <h4 style="{{ $titulo }}">Decisión de auditoría</h4>
-                @include('survey-auditoria.dashboard.barras', ['filas' => $filasDecision])
-            </td>
-            <td class="da-sep" style="width:2%;padding:0;border:0;"></td>
-            <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
-                <h4 style="{{ $titulo }}">Estado del registro</h4>
-                @include('survey-auditoria.dashboard.barras', ['filas' => $filasEstado])
-            </td>
-        </tr>
         <tr>
             <td class="da-col" style="width:49%;vertical-align:top;{{ $caja }}">
                 <h4 style="{{ $titulo }}">Método de suspensión</h4>
@@ -116,72 +237,25 @@
         </tr>
     </table>
 
-    <div style="{{ $caja }}">
-        <h4 style="{{ $titulo }}">Hallazgos más frecuentes por regla</h4>
+    <div data-test="tabla-reglas" style="{{ $caja }}page-break-inside:avoid;">
+        <h4 style="{{ $titulo }}">Hallazgos por regla</h4>
         <p style="margin:0 0 6px 0;font-size:11px;color:#5B6573;">
-            <span style="color:#E30613;">&#9632;</span> Errores &nbsp; <span style="color:#FBBE12;">&#9632;</span> Alertas
+            <span style="color:#E30613;">&#9632;</span> Errores (el dato no cumple) &nbsp; <span style="color:#FBBE12;">&#9632;</span> Alertas (conviene revisarlo)
         </p>
-        @include('survey-auditoria.dashboard.barras', ['filas' => $filasRegla])
+        @if (count($filasRegla) === 0)
+            <p style="font-size:12px;color:#5B6573;">Ningún registro tiene hallazgos con estos filtros.</p>
+        @else
+            @include('survey-auditoria.dashboard.barras', ['filas' => $filasRegla])
+        @endif
     </div>
 
-    <h3 style="{{ $titulo }} margin-top:16px;border-bottom:2px solid #95C11F;padding-bottom:3px;">Técnicos</h3>
-    @php
-        $columnas = ['tecnico' => 'Técnico', 'registros' => 'Registros', 'pct_errores' => '% con errores', 'pct_alertas' => '% con alertas', 'no_ejecutadas' => 'No ejecutadas', 'pct_efectividad' => 'Efectividad'];
-        $celda = 'border:1px solid #D9DCE1;padding:5px 8px;font-size:12px;';
-    @endphp
-    @if (count($tecnicos) === 0)
-        <p style="font-size:12px;color:#5B6573;">Sin técnicos para estos filtros.</p>
-    @else
-        <table data-test="tabla-tecnicos" style="width:100%;border-collapse:collapse;margin-top:6px;">
-            <thead>
-                <tr>
-                    @foreach ($columnas as $clave => $nombre)
-                        <th @if ($ordenable) wire:click="ordenarTecnicos('{{ $clave }}')" @endif style="{{ $celda }}background:#17222E;color:#FFFFFF;text-align:{{ $clave === 'tecnico' ? 'left' : 'center' }};{{ $ordenable ? 'cursor:pointer;' : '' }}">
-                            {{ $nombre }}@if ($ordenable && ($orden ?? null) === $clave) {{ ($direccion ?? 'desc') === 'asc' ? '▲' : '▼' }}@endif
-                        </th>
-                    @endforeach
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($tecnicos as $fila)
-                    <tr>
-                        <td style="{{ $celda }}">{{ $fila['tecnico'] }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['registros']) }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_errores']) }} % ({{ $entero($fila['con_errores']) }})</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_alertas']) }} % ({{ $entero($fila['con_alertas']) }})</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_ejecutadas']) }}</td>
-                        <td data-test="efectividad" style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_efectividad']) }} % ({{ $entero($fila['ejecutadas']) }})</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
-
-    {{-- El título y su tabla van juntos: en el PDF el título no debe quedar solo al final de una página. --}}
-    <div style="page-break-inside:avoid;">
-    <h3 style="{{ $titulo }} margin-top:16px;border-bottom:2px solid #95C11F;padding-bottom:3px;">Hallazgos por regla</h3>
-    @if (count($d['reglas']) === 0)
-        <p style="font-size:12px;color:#5B6573;">Ningún registro tiene hallazgos con estos filtros.</p>
-    @else
-        <table data-test="tabla-reglas" style="width:100%;border-collapse:collapse;margin-top:6px;">
-            <thead>
-                <tr>
-                    @foreach (['Regla', 'Errores', 'Alertas', 'Total'] as $i => $nombre)
-                        <th style="{{ $celda }}background:#17222E;color:#FFFFFF;text-align:{{ $i === 0 ? 'left' : 'center' }};">{{ $nombre }}</th>
-                    @endforeach
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($d['reglas'] as $regla)
-                    <tr>
-                        <td style="{{ $celda }}">{{ $regla['nombre'] }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $entero($regla['errores']) }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $entero($regla['alertas']) }}</td>
-                        <td style="{{ $celda }}text-align:center;font-weight:bold;">{{ $entero($regla['total']) }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
-    </div>
+    @unless ($enPdf)
+        </details>
+    @endunless
 </div>
+
+@unless ($enPdf)
+    <style>
+        @media (max-width: 900px) { .da-col { display: block !important; width: 100% !important; margin-bottom: 10px; } .da-sep { display: none !important; } }
+    </style>
+@endunless

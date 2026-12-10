@@ -1,14 +1,19 @@
 <?php
 
 use App\Enums\ConclusionAuditoria;
+use App\Enums\EstadoOrden;
 use App\Enums\EstadoSurveyRegistro;
+use App\Enums\TipoServicio;
 use App\Exports\SurveyAuditoria\FiltrosSurveyExportacion;
 use App\Livewire\Coordinador\SurveyAuditoria\DashboardAuditoria;
 use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
 use App\Models\AjusteModulos;
 use App\Models\Company;
 use App\Models\DecisionAuditoria;
+use App\Models\OrdenJob;
+use App\Models\reportes;
 use App\Models\SurveyRegistro;
+use App\Models\ubicacion;
 use App\Models\User;
 use App\Services\survey123\EstadisticasAuditoria;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -111,6 +116,27 @@ function dashAudSembrar(User $usuario): array
     return compact('r1', 'r2', 'r3', 'r4', 'r5');
 }
 
+/** Orden de auditoría de campo del registro; si hay comparación, también el reporte del auditor con ese resultado. */
+function dashAudVisita(SurveyRegistro $registro, EstadoOrden $estado, string $resultado = 'pendiente', ?string $comparacion = null): OrdenJob
+{
+    $orden = OrdenJob::factory()->create([
+        'company_id' => $registro->company_id, 'tipo_servicio' => TipoServicio::AuditoriaCampo,
+        'tipo_auditoria_campo' => 'visita_calidad_suspensiones', 'survey_registro_id' => $registro->id,
+        'estado' => $estado->value, 'resultado' => $resultado,
+    ]);
+
+    if ($comparacion !== null) {
+        $reporte = reportes::create([
+            'orden_job_id' => $orden->id, 'numero_orden' => $orden->numero_orden,
+            'ubicacions_id' => ubicacion::create(['latitud' => '10.4074', 'longitud' => '-75.488048'])->id,
+            'datos_servicio' => ['suspension_ejecutada' => true],
+        ]);
+        $reporte->forceFill(['resultado_comparacion' => $comparacion])->saveQuietly();
+    }
+
+    return $orden;
+}
+
 function dashAudTablero(User $usuario)
 {
     return Livewire::actingAs($usuario)->test(DashboardAuditoria::class);
@@ -190,10 +216,55 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
 
         return true;
     })
-        ->assertSee('Registros por día')->assertSee('Hallazgos más frecuentes por regla')->assertSee('Motivos de no ejecución')
+        ->assertSee('Registros por día')->assertSee('Hallazgos por regla')->assertSee('Motivos de no ejecución')
         ->assertSeeInOrder(['Con errores', '50,0 %'])->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
         ->assertDontSee('No hay registros con estos filtros')
         ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)']);
+});
+
+test('muestra las visitas de campo con su resultado preliminar y su comparación', function () {
+    $coordinador = dashAudUsuario();
+    $registros = dashAudSembrar($coordinador);
+
+    dashAudVisita($registros['r1'], EstadoOrden::Asignada);
+    dashAudVisita($registros['r2'], EstadoOrden::Completada, 'negativo', 'no_conforme');
+    dashAudVisita($registros['r4'], EstadoOrden::Completada, 'positivo', 'conforme');
+    dashAudVisita($registros['r5'], EstadoOrden::Completada, 'positivo', 'no_conforme');
+
+    dashAudTablero($coordinador)->assertViewHas('datos', function (array $d): bool {
+        expect($d['campo']['ordenes'])->toBe(3)
+            ->and($d['campo']['visitadas'])->toBe(2)
+            ->and($d['campo']['preliminar'])->toBe(['positivo' => 1, 'negativo' => 1, 'pendiente' => 1])
+            ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1]);
+
+        $tecnicos = collect($d['tecnicos'])->keyBy('tecnico');
+        expect($tecnicos['Ana Gómez'])->toMatchArray(['visitas_campo' => 1, 'no_conformes' => 1])
+            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['visitas_campo' => 1, 'no_conformes' => 0]);
+
+        return true;
+    })
+        ->assertSeeHtml('data-test="tabla-visitas"')
+        ->assertSeeInOrder(['Se enviaron', '3', 'a auditoría de campo, se visitaron', '2', '1', 'no coinciden'])
+        ->assertSeeInOrder(['Visitas de campo', 'Negativo', 'No conforme']);
+});
+
+test('las tablas de técnicos y de visitas se paginan de diez en diez', function () {
+    $coordinador = dashAudUsuario();
+
+    foreach (range(1, 12) as $i) {
+        $registro = dashAudRegistro($coordinador->company, ['tecnico' => sprintf('Técnico %02d', $i), 'fecha_registro' => Carbon::parse('2026-11-10 12:00:00', 'America/Bogota')]);
+        dashAudVisita($registro, EstadoOrden::Asignada);
+    }
+
+    $tablero = dashAudTablero($coordinador)->call('ordenarTecnicos', 'tecnico')->call('ordenarTecnicos', 'tecnico')
+        ->assertViewHas('tecnicos', fn ($pagina) => $pagina->total() === 12 && $pagina->count() === 10)
+        ->assertViewHas('visitas', fn ($pagina) => $pagina->total() === 12 && $pagina->count() === 10)
+        ->assertViewHas('tecnicos', fn ($pagina) => $pagina->last()['tecnico'] === 'Técnico 10');
+
+    $tablero->call('setPage', 2, 'tecnicos')
+        ->assertViewHas('tecnicos', fn ($pagina) => $pagina->count() === 2 && $pagina->first()['tecnico'] === 'Técnico 11');
+
+    $tablero->set('categoria', 'residencial')->assertViewHas('tecnicos', fn ($pagina) => $pagina->currentPage() === 1);
 });
 
 test('no cuenta los registros de otra empresa', function () {
@@ -290,15 +361,15 @@ test('la tabla de técnicos se ordena por la columna elegida', function () {
     $coordinador = dashAudUsuario();
     dashAudSembrar($coordinador);
 
-    $nombres = fn (array $tecnicos): array => array_column($tecnicos, 'tecnico');
+    $nombres = fn ($tecnicos): array => array_column($tecnicos->items(), 'tecnico');
 
     dashAudTablero($coordinador)
-        ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
-        ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
-        ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
-        ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
-        ->call('ordenarTecnicos', 'pct_efectividad')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
-        ->call('ordenarTecnicos', 'pct_efectividad')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
+        ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn ($t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
+        ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn ($t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
+        ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn ($t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
+        ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn ($t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
+        ->call('ordenarTecnicos', 'pct_efectividad')->assertViewHas('tecnicos', fn ($t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
+        ->call('ordenarTecnicos', 'pct_efectividad')->assertViewHas('tecnicos', fn ($t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
         ->call('ordenarTecnicos', 'columna_falsa')->assertSet('ordenTecnicos', 'pct_efectividad');
 });
 
@@ -366,9 +437,10 @@ test('la vista del PDF lista los filtros, los indicadores, los gráficos y las t
     ])->render();
 
     expect($html)->toContain('Filtros aplicados')->toContain('Estado: Pendiente por asignar')->toContain('Fecha de registro: del 17/10/2026 al 15/11/2026')
-        ->toContain('Resultado de las reglas de auditoría')->toContain('Registros por día')->toContain('Decisión de auditoría')
-        ->toContain('Hallazgos más frecuentes por regla')->toContain('data-test="tabla-tecnicos"')->toContain('data-test="tabla-reglas"')
-        ->not->toContain('wire:click');
+        ->toContain('Resumen')->toContain('Recorrido del proceso')->toContain('Resultados de campo')
+        ->toContain('Resultado de las reglas de auditoría')->toContain('Registros por día')->toContain('Decisiones de auditoría')
+        ->toContain('Hallazgos por regla')->toContain('data-test="tabla-tecnicos"')->toContain('data-test="tabla-reglas"')
+        ->not->toContain('wire:click')->not->toContain('<details');
 });
 
 test('el enlace Exportar PDF de la pantalla lleva los filtros activos', function () {
