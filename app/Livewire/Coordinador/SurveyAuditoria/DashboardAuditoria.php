@@ -9,10 +9,15 @@ use App\Models\SurveyRegistro;
 use App\Services\survey123\EstadisticasAuditoria;
 use App\Services\TenantService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
 #[Title('Dashboard de Auditoría de Suspensiones')]
@@ -21,6 +26,11 @@ use Livewire\Component;
  */
 class DashboardAuditoria extends Component
 {
+    use WithPagination;
+
+    /** Filas por página de las tablas de técnicos. */
+    public const FILAS_POR_PAGINA = 10;
+
     public string $desde = '';
 
     public string $hasta = '';
@@ -44,6 +54,10 @@ class DashboardAuditoria extends Component
 
     public bool $conAlertas = false;
 
+    /** Pestaña visible: 'escritorio' o 'campo'. */
+    #[Url(as: 'pestana')]
+    public string $pestana = 'escritorio';
+
     public string $ordenTecnicos = 'registros';
 
     public string $direccionTecnicos = 'desc';
@@ -61,11 +75,24 @@ class DashboardAuditoria extends Component
         $this->restablecer();
     }
 
+    /** Al cambiar un filtro o la pestaña, las tablas vuelven a la primera página. */
+    public function updated(string $propiedad): void
+    {
+        if ($propiedad === 'pestana' && ! in_array($this->pestana, ['escritorio', 'campo'], true)) {
+            $this->pestana = 'escritorio';
+        }
+
+        $this->resetPage('tecnicos');
+        $this->resetPage('tecnicosCampo');
+    }
+
     public function ordenarTecnicos(string $columna): void
     {
         if (! in_array($columna, ['tecnico', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad'], true)) {
             return;
         }
+
+        $this->resetPage('tecnicos');
 
         $this->direccionTecnicos = $this->ordenTecnicos === $columna && $this->direccionTecnicos === 'desc' ? 'asc' : 'desc';
         $this->ordenTecnicos = $columna;
@@ -81,17 +108,35 @@ class DashboardAuditoria extends Component
 
         $tecnicos = collect($datos['tecnicos'])
             ->sortBy($this->ordenTecnicos, SORT_NATURAL | SORT_FLAG_CASE, $this->direccionTecnicos === 'desc')
-            ->values()->all();
+            ->values();
 
         return view('livewire.coordinador.survey-auditoria.dashboard-auditoria', [
             'datos' => $datos,
-            'tecnicos' => $tecnicos,
+            'tecnicos' => $this->paginar($tecnicos, 'tecnicos'),
+            'tecnicosCampo' => $this->paginar(collect($datos['tecnicos'])->where('visitas_campo', '>', 0)->sortByDesc('visitas_campo')->values(), 'tecnicosCampo'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
             'listaDeCategorias' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('categoria')->distinct()->orderBy('categoria')->pluck('categoria'),
             'opcionesDeDecision' => FiltrosSurveyExportacion::DECISIONES_ESPECIALES + ConclusionAuditoria::opciones(),
             'opcionesDeEstado' => collect(EstadoSurveyRegistro::cases())->mapWithKeys(fn (EstadoSurveyRegistro $e) => [$e->value => $e->label()])->all(),
         ]);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $filas
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function paginar(Collection $filas, string $nombre): LengthAwarePaginator
+    {
+        $pagina = max(1, min($this->getPage($nombre), (int) ceil(max(1, $filas->count()) / self::FILAS_POR_PAGINA)));
+
+        return new LengthAwarePaginator(
+            $filas->forPage($pagina, self::FILAS_POR_PAGINA)->values(),
+            $filas->count(),
+            self::FILAS_POR_PAGINA,
+            $pagina,
+            ['path' => Paginator::resolveCurrentPath(), 'pageName' => $nombre],
+        );
     }
 
     /** @return array<string, string|bool> */

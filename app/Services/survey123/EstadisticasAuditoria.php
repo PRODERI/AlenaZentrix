@@ -3,14 +3,18 @@
 namespace App\Services\survey123;
 
 use App\Enums\ConclusionAuditoria;
+use App\Enums\EstadoOrden;
 use App\Enums\EstadoSurveyRegistro;
+use App\Enums\ResultadoComparacion;
 use App\Exports\SurveyAuditoria\FiltrosSurveyExportacion;
 use App\Exports\SurveyAuditoria\HojaResumenExport;
 use App\Exports\SurveyAuditoria\HojaVisitasExport;
 use App\Models\AjusteAuditoria;
+use App\Models\OrdenJob;
 use App\Models\RevisionFotosIA;
 use App\Models\SurveyRegistro;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 /**
  * Cifras del dashboard de la auditoría de suspensiones, calculadas con consultas agregadas
@@ -86,8 +90,79 @@ class EstadisticasAuditoria
             'por_metodo' => $this->conteo($plano(), 'metodo_suspension'),
             'motivos' => $this->conteo($plano()->where('suspension_ejecutada', false), 'motivo_no_ejecucion'),
             'reglas' => $this->reglas($base()),
-            'tecnicos' => $this->tecnicos($plano()),
+            'tecnicos' => $this->conVisitasPorTecnico($this->tecnicos($plano()), $campo = $this->campo($base())),
+            'campo' => $campo,
         ];
+    }
+
+    /**
+     * Órdenes de auditoría de campo creadas desde los registros filtrados, con el resultado preliminar
+     * de la orden y la comparación del último reporte del auditor.
+     *
+     * @param  Builder<SurveyRegistro>  $registros
+     * @return array{ordenes: int, visitadas: int, por_estado: array<string, int>, preliminar: array<string, int>, comparacion: array<string, int>, visitas: array<int, array<string, mixed>>}
+     */
+    private function campo(Builder $registros): array
+    {
+        $ids = $registros->select('survey_registros.id');
+        $ultimoReporte = fn (string $columna): string => "(select r.{$columna} from reportes r where r.orden_job_id = orden_jobs.id order by r.created_at desc, r.id desc limit 1)";
+
+        $visitas = OrdenJob::query()->withoutGlobalScopes()->toBase()
+            ->join('survey_registros', 'survey_registros.id', '=', 'orden_jobs.survey_registro_id')
+            ->leftJoin('personals', 'personals.id', '=', 'orden_jobs.personals_id')
+            ->whereIn('orden_jobs.survey_registro_id', $ids)
+            ->selectRaw("orden_jobs.numero_orden, orden_jobs.estado, orden_jobs.resultado, orden_jobs.created_at,
+                survey_registros.contrato, survey_registros.tecnico, personals.nombres, personals.apellidos,
+                {$ultimoReporte('resultado_comparacion')} as comparacion, {$ultimoReporte('created_at')} as visitado_en")
+            ->orderByDesc('orden_jobs.created_at')->orderByDesc('orden_jobs.id')
+            ->get()
+            ->map(fn ($fila): array => [
+                'orden' => (string) $fila->numero_orden,
+                'contrato' => (string) $fila->contrato,
+                'tecnico' => $fila->tecnico ?: '(sin técnico)',
+                'auditor' => trim($fila->nombres.' '.$fila->apellidos) ?: 'Sin asignar',
+                'estado' => (string) $fila->estado,
+                'preliminar' => in_array($fila->resultado, ['positivo', 'negativo'], true) ? $fila->resultado : 'pendiente',
+                'comparacion' => ResultadoComparacion::tryFrom((string) $fila->comparacion)?->value ?? 'sin_resultado',
+                'visitado_en' => $fila->visitado_en ? Carbon::parse($fila->visitado_en)->format('d/m/Y') : null,
+            ]);
+
+        $contar = fn (string $campo, array $claves): array => collect($claves)->mapWithKeys(fn (string $clave) => [$clave => $visitas->where($campo, $clave)->count()])->all();
+
+        return [
+            'ordenes' => $visitas->count(),
+            'visitadas' => $visitas->whereNotNull('visitado_en')->count(),
+            'por_estado' => $contar('estado', array_column(EstadoOrden::cases(), 'value')),
+            'preliminar' => $contar('preliminar', ['positivo', 'negativo', 'pendiente']),
+            'comparacion' => $contar('comparacion', [...array_column(ResultadoComparacion::cases(), 'value'), 'sin_resultado']),
+            'visitas' => $visitas->all(),
+        ];
+    }
+
+    /**
+     * Agrega a cada técnico cuántas de sus suspensiones se visitaron en campo y cómo salió la comparación.
+     *
+     * @param  array<int, array<string, mixed>>  $tecnicos
+     * @param  array{visitas: array<int, array<string, mixed>>}  $campo
+     * @return array<int, array<string, mixed>>
+     */
+    private function conVisitasPorTecnico(array $tecnicos, array $campo): array
+    {
+        $porTecnico = collect($campo['visitas'])->whereNotNull('visitado_en')->groupBy('tecnico');
+
+        return array_map(function (array $fila) use ($porTecnico): array {
+            $visitas = $porTecnico->get($fila['tecnico'], collect());
+            $contar = fn (ResultadoComparacion $resultado): int => $visitas->where('comparacion', $resultado->value)->count();
+            $noConformes = $contar(ResultadoComparacion::NoConforme);
+
+            return $fila + [
+                'visitas_campo' => $visitas->count(),
+                'conformes' => $contar(ResultadoComparacion::Conforme),
+                'no_conformes' => $noConformes,
+                'no_verificables' => $contar(ResultadoComparacion::NoVerificable),
+                'pct_no_conformes' => $visitas->isEmpty() ? 0.0 : round($noConformes * 100 / $visitas->count(), 1),
+            ];
+        }, $tecnicos);
     }
 
     /**
