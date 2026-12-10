@@ -1,10 +1,9 @@
 {{-- Dashboard en pirámide invertida: primero el resumen, luego el recorrido del proceso, los resultados de campo,
      el ranking de técnicos y al final el detalle técnico. Se usa tal cual en la pantalla y en el PDF (solo tablas y estilos en línea).
-     $datos: arreglo de EstadisticasAuditoria; $tecnicos y $visitas: filas (paginadas en pantalla); $ordenable: true solo en la pantalla. --}}
+     $datos: arreglo de EstadisticasAuditoria; $tecnicos: filas (paginadas en pantalla); $ordenable: true solo en la pantalla. --}}
 @php
     $ordenable = $ordenable ?? false;
     $enPdf = ! empty($pdf);
-    $visitas = $visitas ?? $datos['campo']['visitas'];
     $paginado = fn ($filas): bool => $filas instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $filas->hasPages();
     $entero = fn (int $n): string => number_format($n, 0, ',', '.');
     $decimal = fn (float $n): string => number_format($n, 1, ',', '.');
@@ -36,6 +35,15 @@
 
     $preliminares = ['positivo' => ['Positivo', '#3F7D20'], 'negativo' => ['Negativo', '#E30613'], 'pendiente' => ['Sin resultado aún', '#9AA3AF']];
     $comparaciones = ['conforme' => ['Conforme', '#3F7D20'], 'no_conforme' => ['No conforme', '#E30613'], 'no_verificable' => ['No verificable', '#B7791F'], 'sin_resultado' => ['Sin comparar', '#9AA3AF']];
+    $estadosDeCampo = [
+        'pendiente' => ['Por asignar', '#9AA3AF'],
+        'asignada' => ['Asignadas', '#5B6573'],
+        'en_progreso' => ['En progreso', '#FBBE12'],
+        'en_revision' => ['En revisión', '#2B8A6E'],
+        'completada' => ['Completadas', '#3F7D20'],
+        'rechazada' => ['Rechazadas', '#E30613'],
+        'cancelada' => ['Canceladas', '#D9DCE1'],
+    ];
     $filasPreliminar = collect($preliminares)->map(fn ($p, $k) => ['etiqueta' => $p[0], 'valor' => $c['preliminar'][$k], 'color' => $p[1]])->values()->all();
     $filasComparacion = collect($comparaciones)->map(fn ($p, $k) => ['etiqueta' => $p[0], 'valor' => $c['comparacion'][$k], 'color' => $p[1]])->values()->all();
 
@@ -119,37 +127,33 @@
         </tr>
     </table>
 
-    <h4 style="{{ $titulo }} margin-top:12px;">Visitas de campo</h4>
-    @if (count($visitas) === 0)
-        <p style="font-size:12px;color:#5B6573;">No hay visitas de campo para estos filtros.</p>
-    @else
-        <table data-test="tabla-visitas" style="width:100%;border-collapse:collapse;margin-top:6px;">
-            <thead>
+    <div data-test="avance-campo" style="{{ $caja }}margin-top:10px;">
+        <h4 style="{{ $titulo }}">Avance del trabajo de campo</h4>
+        @if ($c['ordenes'] === 0)
+            <p style="margin:0;font-size:12px;color:#5B6573;">No hay órdenes de campo para estos filtros.</p>
+        @else
+            <p style="margin:0 0 6px 0;font-size:12px;">
+                <strong>{{ $decimal($pct($c['por_estado']['completada'], $c['ordenes'])) }} %</strong> terminadas
+                ({{ $entero($c['por_estado']['completada']) }} de {{ $entero($c['ordenes']) }} órdenes de campo).
+            </p>
+            <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
                 <tr>
-                    @foreach (['Orden', 'Contrato', 'Técnico', 'Auditor', 'Estado', 'Visitada', 'Resultado preliminar', 'Comparación'] as $nombre)
-                        <th style="{{ $encabezado }}">{{ $nombre }}</th>
+                    @foreach ($estadosDeCampo as $clave => [$nombre, $color])
+                        @if ($c['por_estado'][$clave] > 0)
+                            <td title="{{ $nombre }}: {{ $c['por_estado'][$clave] }}" style="width:{{ $pct($c['por_estado'][$clave], $c['ordenes']) }}%;height:18px;padding:0;background:{{ $color }};"></td>
+                        @endif
                     @endforeach
                 </tr>
-            </thead>
-            <tbody>
-                @foreach ($visitas as $visita)
-                    <tr>
-                        <td style="{{ $celda }}">{{ $visita['orden'] }}</td>
-                        <td style="{{ $celda }}">{{ $visita['contrato'] }}</td>
-                        <td style="{{ $celda }}">{{ $visita['tecnico'] }}</td>
-                        <td style="{{ $celda }}">{{ $visita['auditor'] }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $visita['estado'] }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $visita['visitado_en'] ?? '—' }}</td>
-                        <td style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $preliminares[$visita['preliminar']][1] }};">{{ $preliminares[$visita['preliminar']][0] }}</td>
-                        <td style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $comparaciones[$visita['comparacion']][1] }};">{{ $comparaciones[$visita['comparacion']][0] }}</td>
-                    </tr>
+            </table>
+            <p style="margin:6px 0 0 0;font-size:11px;color:#5B6573;">
+                @foreach ($estadosDeCampo as $clave => [$nombre, $color])
+                    @if ($c['por_estado'][$clave] > 0)
+                        <span style="white-space:nowrap;margin-right:12px;"><span style="color:{{ $color }};">&#9632;</span> {{ $nombre }}: <strong style="color:#17222E;">{{ $entero($c['por_estado'][$clave]) }}</strong></span>
+                    @endif
                 @endforeach
-            </tbody>
-        </table>
-        @if ($paginado($visitas))
-            <div style="margin-top:8px;">{{ $visitas->links(data: ['scrollTo' => false]) }}</div>
+            </p>
         @endif
-    @endif
+    </div>
 
     {{-- 4. Técnicos --}}
     <h3 style="{{ $seccion }}">Técnicos</h3>

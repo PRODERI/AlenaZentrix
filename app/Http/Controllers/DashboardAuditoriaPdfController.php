@@ -31,7 +31,6 @@ class DashboardAuditoriaPdfController extends Controller
         $pdf = Pdf::loadView('pdf.dashboard-auditoria', [
             'datos' => $datos,
             'tecnicos' => $datos['tecnicos'],
-            'visitas' => $datos['campo']['visitas'],
             'filtros' => $filtros->descripcion(),
             'empresa' => $request->user()->company?->nombre,
             'generadoPor' => $request->user()->fullName(),

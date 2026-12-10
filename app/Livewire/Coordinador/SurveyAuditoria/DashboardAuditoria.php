@@ -27,7 +27,7 @@ class DashboardAuditoria extends Component
 {
     use WithPagination;
 
-    /** Filas por página de las tablas de técnicos y de visitas de campo. */
+    /** Filas por página de la tabla de técnicos. */
     public const FILAS_POR_PAGINA = 10;
 
     public string $desde = '';
@@ -70,11 +70,10 @@ class DashboardAuditoria extends Component
         $this->restablecer();
     }
 
-    /** Al cambiar cualquier filtro las tablas vuelven a la primera página. */
+    /** Al cambiar cualquier filtro la tabla de técnicos vuelve a la primera página. */
     public function updated(string $propiedad): void
     {
         $this->resetPage('tecnicos');
-        $this->resetPage('visitas');
     }
 
     public function ordenarTecnicos(string $columna): void
@@ -104,7 +103,6 @@ class DashboardAuditoria extends Component
         return view('livewire.coordinador.survey-auditoria.dashboard-auditoria', [
             'datos' => $datos,
             'tecnicos' => $this->paginar($tecnicos, 'tecnicos'),
-            'visitas' => $this->paginar(collect($datos['campo']['visitas']), 'visitas'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
             'listaDeCategorias' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('categoria')->distinct()->orderBy('categoria')->pluck('categoria'),

@@ -234,6 +234,7 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
     dashAudTablero($coordinador)->assertViewHas('datos', function (array $d): bool {
         expect($d['campo']['ordenes'])->toBe(3)
             ->and($d['campo']['visitadas'])->toBe(2)
+            ->and(array_filter($d['campo']['por_estado']))->toBe(['asignada' => 1, 'completada' => 2])
             ->and($d['campo']['preliminar'])->toBe(['positivo' => 1, 'negativo' => 1, 'pendiente' => 1])
             ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1]);
 
@@ -243,12 +244,12 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
 
         return true;
     })
-        ->assertSeeHtml('data-test="tabla-visitas"')
+        ->assertSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-visitas"')
         ->assertSeeInOrder(['Se enviaron', '3', 'a auditoría de campo, se visitaron', '2', '1', 'no coinciden'])
-        ->assertSeeInOrder(['Visitas de campo', 'Negativo', 'No conforme']);
+        ->assertSeeInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2']);
 });
 
-test('las tablas de técnicos y de visitas se paginan de diez en diez', function () {
+test('la tabla de técnicos se pagina de diez en diez', function () {
     $coordinador = dashAudUsuario();
 
     foreach (range(1, 12) as $i) {
@@ -258,7 +259,6 @@ test('las tablas de técnicos y de visitas se paginan de diez en diez', function
 
     $tablero = dashAudTablero($coordinador)->call('ordenarTecnicos', 'tecnico')->call('ordenarTecnicos', 'tecnico')
         ->assertViewHas('tecnicos', fn ($pagina) => $pagina->total() === 12 && $pagina->count() === 10)
-        ->assertViewHas('visitas', fn ($pagina) => $pagina->total() === 12 && $pagina->count() === 10)
         ->assertViewHas('tecnicos', fn ($pagina) => $pagina->last()['tecnico'] === 'Técnico 10');
 
     $tablero->call('setPage', 2, 'tecnicos')

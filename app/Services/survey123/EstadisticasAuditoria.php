@@ -100,7 +100,7 @@ class EstadisticasAuditoria
      * de la orden y la comparación del último reporte del auditor.
      *
      * @param  Builder<SurveyRegistro>  $registros
-     * @return array{ordenes: int, visitadas: int, preliminar: array<string, int>, comparacion: array<string, int>, visitas: array<int, array<string, mixed>>}
+     * @return array{ordenes: int, visitadas: int, por_estado: array<string, int>, preliminar: array<string, int>, comparacion: array<string, int>, visitas: array<int, array<string, mixed>>}
      */
     private function campo(Builder $registros): array
     {
@@ -121,7 +121,7 @@ class EstadisticasAuditoria
                 'contrato' => (string) $fila->contrato,
                 'tecnico' => $fila->tecnico ?: '(sin técnico)',
                 'auditor' => trim($fila->nombres.' '.$fila->apellidos) ?: 'Sin asignar',
-                'estado' => EstadoOrden::tryFrom((string) $fila->estado)?->label() ?? (string) $fila->estado,
+                'estado' => (string) $fila->estado,
                 'preliminar' => in_array($fila->resultado, ['positivo', 'negativo'], true) ? $fila->resultado : 'pendiente',
                 'comparacion' => ResultadoComparacion::tryFrom((string) $fila->comparacion)?->value ?? 'sin_resultado',
                 'visitado_en' => $fila->visitado_en ? Carbon::parse($fila->visitado_en)->format('d/m/Y') : null,
@@ -132,6 +132,7 @@ class EstadisticasAuditoria
         return [
             'ordenes' => $visitas->count(),
             'visitadas' => $visitas->whereNotNull('visitado_en')->count(),
+            'por_estado' => $contar('estado', array_column(EstadoOrden::cases(), 'value')),
             'preliminar' => $contar('preliminar', ['positivo', 'negativo', 'pendiente']),
             'comparacion' => $contar('comparacion', [...array_column(ResultadoComparacion::cases(), 'value'), 'sin_resultado']),
             'visitas' => $visitas->all(),
