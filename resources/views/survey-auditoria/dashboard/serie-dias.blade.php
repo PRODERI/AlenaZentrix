@@ -3,6 +3,9 @@
     $mayorDia = max(1, ...array_map(fn ($d) => (int) $d['total'], $serie ?: [['total' => 1]]));
     $cantidadDias = count($serie);
     $formato = fn (string $f): string => \Illuminate\Support\Carbon::parse($f)->format('d/m');
+    /** Con muchos días las cifras no caben encima de las columnas: quedan solo en el texto emergente. */
+    $conCifras = $cantidadDias <= 62;
+    $tamanoCifra = $cantidadDias > 31 ? 8 : 10;
 @endphp
 @if ($cantidadDias === 0)
     <p style="margin:0;padding:10px 0;font-size:12px;color:#5B6573;">Sin datos para estos filtros.</p>
@@ -10,7 +13,10 @@
     <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
         <tr>
             @foreach ($serie as $dia)
-                <td title="{{ $formato($dia['fecha']) }}: {{ $dia['total'] }}" style="height:110px;padding:0 1px;vertical-align:bottom;">
+                <td title="{{ $formato($dia['fecha']) }}: {{ $dia['total'] }}" style="height:124px;padding:0 1px;vertical-align:bottom;">
+                    @if ($conCifras && $dia['total'] > 0)
+                        <div data-test="cifra-dia" style="font-size:{{ $tamanoCifra }}px;line-height:1.2;font-weight:bold;color:#17222E;text-align:center;white-space:nowrap;">{{ $dia['total'] }}</div>
+                    @endif
                     <div style="height:{{ $dia['total'] > 0 ? max(2, (int) round($dia['total'] * 104 / $mayorDia)) : 1 }}px;background:{{ $dia['total'] > 0 ? '#95C11F' : '#D9DCE1' }};"></div>
                 </td>
             @endforeach
