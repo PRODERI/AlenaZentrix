@@ -235,7 +235,7 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
     dashAudVisita($registros['r4'], EstadoOrden::Completada, 'positivo', 'conforme');
     dashAudVisita($registros['r5'], EstadoOrden::Completada, 'positivo', 'no_conforme');
 
-    dashAudTablero($coordinador)->assertViewHas('datos', function (array $d): bool {
+    dashAudTablero($coordinador)->set('pestana', 'campo')->assertViewHas('datos', function (array $d): bool {
         expect($d['campo']['ordenes'])->toBe(3)
             ->and($d['campo']['visitadas'])->toBe(2)
             ->and(array_filter($d['campo']['por_estado']))->toBe(['asignada' => 1, 'completada' => 2])
@@ -243,14 +243,32 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
             ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1]);
 
         $tecnicos = collect($d['tecnicos'])->keyBy('tecnico');
-        expect($tecnicos['Ana Gómez'])->toMatchArray(['visitas_campo' => 1, 'no_conformes' => 1])
-            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['visitas_campo' => 1, 'no_conformes' => 0]);
+        expect($tecnicos['Ana Gómez'])->toMatchArray(['visitas_campo' => 1, 'conformes' => 0, 'no_conformes' => 1, 'no_verificables' => 0, 'pct_no_conformes' => 100.0])
+            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['visitas_campo' => 1, 'conformes' => 1, 'no_conformes' => 0, 'pct_no_conformes' => 0.0]);
 
         return true;
     })
         ->assertSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-visitas"')
-        ->assertSeeInOrder(['Se enviaron', '3', 'a auditoría de campo, se visitaron', '2', '1', 'no coinciden'])
-        ->assertSeeInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2']);
+        ->assertSeeHtmlInOrder(['Se enviaron', '3', 'a auditoría de campo, se visitaron', '2', '1', 'no coinciden'])
+        ->assertSeeHtmlInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2'])
+        ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Ana Gómez', '100,0 %', 'Luis Quiroga', '0,0 %']);
+});
+
+test('las pestañas separan la auditoría en escritorio de la de campo', function () {
+    $coordinador = dashAudUsuario();
+    dashAudSembrar($coordinador);
+
+    dashAudTablero($coordinador)
+        ->assertSet('pestana', 'escritorio')
+        ->assertSee('Resumen')->assertSee('Revisión en escritorio')->assertSeeHtml('data-test="tabla-tecnicos"')
+        ->assertDontSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-tecnicos-campo"')
+        ->set('pestana', 'campo')
+        ->assertSee('Resumen')->assertSeeHtml('data-test="avance-campo"')->assertSee('Ningún técnico tiene visitas de campo con estos filtros.')
+        ->assertDontSeeHtml('data-test="tabla-tecnicos"')->assertDontSeeHtml('data-test="revision-escritorio"')
+        ->set('pestana', 'cualquiera')->assertSet('pestana', 'escritorio');
+
+    Livewire::withQueryParams(['pestana' => 'campo'])->actingAs($coordinador)->test(DashboardAuditoria::class)
+        ->assertSet('pestana', 'campo')->assertSeeHtml('data-test="avance-campo"');
 });
 
 test('la tabla de técnicos se pagina de diez en diez', function () {
@@ -441,10 +459,10 @@ test('la vista del PDF lista los filtros, los indicadores, los gráficos y las t
     ])->render();
 
     expect($html)->toContain('Filtros aplicados')->toContain('Estado: Pendiente por asignar')->toContain('Fecha de registro: del 17/10/2026 al 15/11/2026')
-        ->toContain('Resumen')->toContain('Recorrido del proceso')->toContain('Resultados de campo')
+        ->toContain('Resumen')->toContain('Auditoría en escritorio')->toContain('Auditoría de campo')->toContain('Resultados de campo')->toContain('data-test="avance-campo"')
         ->toContain('Resultado de las reglas de auditoría')->toContain('Registros por día')->toContain('Revisión en escritorio')
         ->toContain('Hallazgos por regla')->toContain('data-test="tabla-tecnicos"')->toContain('data-test="tabla-reglas"')
-        ->not->toContain('wire:click')->not->toContain('<details');
+        ->not->toContain('wire:click')->not->toContain('data-test="pestanas"');
 });
 
 test('el enlace Exportar PDF de la pantalla lleva los filtros activos', function () {

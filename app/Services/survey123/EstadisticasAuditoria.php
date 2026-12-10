@@ -140,7 +140,7 @@ class EstadisticasAuditoria
     }
 
     /**
-     * Agrega a cada técnico cuántas de sus suspensiones se visitaron en campo y cuántas salieron no conformes.
+     * Agrega a cada técnico cuántas de sus suspensiones se visitaron en campo y cómo salió la comparación.
      *
      * @param  array<int, array<string, mixed>>  $tecnicos
      * @param  array{visitas: array<int, array<string, mixed>>}  $campo
@@ -150,10 +150,19 @@ class EstadisticasAuditoria
     {
         $porTecnico = collect($campo['visitas'])->whereNotNull('visitado_en')->groupBy('tecnico');
 
-        return array_map(fn (array $fila): array => $fila + [
-            'visitas_campo' => $porTecnico->get($fila['tecnico'])?->count() ?? 0,
-            'no_conformes' => $porTecnico->get($fila['tecnico'])?->where('comparacion', ResultadoComparacion::NoConforme->value)->count() ?? 0,
-        ], $tecnicos);
+        return array_map(function (array $fila) use ($porTecnico): array {
+            $visitas = $porTecnico->get($fila['tecnico'], collect());
+            $contar = fn (ResultadoComparacion $resultado): int => $visitas->where('comparacion', $resultado->value)->count();
+            $noConformes = $contar(ResultadoComparacion::NoConforme);
+
+            return $fila + [
+                'visitas_campo' => $visitas->count(),
+                'conformes' => $contar(ResultadoComparacion::Conforme),
+                'no_conformes' => $noConformes,
+                'no_verificables' => $contar(ResultadoComparacion::NoVerificable),
+                'pct_no_conformes' => $visitas->isEmpty() ? 0.0 : round($noConformes * 100 / $visitas->count(), 1),
+            ];
+        }, $tecnicos);
     }
 
     /**

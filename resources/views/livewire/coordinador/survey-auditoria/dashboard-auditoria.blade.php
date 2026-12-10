@@ -84,6 +84,6 @@
     @endif
 
     <div class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700" style="background:#FFFFFF;">
-        @include('survey-auditoria.dashboard.contenido', ['ordenable' => true, 'orden' => $ordenTecnicos, 'direccion' => $direccionTecnicos])
+        @include('survey-auditoria.dashboard.contenido', ['ordenable' => true, 'orden' => $ordenTecnicos, 'direccion' => $direccionTecnicos, 'pestana' => $pestana])
     </div>
 </div>

@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -27,7 +28,7 @@ class DashboardAuditoria extends Component
 {
     use WithPagination;
 
-    /** Filas por página de la tabla de técnicos. */
+    /** Filas por página de las tablas de técnicos. */
     public const FILAS_POR_PAGINA = 10;
 
     public string $desde = '';
@@ -53,6 +54,10 @@ class DashboardAuditoria extends Component
 
     public bool $conAlertas = false;
 
+    /** Pestaña visible: 'escritorio' o 'campo'. */
+    #[Url(as: 'pestana')]
+    public string $pestana = 'escritorio';
+
     public string $ordenTecnicos = 'registros';
 
     public string $direccionTecnicos = 'desc';
@@ -70,15 +75,20 @@ class DashboardAuditoria extends Component
         $this->restablecer();
     }
 
-    /** Al cambiar cualquier filtro la tabla de técnicos vuelve a la primera página. */
+    /** Al cambiar un filtro o la pestaña, las tablas vuelven a la primera página. */
     public function updated(string $propiedad): void
     {
+        if ($propiedad === 'pestana' && ! in_array($this->pestana, ['escritorio', 'campo'], true)) {
+            $this->pestana = 'escritorio';
+        }
+
         $this->resetPage('tecnicos');
+        $this->resetPage('tecnicosCampo');
     }
 
     public function ordenarTecnicos(string $columna): void
     {
-        if (! in_array($columna, ['tecnico', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad', 'visitas_campo', 'no_conformes'], true)) {
+        if (! in_array($columna, ['tecnico', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad'], true)) {
             return;
         }
 
@@ -103,6 +113,7 @@ class DashboardAuditoria extends Component
         return view('livewire.coordinador.survey-auditoria.dashboard-auditoria', [
             'datos' => $datos,
             'tecnicos' => $this->paginar($tecnicos, 'tecnicos'),
+            'tecnicosCampo' => $this->paginar(collect($datos['tecnicos'])->where('visitas_campo', '>', 0)->sortByDesc('visitas_campo')->values(), 'tecnicosCampo'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
             'listaDeCategorias' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('categoria')->distinct()->orderBy('categoria')->pluck('categoria'),
