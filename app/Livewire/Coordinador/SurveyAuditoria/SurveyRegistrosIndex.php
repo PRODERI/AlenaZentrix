@@ -438,6 +438,16 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
             ->url(fn (): string => route('operaciones.survey-auditoria.dashboard'));
     }
 
+    public function contratistasAction(): Action
+    {
+        return Action::make('contratistas')
+            ->label('Técnicos y contratistas')
+            ->icon('heroicon-o-user-group')
+            ->color('gray')
+            ->visible(fn (): bool => auth()->user()?->can('contratistas.asignar') ?? false)
+            ->url(fn (): string => route('operaciones.survey-auditoria.tecnicos'));
+    }
+
     private function puedeAsignar(): bool
     {
         return auth()->user()?->can('ordenes.crear') ?? false;

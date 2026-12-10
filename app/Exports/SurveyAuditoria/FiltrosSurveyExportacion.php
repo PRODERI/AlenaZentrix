@@ -4,6 +4,7 @@ namespace App\Exports\SurveyAuditoria;
 
 use App\Enums\ConclusionAuditoria;
 use App\Enums\EstadoSurveyRegistro;
+use App\Models\Contratista;
 use App\Models\SurveyRegistro;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -22,6 +23,9 @@ final class FiltrosSurveyExportacion
     ];
 
     /** @var array<string, string> */
+    /** Valor del filtro «Contratista» para los registros sin contratista. */
+    public const SIN_CONTRATISTA = 'sin_contratista';
+
     public const REVISIONES_IA = [
         'sin_revisar' => 'Sin revisar',
         'con_observaciones' => 'Con observaciones',
@@ -46,6 +50,8 @@ final class FiltrosSurveyExportacion
         public readonly ?string $metodo = null,
         public readonly ?bool $ejecutada = null,
         public readonly bool $tecnicoExacto = false,
+        /** Id de la contratista, o SIN_CONTRATISTA para los registros cuyo técnico aún no tiene una. */
+        public readonly ?string $contratista = null,
     ) {}
 
     /**
@@ -79,6 +85,12 @@ final class FiltrosSurveyExportacion
 
         if (filled($this->tecnico)) {
             $lineas[] = "Técnico: {$this->tecnico}";
+        }
+
+        if (filled($this->contratista)) {
+            $lineas[] = 'Contratista: '.($this->contratista === self::SIN_CONTRATISTA
+                ? 'sin contratista'
+                : (Contratista::query()->withoutGlobalScopes()->whereKey($this->contratista)->value('nombre') ?? $this->contratista));
         }
 
         if ($this->decision !== null) {
@@ -141,6 +153,7 @@ final class FiltrosSurveyExportacion
             metodo: $opcion($texto('metodo'), array_keys(SurveyRegistro::METODOS)),
             ejecutada: $ejecutada === null ? null : filter_var($ejecutada, FILTER_VALIDATE_BOOLEAN),
             tecnicoExacto: true,
+            contratista: $texto('contratista'),
         );
     }
 
@@ -167,6 +180,9 @@ final class FiltrosSurveyExportacion
             ->when(filled($this->categoria), fn (Builder $q) => $q->where('survey_registros.categoria', $this->categoria))
             ->when(filled($this->metodo), fn (Builder $q) => $q->where('survey_registros.metodo_suspension', $this->metodo))
             ->when($this->ejecutada !== null, fn (Builder $q) => $q->where('survey_registros.suspension_ejecutada', $this->ejecutada))
+            ->when(filled($this->contratista), fn (Builder $q) => $this->contratista === self::SIN_CONTRATISTA
+                ? $q->whereNull('survey_registros.contratista_id')
+                : $q->where('survey_registros.contratista_id', $this->contratista))
             ->when($this->ids !== null, fn (Builder $q) => $q->whereIn('survey_registros.id', $this->ids));
     }
 

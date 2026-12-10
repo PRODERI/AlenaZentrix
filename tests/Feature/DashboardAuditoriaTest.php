@@ -9,6 +9,7 @@ use App\Livewire\Coordinador\SurveyAuditoria\DashboardAuditoria;
 use App\Livewire\Coordinador\SurveyAuditoria\SurveyRegistrosIndex;
 use App\Models\AjusteModulos;
 use App\Models\Company;
+use App\Models\Contratista;
 use App\Models\DecisionAuditoria;
 use App\Models\OrdenJob;
 use App\Models\OrigenInformacion;
@@ -19,6 +20,7 @@ use App\Models\SurveyRegistro;
 use App\Models\ubicacion;
 use App\Models\User;
 use App\Services\coordinador\AsignarAuditoriaSurveyService;
+use App\Services\survey123\CatalogoDeTecnicos;
 use App\Services\survey123\EstadisticasAuditoria;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\PermissionsSeeder;
@@ -277,7 +279,7 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
             'Pendientes por visitar', '1', '33,3 %', 'No coinciden con lo reportado', '1', '50,0 %'])
         ->assertSeeHtmlInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2'])
         ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Efectividad = órdenes visitadas ÷ asignadas', 'Marta Ríos', '2', '2', '100,0 %', 'Pedro Díaz', '1', '0', '0,0 %'])
-        ->assertDontSeeHtml('% no conformes')->assertDontSeeHtml('No verificables</th>');
+        ->assertDontSeeHtml('No verificables</th>');
 });
 
 test('las pestañas separan la auditoría en escritorio de la de campo', function () {
@@ -568,4 +570,92 @@ test('la gráfica de registros por día muestra la cifra encima de cada columna 
     $serieLarga = collect(range(0, 69))->map(fn (int $i): array => ['fecha' => Carbon::parse('2026-09-01')->addDays($i)->format('Y-m-d'), 'total' => 3])->all();
 
     expect(view('survey-auditoria.dashboard.serie-dias', ['serie' => $serieLarga])->render())->not->toContain('data-test="cifra-dia"');
+});
+
+// ---------------------------------------------------------------- contratistas
+
+/** Ana Gómez (R1, R2) queda en CIC y Luis Quiroga (R3, R4, R5) sin contratista. */
+function dashAudConContratista(User $usuario): array
+{
+    $registros = dashAudSembrar($usuario);
+    $catalogo = app(CatalogoDeTecnicos::class);
+
+    foreach ($registros as $registro) {
+        $catalogo->enlazar($registro);
+    }
+
+    $cic = Contratista::factory()->create(['company_id' => $usuario->company_id, 'nombre' => 'CIC']);
+    $catalogo->asignarContratista($registros['r1']->refresh()->tecnicoSurvey, $cic, $usuario);
+
+    return $registros + ['cic' => $cic];
+}
+
+test('el rendimiento por contratista sale con cifras exactas y los técnicos sin contratista aparte', function () {
+    $usuario = dashAudUsuario();
+    dashAudConContratista($usuario);
+
+    $filtros = FiltrosSurveyExportacion::desdeArreglo($usuario->company_id, ['desde' => '2026-10-17', 'hasta' => '2026-11-15']);
+    $contratistas = app(EstadisticasAuditoria::class)->calcular($filtros)['contratistas'];
+
+    expect($contratistas)->toHaveCount(2)
+        ->and($contratistas[0])->toMatchArray([
+            'contratista' => 'CIC', 'tecnicos' => 1, 'registros' => 2, 'ejecutadas' => 1, 'no_ejecutadas' => 1, 'pct_efectividad' => 50.0,
+            'con_errores' => 1, 'pct_errores' => 50.0, 'revisadas' => 1, 'aprobadas' => 0, 'no_aprobadas' => 1, 'pct_no_aprobadas' => 100.0,
+        ])
+        ->and($contratistas[1])->toMatchArray([
+            'contratista' => 'Sin contratista', 'registros' => 2, 'ejecutadas' => 2, 'pct_efectividad' => 100.0,
+            'revisadas' => 2, 'aprobadas' => 1, 'con_correcciones' => 1, 'pct_aprobadas' => 50.0,
+        ]);
+});
+
+test('el dashboard filtra por contratista y por los registros sin contratista', function () {
+    $usuario = dashAudUsuario();
+    $datos = dashAudConContratista($usuario);
+
+    dashAudTablero($usuario)
+        ->set('contratista', $datos['cic']->id)
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 2)
+        ->set('contratista', FiltrosSurveyExportacion::SIN_CONTRATISTA)
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 2)
+        ->call('limpiarFiltros')
+        ->assertSet('contratista', '')
+        ->assertViewHas('datos', fn (array $d) => $d['total'] === 4);
+});
+
+test('las pestañas muestran la tabla de contratistas y la de técnicos dice la contratista de cada uno', function () {
+    $usuario = dashAudUsuario();
+    $datos = dashAudConContratista($usuario);
+    dashAudVisita($datos['r1'], EstadoOrden::Completada, 'negativo', 'no_conforme');
+    dashAudVisita($datos['r3'], EstadoOrden::Completada, 'positivo', 'conforme');
+
+    dashAudTablero($usuario)
+        ->assertSeeHtml('data-test="tabla-contratistas"')
+        ->assertSeeInOrder(['Contratistas', 'CIC', '50,0 % (1)', 'Sin contratista', '100,0 % (2)'])
+        ->assertSeeInOrder(['Técnicos en escritorio', 'Ana Gómez', 'CIC'])
+        ->set('pestana', 'campo')
+        ->assertSeeHtml('data-test="tabla-contratistas-campo"')
+        ->assertSeeHtmlInOrder(['Contratistas en campo', 'CIC', '100,0 %', 'Sin contratista', '0,0 %']);
+});
+
+test('el aviso de técnicos sin contratista solo sale a quien puede asignarla y lleva a la pantalla', function () {
+    $usuario = dashAudUsuario();
+    dashAudConContratista($usuario);
+
+    dashAudTablero($usuario)
+        ->assertSee('Hay 1 técnico sin contratista')
+        ->assertSee(route('operaciones.survey-auditoria.tecnicos'));
+
+    $legal = dashAudUsuario($usuario->company, 'Legal');
+
+    dashAudTablero($legal)->assertDontSeeHtml('data-test="aviso-sin-contratista"');
+});
+
+test('el PDF respeta el filtro de contratista y lo nombra en los filtros', function () {
+    $usuario = dashAudUsuario();
+    $datos = dashAudConContratista($usuario);
+
+    $filtros = FiltrosSurveyExportacion::desdeArreglo($usuario->company_id, ['contratista' => $datos['cic']->id]);
+
+    expect($filtros->descripcion())->toContain('Contratista: CIC')
+        ->and($filtros->query()->count())->toBe(2);
 });

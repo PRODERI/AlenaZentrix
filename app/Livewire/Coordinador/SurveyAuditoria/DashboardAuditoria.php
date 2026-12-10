@@ -5,7 +5,9 @@ namespace App\Livewire\Coordinador\SurveyAuditoria;
 use App\Enums\ConclusionAuditoria;
 use App\Enums\EstadoSurveyRegistro;
 use App\Exports\SurveyAuditoria\FiltrosSurveyExportacion;
+use App\Models\Contratista;
 use App\Models\SurveyRegistro;
+use App\Models\TecnicoSurvey;
 use App\Services\survey123\EstadisticasAuditoria;
 use App\Services\TenantService;
 use Illuminate\Contracts\View\View;
@@ -42,6 +44,9 @@ class DashboardAuditoria extends Component
     public string $revisionIa = '';
 
     public string $tecnico = '';
+
+    /** Id de la contratista, o FiltrosSurveyExportacion::SIN_CONTRATISTA. */
+    public string $contratista = '';
 
     public string $categoria = '';
 
@@ -88,7 +93,7 @@ class DashboardAuditoria extends Component
 
     public function ordenarTecnicos(string $columna): void
     {
-        if (! in_array($columna, ['tecnico', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad'], true)) {
+        if (! in_array($columna, ['tecnico', 'contratista', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad'], true)) {
             return;
         }
 
@@ -116,6 +121,10 @@ class DashboardAuditoria extends Component
             'tecnicosCampo' => $this->paginar(collect($datos['campo']['auditores']), 'tecnicosCampo'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
+            'listaDeContratistas' => Contratista::query()->withoutGlobalScopes()->where('company_id', $empresa)->orderBy('nombre')->pluck('nombre', 'id'),
+            'tecnicosSinContratista' => auth()->user()?->can('contratistas.asignar')
+                ? TecnicoSurvey::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNull('contratista_id')->count()
+                : 0,
             'listaDeCategorias' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('categoria')->distinct()->orderBy('categoria')->pluck('categoria'),
             'opcionesDeDecision' => FiltrosSurveyExportacion::DECISIONES_ESPECIALES + ConclusionAuditoria::opciones(),
             'opcionesDeEstado' => collect(EstadoSurveyRegistro::cases())->mapWithKeys(fn (EstadoSurveyRegistro $e) => [$e->value => $e->label()])->all(),
@@ -149,6 +158,7 @@ class DashboardAuditoria extends Component
             'decision' => $this->decision,
             'revision_ia' => $this->revisionIa,
             'tecnico' => $this->tecnico,
+            'contratista' => $this->contratista,
             'categoria' => $this->categoria,
             'metodo' => $this->metodo,
             'ejecutada' => $this->ejecutada,
@@ -159,7 +169,7 @@ class DashboardAuditoria extends Component
 
     private function restablecer(): void
     {
-        $this->reset(['estado', 'decision', 'revisionIa', 'tecnico', 'categoria', 'metodo', 'ejecutada', 'conErrores', 'conAlertas']);
+        $this->reset(['estado', 'decision', 'revisionIa', 'tecnico', 'contratista', 'categoria', 'metodo', 'ejecutada', 'conErrores', 'conAlertas']);
         $this->hasta = Carbon::today()->format('Y-m-d');
         $this->desde = Carbon::today()->subDays(29)->format('Y-m-d');
     }

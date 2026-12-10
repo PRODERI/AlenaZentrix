@@ -8,6 +8,7 @@ use App\Services\TenantService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -45,6 +46,8 @@ class SurveyRegistro extends Model
         'global_id',
         'fecha_registro',
         'tecnico',
+        'tecnico_survey_id',
+        'contratista_id',
         'contrato',
         'orden_trabajo',
         'categoria',
@@ -86,6 +89,22 @@ class SurveyRegistro extends Model
                 $model->company_id = app(TenantService::class)->id();
             }
         });
+    }
+
+    /** @return BelongsTo<TecnicoSurvey, $this> */
+    public function tecnicoSurvey(): BelongsTo
+    {
+        return $this->belongsTo(TecnicoSurvey::class, 'tecnico_survey_id')->withoutGlobalScopes();
+    }
+
+    /**
+     * Contratista del técnico cuando llegó el registro (o la corregida después).
+     *
+     * @return BelongsTo<Contratista, $this>
+     */
+    public function contratista(): BelongsTo
+    {
+        return $this->belongsTo(Contratista::class, 'contratista_id')->withoutGlobalScopes();
     }
 
     /** @return HasMany<SurveyAdjunto, $this> */

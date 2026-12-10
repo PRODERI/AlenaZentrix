@@ -57,6 +57,41 @@
         @include('survey-auditoria.dashboard.serie-dias', ['serie' => $d['por_dia']])
     </div>
 
+    <h3 style="{{ $seccion }}">Contratistas</h3>
+    <p style="{{ $ayuda }}">
+        Cada registro cuenta para la contratista que tenía el técnico cuando reportó. Efectividad = ejecutadas ÷ registros.
+        Aprobadas y no aprobadas son sobre las ejecutadas ya revisadas en escritorio.
+    </p>
+    @if (count($d['contratistas']) === 0)
+        <p style="font-size:12px;color:#5B6573;">Sin registros para estos filtros.</p>
+    @else
+        <table data-test="tabla-contratistas" style="width:100%;border-collapse:collapse;margin-top:6px;">
+            <thead>
+                <tr>
+                    @foreach (['Contratista', 'Técnicos', 'Registros', 'Efectividad', 'No ejecutadas', '% con errores', 'Revisadas', '% aprobadas', 'Con correcciones', '% no aprobadas'] as $i => $nombre)
+                        <th style="{{ $encabezado }}text-align:{{ $i === 0 ? 'left' : 'center' }};">{{ $nombre }}</th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($d['contratistas'] as $fila)
+                    <tr>
+                        <td style="{{ $celda }}font-weight:bold;">{{ $fila['contratista'] }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['tecnicos']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['registros']) }}</td>
+                        <td data-test="efectividad-contratista" style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $semaforo($fila['pct_efectividad']) }};">{{ $decimal($fila['pct_efectividad']) }} % ({{ $entero($fila['ejecutadas']) }})</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_ejecutadas']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_errores']) }} % ({{ $entero($fila['con_errores']) }})</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['revisadas']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_aprobadas']) }} % ({{ $entero($fila['aprobadas']) }})</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['con_correcciones']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_no_aprobadas']) }} % ({{ $entero($fila['no_aprobadas']) }})</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <h3 style="{{ $seccion }}">Técnicos en escritorio</h3>
     <p style="{{ $ayuda }}">
         Efectividad = suspensiones ejecutadas ÷ registros.
@@ -65,7 +100,7 @@
         <span style="color:{{ $colores['rojo'] }};">&#9632;</span> menos de 50 %
     </p>
     @php
-        $columnas = ['tecnico' => 'Técnico', 'registros' => 'Registros', 'pct_efectividad' => 'Efectividad', 'no_ejecutadas' => 'No ejecutadas', 'pct_errores' => '% con errores', 'pct_alertas' => '% para revisar'];
+        $columnas = ['tecnico' => 'Técnico', 'contratista' => 'Contratista', 'registros' => 'Registros', 'pct_efectividad' => 'Efectividad', 'no_ejecutadas' => 'No ejecutadas', 'pct_errores' => '% con errores', 'pct_alertas' => '% para revisar'];
     @endphp
     @if (count($tecnicos) === 0)
         <p style="font-size:12px;color:#5B6573;">Sin técnicos para estos filtros.</p>
@@ -74,7 +109,7 @@
             <thead>
                 <tr>
                     @foreach ($columnas as $clave => $nombre)
-                        <th @if ($ordenable) wire:click="ordenarTecnicos('{{ $clave }}')" @endif style="{{ $encabezado }}text-align:{{ $clave === 'tecnico' ? 'left' : 'center' }};{{ $ordenable ? 'cursor:pointer;' : '' }}">
+                        <th @if ($ordenable) wire:click="ordenarTecnicos('{{ $clave }}')" @endif style="{{ $encabezado }}text-align:{{ in_array($clave, ['tecnico', 'contratista'], true) ? 'left' : 'center' }};{{ $ordenable ? 'cursor:pointer;' : '' }}">
                             {{ $nombre }}@if ($ordenable && ($orden ?? null) === $clave) {{ ($direccion ?? 'desc') === 'asc' ? '▲' : '▼' }}@endif
                         </th>
                     @endforeach
@@ -84,6 +119,7 @@
                 @foreach ($tecnicos as $fila)
                     <tr>
                         <td style="{{ $celda }}">{{ $fila['tecnico'] }}</td>
+                        <td style="{{ $celda }}">{{ $fila['contratista'] }}</td>
                         <td style="{{ $celda }}text-align:center;">{{ $entero($fila['registros']) }}</td>
                         <td data-test="efectividad" style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $semaforo($fila['pct_efectividad']) }};">{{ $decimal($fila['pct_efectividad']) }} % ({{ $entero($fila['ejecutadas']) }})</td>
                         <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_ejecutadas']) }}</td>

@@ -30,6 +30,9 @@
             <div class="flex flex-wrap items-center gap-2" data-test="acciones-de-la-pantalla">
                 {{ $this->sincronizarSurveyAction }}
                 {{ $this->dashboardAction }}
+                @if ($this->contratistasAction->isVisible())
+                    {{ $this->contratistasAction }}
+                @endif
             </div>
         </div>
     </div>
