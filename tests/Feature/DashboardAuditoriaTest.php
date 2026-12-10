@@ -219,7 +219,11 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
         ->assertSee('Registros por día')->assertSee('Hallazgos por regla')->assertSee('Motivos de no ejecución')
         ->assertSeeInOrder(['Con errores', '50,0 %'])->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
         ->assertDontSee('No hay registros con estos filtros')
-        ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)']);
+        ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)'])
+        ->assertSeeInOrder(['Revisión en escritorio', 'Se revisaron', '4', 'de 4 registros (100,0 %)', 'faltan', '0',
+            'Se aprueba', '25,0 %', '1 registros',
+            'Aprobada solicitando correcciones', '50,0 %', '2 registros · 1 esperando la corrección, 1 recibidas',
+            'Aprobada tras la corrección', '0,0 %', 'No se aprueba', '25,0 %']);
 });
 
 test('muestra las visitas de campo con su resultado preliminar y su comparación', function () {
@@ -438,7 +442,7 @@ test('la vista del PDF lista los filtros, los indicadores, los gráficos y las t
 
     expect($html)->toContain('Filtros aplicados')->toContain('Estado: Pendiente por asignar')->toContain('Fecha de registro: del 17/10/2026 al 15/11/2026')
         ->toContain('Resumen')->toContain('Recorrido del proceso')->toContain('Resultados de campo')
-        ->toContain('Resultado de las reglas de auditoría')->toContain('Registros por día')->toContain('Decisiones de auditoría')
+        ->toContain('Resultado de las reglas de auditoría')->toContain('Registros por día')->toContain('Revisión en escritorio')
         ->toContain('Hallazgos por regla')->toContain('data-test="tabla-tecnicos"')->toContain('data-test="tabla-reglas"')
         ->not->toContain('wire:click')->not->toContain('<details');
 });

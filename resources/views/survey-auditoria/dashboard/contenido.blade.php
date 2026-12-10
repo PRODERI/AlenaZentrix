@@ -1,4 +1,4 @@
-{{-- Dashboard en pirámide invertida: primero el resumen, luego el recorrido del proceso, los resultados de campo,
+{{-- Dashboard en pirámide invertida: primero el resumen, luego el recorrido del proceso, la revisión en escritorio, los resultados de campo,
      el ranking de técnicos y al final el detalle técnico. Se usa tal cual en la pantalla y en el PDF (solo tablas y estilos en línea).
      $datos: arreglo de EstadisticasAuditoria; $tecnicos: filas (paginadas en pantalla); $ordenable: true solo en la pantalla. --}}
 @php
@@ -53,14 +53,6 @@
             ['etiqueta' => 'Limpios', 'valor' => $decimal($d['pct_limpios']).' %', 'color' => $colores['verde'], 'detalle' => $entero($d['limpios']).' registros sin hallazgos'],
             ['etiqueta' => 'Sin auditar', 'valor' => $d['sin_auditar'], 'color' => $colores['gris'], 'detalle' => 'Aún no pasan por las reglas'],
         ],
-        'Decisiones de auditoría' => [
-            ['etiqueta' => 'Se aprueba', 'valor' => $d['decisiones']['aprobada'], 'color' => $colores['verde']],
-            ['etiqueta' => 'Aprobada solicitando correcciones', 'valor' => $d['decisiones']['aprobada_con_correcciones'], 'color' => $colores['ambar']],
-            ['etiqueta' => 'Aprobada tras la corrección', 'valor' => $d['decisiones']['aprobada_tras_correccion'], 'color' => $colores['verde']],
-            ['etiqueta' => 'No se aprueba', 'valor' => $d['decisiones']['no_aprobada'], 'color' => $colores['rojo']],
-            ['etiqueta' => 'Correcciones pendientes', 'valor' => $d['correcciones_pendientes'], 'color' => $colores['ambar']],
-            ['etiqueta' => 'Correcciones recibidas', 'valor' => $d['correcciones_recibidas'], 'color' => $colores['dark']],
-        ],
         'Revisión de fotos' => [
             ['etiqueta' => 'Con observaciones', 'valor' => $d['ia']['con_observaciones'], 'color' => $colores['ambar']],
             ['etiqueta' => 'Sin observaciones', 'valor' => $d['ia']['sin_observaciones'], 'color' => $colores['verde']],
@@ -69,8 +61,18 @@
         ],
     ];
     $vacios = [
-        'Decisiones de auditoría' => 'Todavía no hay decisiones registradas ('.$entero($d['decisiones']['sin_decision']).' registros sin decisión).',
         'Revisión de fotos' => 'Todavía no hay fotos con resultado de revisión ('.$entero($d['ia']['sin_revisar']).' registros sin revisar).',
+    ];
+
+    $dec = $d['decisiones'];
+    $revisadas = $dec['aprobada'] + $dec['aprobada_con_correcciones'] + $dec['aprobada_tras_correccion'] + $dec['no_aprobada'];
+    $deRevisadas = fn (int $n): string => $decimal($pct($n, $revisadas)).' %';
+    $escritorio = [
+        ['etiqueta' => 'Se aprueba', 'valor' => $deRevisadas($dec['aprobada']), 'color' => $colores['verde'], 'detalle' => $entero($dec['aprobada']).' registros'],
+        ['etiqueta' => 'Aprobada solicitando correcciones', 'valor' => $deRevisadas($dec['aprobada_con_correcciones']), 'color' => $colores['ambar'],
+            'detalle' => $entero($dec['aprobada_con_correcciones']).' registros · '.$entero($d['correcciones_pendientes']).' esperando la corrección, '.$entero($d['correcciones_recibidas']).' recibidas'],
+        ['etiqueta' => 'Aprobada tras la corrección', 'valor' => $deRevisadas($dec['aprobada_tras_correccion']), 'color' => $colores['verde'], 'detalle' => $entero($dec['aprobada_tras_correccion']).' registros'],
+        ['etiqueta' => 'No se aprueba', 'valor' => $deRevisadas($dec['no_aprobada']), 'color' => $colores['rojo'], 'detalle' => $entero($dec['no_aprobada']).' registros'],
     ];
 
     $filasMetodo = collect($d['por_metodo'])->map(fn ($n, $k) => ['etiqueta' => \App\Models\SurveyRegistro::METODOS[$k] ?? $k, 'valor' => $n, 'color' => '#17222E'])->values()->all();
@@ -107,7 +109,17 @@
         @include('survey-auditoria.dashboard.barras', ['filas' => $embudo])
     </div>
 
-    {{-- 3. Resultados de campo --}}
+    {{-- 3. Revisión en escritorio --}}
+    <h3 style="{{ $seccion }}">Revisión en escritorio</h3>
+    <p data-test="frase-escritorio" style="margin:6px 0 8px 0;font-size:13px;line-height:1.45;">
+        Se revisaron <strong>{{ $entero($revisadas) }}</strong> de {{ $entero($d['total']) }} registros ({{ $decimal($pct($revisadas, $d['total'])) }} %);
+        faltan <strong>{{ $entero($d['total'] - $revisadas) }}</strong> por revisar. Los porcentajes de abajo son sobre los revisados.
+    </p>
+    <div data-test="revision-escritorio">
+        @include('survey-auditoria.dashboard.tarjetas', ['tarjetas' => $escritorio])
+    </div>
+
+    {{-- 4. Resultados de campo --}}
     <h3 style="{{ $seccion }}">Resultados de campo</h3>
     <p style="{{ $ayuda }}">
         <strong>Resultado preliminar</strong>: lo que concluyó la visita (positivo o negativo).
@@ -155,7 +167,7 @@
         @endif
     </div>
 
-    {{-- 4. Técnicos --}}
+    {{-- 5. Técnicos --}}
     <h3 style="{{ $seccion }}">Técnicos</h3>
     <p style="{{ $ayuda }}">
         Efectividad = suspensiones ejecutadas ÷ registros.
@@ -199,12 +211,12 @@
         @endif
     @endif
 
-    {{-- 5. Detalle técnico: plegado en la pantalla, completo en el PDF --}}
+    {{-- 6. Detalle técnico: plegado en la pantalla, completo en el PDF --}}
     @if ($enPdf)
         <h3 style="{{ $seccion }}">Detalle de la auditoría</h3>
     @else
         <details data-test="detalle" style="margin-top:16px;">
-            <summary style="{{ $titulo }}cursor:pointer;border-bottom:2px solid #95C11F;padding-bottom:3px;">Detalle de la auditoría (reglas, decisiones, fotos y gráficas)</summary>
+            <summary style="{{ $titulo }}cursor:pointer;border-bottom:2px solid #95C11F;padding-bottom:3px;">Detalle de la auditoría (reglas, fotos y gráficas)</summary>
     @endif
 
     @foreach ($detalle as $nombreDelGrupo => $tarjetas)
