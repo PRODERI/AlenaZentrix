@@ -126,7 +126,7 @@
 
     <h3 style="{{ $titulo }} margin-top:16px;border-bottom:2px solid #95C11F;padding-bottom:3px;">Técnicos</h3>
     @php
-        $columnas = ['tecnico' => 'Técnico', 'registros' => 'Registros', 'pct_errores' => '% con errores', 'pct_alertas' => '% con alertas', 'no_ejecutadas' => 'No ejecutadas'];
+        $columnas = ['tecnico' => 'Técnico', 'registros' => 'Registros', 'pct_errores' => '% con errores', 'pct_alertas' => '% con alertas', 'no_ejecutadas' => 'No ejecutadas', 'pct_efectividad' => 'Efectividad'];
         $celda = 'border:1px solid #D9DCE1;padding:5px 8px;font-size:12px;';
     @endphp
     @if (count($tecnicos) === 0)
@@ -150,6 +150,7 @@
                         <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_errores']) }} % ({{ $entero($fila['con_errores']) }})</td>
                         <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_alertas']) }} % ({{ $entero($fila['con_alertas']) }})</td>
                         <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_ejecutadas']) }}</td>
+                        <td data-test="efectividad" style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_efectividad']) }} % ({{ $entero($fila['ejecutadas']) }})</td>
                     </tr>
                 @endforeach
             </tbody>
