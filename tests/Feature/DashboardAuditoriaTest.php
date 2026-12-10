@@ -552,3 +552,16 @@ test('con 2.000 registros el dashboard y el PDF responden sin una consulta por r
     $this->actingAs($coordinador)->get(route('operaciones.survey-auditoria.dashboard.pdf'))
         ->assertOk()->assertHeader('content-type', 'application/pdf');
 });
+
+test('la gráfica de registros por día muestra la cifra encima de cada columna con registros', function () {
+    $html = view('survey-auditoria.dashboard.serie-dias', ['serie' => [
+        ['fecha' => '2026-11-10', 'total' => 12], ['fecha' => '2026-11-11', 'total' => 0], ['fecha' => '2026-11-12', 'total' => 114],
+    ]])->render();
+
+    expect(substr_count($html, 'data-test="cifra-dia"'))->toBe(2)
+        ->and($html)->toMatch('/data-test="cifra-dia"[^>]*>12<\/div>.*data-test="cifra-dia"[^>]*>114<\/div>/s');
+
+    $serieLarga = collect(range(0, 69))->map(fn (int $i): array => ['fecha' => Carbon::parse('2026-09-01')->addDays($i)->format('Y-m-d'), 'total' => 3])->all();
+
+    expect(view('survey-auditoria.dashboard.serie-dias', ['serie' => $serieLarga])->render())->not->toContain('data-test="cifra-dia"');
+});
