@@ -6,6 +6,7 @@ use App\Enums\ConclusionAuditoria;
 use App\Enums\EstadoOrden;
 use App\Enums\EstadoSurveyRegistro;
 use App\Enums\ResultadoComparacion;
+use App\Enums\TipoServicio;
 use App\Exports\SurveyAuditoria\FiltrosSurveyExportacion;
 use App\Exports\SurveyAuditoria\HojaResumenExport;
 use App\Exports\SurveyAuditoria\HojaVisitasExport;
@@ -13,8 +14,9 @@ use App\Models\AjusteAuditoria;
 use App\Models\OrdenJob;
 use App\Models\RevisionFotosIA;
 use App\Models\SurveyRegistro;
+use App\Services\coordinador\AsignarAuditoriaSurveyService;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Cifras del dashboard de la auditoría de suspensiones, calculadas con consultas agregadas
@@ -55,6 +57,17 @@ class EstadisticasAuditoria
         }
 
         $conCorrecciones = fn (): Builder => $base()->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', ConclusionAuditoria::AprobadaConCorrecciones->value));
+        $ejecutadas = fn (): Builder => $base()->where('survey_registros.suspension_ejecutada', true);
+        $escritorio = ['revisables' => (int) $totales->ejecutadas];
+
+        foreach (ConclusionAuditoria::cases() as $caso) {
+            $escritorio[$caso->value] = $ejecutadas()->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', $caso->value))->count();
+        }
+
+        $ejecutadasConCorrecciones = fn (): Builder => $ejecutadas()->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', ConclusionAuditoria::AprobadaConCorrecciones->value));
+        $escritorio['correcciones_pendientes'] = $ejecutadasConCorrecciones()->whereNull('survey_registros.correccion_recibida_en')->count();
+        $escritorio['correcciones_recibidas'] = $ejecutadasConCorrecciones()->whereNotNull('survey_registros.correccion_recibida_en')->count();
+
         $conRevision = $base()->whereHas('revisionesIA')->count();
         $conObservaciones = $base()->whereHas('ultimaRevisionIA', fn (Builder $q) => $q->where('con_observaciones', true))->count();
         $sinObservaciones = $base()->whereHas('ultimaRevisionIA', fn (Builder $q) => $q->where('con_observaciones', false))->count();
@@ -75,6 +88,8 @@ class EstadisticasAuditoria
             'decisiones' => $decisiones + ['sin_decision' => $base()->whereDoesntHave('decisiones')->count()],
             'correcciones_pendientes' => $conCorrecciones()->whereNull('survey_registros.correccion_recibida_en')->count(),
             'correcciones_recibidas' => $conCorrecciones()->whereNotNull('survey_registros.correccion_recibida_en')->count(),
+            /** La revisión en escritorio solo se hace a las suspensiones ejecutadas: estas cifras ignoran las no ejecutadas. */
+            'escritorio' => $escritorio,
             'ia' => [
                 'sin_revisar' => $total - $conRevision,
                 'con_observaciones' => $conObservaciones,
@@ -90,79 +105,83 @@ class EstadisticasAuditoria
             'por_metodo' => $this->conteo($plano(), 'metodo_suspension'),
             'motivos' => $this->conteo($plano()->where('suspension_ejecutada', false), 'motivo_no_ejecucion'),
             'reglas' => $this->reglas($base()),
-            'tecnicos' => $this->conVisitasPorTecnico($this->tecnicos($plano()), $campo = $this->campo($base())),
-            'campo' => $campo,
+            'tecnicos' => $this->tecnicos($plano()),
+            'campo' => $this->campo($base()),
         ];
     }
 
     /**
-     * Órdenes de auditoría de campo creadas desde los registros filtrados, con el resultado preliminar
-     * de la orden y la comparación del último reporte del auditor.
+     * Órdenes de auditoría de campo de los registros filtrados: solo las de servicio «Auditoría de Campo» con proceso y
+     * origen «Auditoría de Suspensiones», que son las que nacen al asignar un registro a campo. Trae el resultado
+     * preliminar de la orden, la comparación del último reporte y el técnico de la empresa que hizo la visita.
      *
      * @param  Builder<SurveyRegistro>  $registros
-     * @return array{ordenes: int, visitadas: int, por_estado: array<string, int>, preliminar: array<string, int>, comparacion: array<string, int>, visitas: array<int, array<string, mixed>>}
+     * @return array{ordenes: int, visitadas: int, por_estado: array<string, int>, preliminar: array<string, int>, comparacion: array<string, int>, auditores: array<int, array<string, mixed>>}
      */
     private function campo(Builder $registros): array
     {
         $ids = $registros->select('survey_registros.id');
+        $catalogo = AsignarAuditoriaSurveyService::NOMBRE_EN_CATALOGOS;
         $ultimoReporte = fn (string $columna): string => "(select r.{$columna} from reportes r where r.orden_job_id = orden_jobs.id order by r.created_at desc, r.id desc limit 1)";
 
         $visitas = OrdenJob::query()->withoutGlobalScopes()->toBase()
-            ->join('survey_registros', 'survey_registros.id', '=', 'orden_jobs.survey_registro_id')
+            ->join('procesos', 'procesos.id', '=', 'orden_jobs.proceso_id')
+            ->join('origenes_informacion', 'origenes_informacion.id', '=', 'orden_jobs.origen_informacion_id')
             ->leftJoin('personals', 'personals.id', '=', 'orden_jobs.personals_id')
             ->whereIn('orden_jobs.survey_registro_id', $ids)
-            ->selectRaw("orden_jobs.numero_orden, orden_jobs.estado, orden_jobs.resultado, orden_jobs.created_at,
-                survey_registros.contrato, survey_registros.tecnico, personals.nombres, personals.apellidos,
+            ->where('orden_jobs.tipo_servicio', TipoServicio::AuditoriaCampo->value)
+            ->where('procesos.nombre', $catalogo)
+            ->where('origenes_informacion.nombre', $catalogo)
+            ->selectRaw("orden_jobs.estado, orden_jobs.resultado, orden_jobs.personals_id, personals.nombres, personals.apellidos,
                 {$ultimoReporte('resultado_comparacion')} as comparacion, {$ultimoReporte('created_at')} as visitado_en")
-            ->orderByDesc('orden_jobs.created_at')->orderByDesc('orden_jobs.id')
             ->get()
             ->map(fn ($fila): array => [
-                'orden' => (string) $fila->numero_orden,
-                'contrato' => (string) $fila->contrato,
-                'tecnico' => $fila->tecnico ?: '(sin técnico)',
+                'personal' => $fila->personals_id,
                 'auditor' => trim($fila->nombres.' '.$fila->apellidos) ?: 'Sin asignar',
                 'estado' => (string) $fila->estado,
                 'preliminar' => in_array($fila->resultado, ['positivo', 'negativo'], true) ? $fila->resultado : 'pendiente',
                 'comparacion' => ResultadoComparacion::tryFrom((string) $fila->comparacion)?->value ?? 'sin_resultado',
-                'visitado_en' => $fila->visitado_en ? Carbon::parse($fila->visitado_en)->format('d/m/Y') : null,
+                'visitada' => $fila->visitado_en !== null,
             ]);
 
         $contar = fn (string $campo, array $claves): array => collect($claves)->mapWithKeys(fn (string $clave) => [$clave => $visitas->where($campo, $clave)->count()])->all();
 
         return [
             'ordenes' => $visitas->count(),
-            'visitadas' => $visitas->whereNotNull('visitado_en')->count(),
+            'visitadas' => $visitas->where('visitada', true)->count(),
             'por_estado' => $contar('estado', array_column(EstadoOrden::cases(), 'value')),
             'preliminar' => $contar('preliminar', ['positivo', 'negativo', 'pendiente']),
             'comparacion' => $contar('comparacion', [...array_column(ResultadoComparacion::cases(), 'value'), 'sin_resultado']),
-            'visitas' => $visitas->all(),
+            'auditores' => $this->auditores($visitas),
         ];
     }
 
     /**
-     * Agrega a cada técnico cuántas de sus suspensiones se visitaron en campo y cómo salió la comparación.
+     * Técnicos de la empresa que hacen las visitas de campo, con sus órdenes asignadas y cómo salió la comparación de las visitadas.
      *
-     * @param  array<int, array<string, mixed>>  $tecnicos
-     * @param  array{visitas: array<int, array<string, mixed>>}  $campo
-     * @return array<int, array<string, mixed>>
+     * @param  Collection<int, array<string, mixed>>  $visitas
+     * @return array<int, array{auditor: string, asignadas: int, visitadas: int, conformes: int, no_conformes: int, no_verificables: int, pct_no_conformes: float}>
      */
-    private function conVisitasPorTecnico(array $tecnicos, array $campo): array
+    private function auditores(Collection $visitas): array
     {
-        $porTecnico = collect($campo['visitas'])->whereNotNull('visitado_en')->groupBy('tecnico');
+        return $visitas->groupBy(fn (array $visita): string => (string) $visita['personal'])
+            ->map(function (Collection $ordenes): array {
+                $visitadas = $ordenes->where('visitada', true);
+                $contar = fn (ResultadoComparacion $resultado): int => $visitadas->where('comparacion', $resultado->value)->count();
+                $noConformes = $contar(ResultadoComparacion::NoConforme);
 
-        return array_map(function (array $fila) use ($porTecnico): array {
-            $visitas = $porTecnico->get($fila['tecnico'], collect());
-            $contar = fn (ResultadoComparacion $resultado): int => $visitas->where('comparacion', $resultado->value)->count();
-            $noConformes = $contar(ResultadoComparacion::NoConforme);
-
-            return $fila + [
-                'visitas_campo' => $visitas->count(),
-                'conformes' => $contar(ResultadoComparacion::Conforme),
-                'no_conformes' => $noConformes,
-                'no_verificables' => $contar(ResultadoComparacion::NoVerificable),
-                'pct_no_conformes' => $visitas->isEmpty() ? 0.0 : round($noConformes * 100 / $visitas->count(), 1),
-            ];
-        }, $tecnicos);
+                return [
+                    'auditor' => $ordenes->first()['auditor'],
+                    'asignadas' => $ordenes->count(),
+                    'visitadas' => $visitadas->count(),
+                    'conformes' => $contar(ResultadoComparacion::Conforme),
+                    'no_conformes' => $noConformes,
+                    'no_verificables' => $contar(ResultadoComparacion::NoVerificable),
+                    'pct_no_conformes' => $visitadas->isEmpty() ? 0.0 : round($noConformes * 100 / $visitadas->count(), 1),
+                ];
+            })
+            ->sortBy([['asignadas', 'desc'], ['auditor', 'asc']])
+            ->values()->all();
     }
 
     /**
