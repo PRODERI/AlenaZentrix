@@ -113,7 +113,7 @@ class DashboardAuditoria extends Component
         return view('livewire.coordinador.survey-auditoria.dashboard-auditoria', [
             'datos' => $datos,
             'tecnicos' => $this->paginar($tecnicos, 'tecnicos'),
-            'tecnicosCampo' => $this->paginar(collect($datos['tecnicos'])->where('visitas_campo', '>', 0)->sortByDesc('visitas_campo')->values(), 'tecnicosCampo'),
+            'tecnicosCampo' => $this->paginar(collect($datos['campo']['auditores']), 'tecnicosCampo'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
             'listaDeCategorias' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('categoria')->distinct()->orderBy('categoria')->pluck('categoria'),

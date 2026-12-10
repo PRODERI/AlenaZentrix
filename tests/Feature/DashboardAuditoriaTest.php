@@ -11,10 +11,14 @@ use App\Models\AjusteModulos;
 use App\Models\Company;
 use App\Models\DecisionAuditoria;
 use App\Models\OrdenJob;
+use App\Models\OrigenInformacion;
+use App\Models\personals;
+use App\Models\Proceso;
 use App\Models\reportes;
 use App\Models\SurveyRegistro;
 use App\Models\ubicacion;
 use App\Models\User;
+use App\Services\coordinador\AsignarAuditoriaSurveyService;
 use App\Services\survey123\EstadisticasAuditoria;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\PermissionsSeeder;
@@ -116,13 +120,21 @@ function dashAudSembrar(User $usuario): array
     return compact('r1', 'r2', 'r3', 'r4', 'r5');
 }
 
-/** Orden de auditoría de campo del registro; si hay comparación, también el reporte del auditor con ese resultado. */
-function dashAudVisita(SurveyRegistro $registro, EstadoOrden $estado, string $resultado = 'pendiente', ?string $comparacion = null): OrdenJob
+/**
+ * Orden de auditoría de campo del registro, con proceso y origen «Auditoría de Suspensiones» (salvo $deSuspensiones = false)
+ * y asignada a $auditor; si hay comparación, también el reporte del auditor con ese resultado.
+ */
+function dashAudVisita(SurveyRegistro $registro, EstadoOrden $estado, string $resultado = 'pendiente', ?string $comparacion = null, ?personals $auditor = null, bool $deSuspensiones = true): OrdenJob
 {
+    $catalogo = fn (string $modelo): ?string => $deSuspensiones
+        ? $modelo::query()->withoutGlobalScopes()->firstOrCreate(['company_id' => $registro->company_id, 'nombre' => AsignarAuditoriaSurveyService::NOMBRE_EN_CATALOGOS], ['activo' => true])->id
+        : null;
+
     $orden = OrdenJob::factory()->create([
         'company_id' => $registro->company_id, 'tipo_servicio' => TipoServicio::AuditoriaCampo,
         'tipo_auditoria_campo' => 'visita_calidad_suspensiones', 'survey_registro_id' => $registro->id,
-        'estado' => $estado->value, 'resultado' => $resultado,
+        'estado' => $estado->value, 'resultado' => $resultado, 'personals_id' => $auditor?->id,
+        'proceso_id' => $catalogo(Proceso::class), 'origen_informacion_id' => $catalogo(OrigenInformacion::class),
     ]);
 
     if ($comparacion !== null) {
@@ -220,38 +232,47 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
         ->assertSeeInOrder(['Con errores', '50,0 %'])->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
         ->assertDontSee('No hay registros con estos filtros')
         ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)'])
-        ->assertSeeInOrder(['Revisión en escritorio', 'Se revisaron', '4', 'de 4 registros (100,0 %)', 'faltan', '0',
-            'Se aprueba', '25,0 %', '1 registros',
-            'Aprobada solicitando correcciones', '50,0 %', '2 registros · 1 esperando la corrección, 1 recibidas',
-            'Aprobada tras la corrección', '0,0 %', 'No se aprueba', '25,0 %']);
+        ->assertViewHas('datos', fn (array $d) => $d['escritorio'] === [
+            'revisables' => 3, 'aprobada' => 1, 'aprobada_con_correcciones' => 1, 'aprobada_tras_correccion' => 0, 'no_aprobada' => 1,
+            'correcciones_pendientes' => 0, 'correcciones_recibidas' => 1,
+        ])
+        ->assertSeeInOrder(['Revisión en escritorio', 'Solo se revisan las suspensiones ejecutadas', 'se revisaron', '3', 'de 3 ejecutadas', '(100,0 %)', 'faltan', '0',
+            'Las 1 no ejecutadas no pasan por esta revisión',
+            'Se aprueba', '33,3 %', '1 registros',
+            'Aprobada solicitando correcciones', '33,3 %', '1 registros · 0 esperando la corrección, 1 recibidas',
+            'Aprobada tras la corrección', '0,0 %', 'No se aprueba', '33,3 %']);
 });
 
 test('muestra las visitas de campo con su resultado preliminar y su comparación', function () {
     $coordinador = dashAudUsuario();
     $registros = dashAudSembrar($coordinador);
 
-    dashAudVisita($registros['r1'], EstadoOrden::Asignada);
-    dashAudVisita($registros['r2'], EstadoOrden::Completada, 'negativo', 'no_conforme');
-    dashAudVisita($registros['r4'], EstadoOrden::Completada, 'positivo', 'conforme');
-    dashAudVisita($registros['r5'], EstadoOrden::Completada, 'positivo', 'no_conforme');
+    $marta = personals::factory()->create(['company_id' => $coordinador->company_id, 'nombres' => 'Marta', 'apellidos' => 'Ríos']);
+    $pedro = personals::factory()->create(['company_id' => $coordinador->company_id, 'nombres' => 'Pedro', 'apellidos' => 'Díaz']);
+
+    dashAudVisita($registros['r1'], EstadoOrden::Asignada, auditor: $pedro);
+    dashAudVisita($registros['r2'], EstadoOrden::Completada, 'negativo', 'no_conforme', $marta);
+    dashAudVisita($registros['r4'], EstadoOrden::Completada, 'positivo', 'conforme', $marta);
+    dashAudVisita($registros['r5'], EstadoOrden::Completada, 'positivo', 'no_conforme', $marta);
+    dashAudVisita($registros['r3'], EstadoOrden::Completada, 'negativo', 'no_conforme', $pedro, deSuspensiones: false);
 
     dashAudTablero($coordinador)->set('pestana', 'campo')->assertViewHas('datos', function (array $d): bool {
         expect($d['campo']['ordenes'])->toBe(3)
             ->and($d['campo']['visitadas'])->toBe(2)
             ->and(array_filter($d['campo']['por_estado']))->toBe(['asignada' => 1, 'completada' => 2])
             ->and($d['campo']['preliminar'])->toBe(['positivo' => 1, 'negativo' => 1, 'pendiente' => 1])
-            ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1]);
-
-        $tecnicos = collect($d['tecnicos'])->keyBy('tecnico');
-        expect($tecnicos['Ana Gómez'])->toMatchArray(['visitas_campo' => 1, 'conformes' => 0, 'no_conformes' => 1, 'no_verificables' => 0, 'pct_no_conformes' => 100.0])
-            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['visitas_campo' => 1, 'conformes' => 1, 'no_conformes' => 0, 'pct_no_conformes' => 0.0]);
+            ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1])
+            ->and($d['campo']['auditores'])->toBe([
+                ['auditor' => 'Marta Ríos', 'asignadas' => 2, 'visitadas' => 2, 'conformes' => 1, 'no_conformes' => 1, 'no_verificables' => 0, 'pct_no_conformes' => 50.0],
+                ['auditor' => 'Pedro Díaz', 'asignadas' => 1, 'visitadas' => 0, 'conformes' => 0, 'no_conformes' => 0, 'no_verificables' => 0, 'pct_no_conformes' => 0.0],
+            ]);
 
         return true;
     })
         ->assertSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-visitas"')
         ->assertSeeHtmlInOrder(['Se enviaron', '3', 'a auditoría de campo, se visitaron', '2', '1', 'no coinciden'])
         ->assertSeeHtmlInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2'])
-        ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Ana Gómez', '100,0 %', 'Luis Quiroga', '0,0 %']);
+        ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Marta Ríos', '2', '2', '50,0 %', 'Pedro Díaz', '1', '0', '0,0 %']);
 });
 
 test('las pestañas separan la auditoría en escritorio de la de campo', function () {
@@ -263,7 +284,7 @@ test('las pestañas separan la auditoría en escritorio de la de campo', functio
         ->assertSee('Resumen')->assertSee('Revisión en escritorio')->assertSeeHtml('data-test="tabla-tecnicos"')
         ->assertDontSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-tecnicos-campo"')
         ->set('pestana', 'campo')
-        ->assertSee('Resumen')->assertSeeHtml('data-test="avance-campo"')->assertSee('Ningún técnico tiene visitas de campo con estos filtros.')
+        ->assertSee('Resumen')->assertSeeHtml('data-test="avance-campo"')->assertSee('No hay órdenes de campo asignadas con estos filtros.')
         ->assertDontSeeHtml('data-test="tabla-tecnicos"')->assertDontSeeHtml('data-test="revision-escritorio"')
         ->set('pestana', 'cualquiera')->assertSet('pestana', 'escritorio');
 

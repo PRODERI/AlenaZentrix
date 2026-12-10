@@ -4,7 +4,7 @@
 @php
     $ordenable = $ordenable ?? false;
     $pestana = $pestana ?? 'escritorio';
-    $tecnicosCampo = $tecnicosCampo ?? collect($datos['tecnicos'])->where('visitas_campo', '>', 0)->sortByDesc('visitas_campo')->values()->all();
+    $tecnicosCampo = $tecnicosCampo ?? $datos['campo']['auditores'];
     $enPdf = ! empty($pdf);
     $paginado = fn ($filas): bool => $filas instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $filas->hasPages();
     $entero = fn (int $n): string => number_format($n, 0, ',', '.');
@@ -66,13 +66,14 @@
         'Revisión de fotos' => 'Todavía no hay fotos con resultado de revisión ('.$entero($d['ia']['sin_revisar']).' registros sin revisar).',
     ];
 
-    $dec = $d['decisiones'];
+    /** La revisión en escritorio solo aplica a las suspensiones ejecutadas. */
+    $dec = $d['escritorio'];
     $revisadas = $dec['aprobada'] + $dec['aprobada_con_correcciones'] + $dec['aprobada_tras_correccion'] + $dec['no_aprobada'];
     $deRevisadas = fn (int $n): string => $decimal($pct($n, $revisadas)).' %';
     $escritorio = [
         ['etiqueta' => 'Se aprueba', 'valor' => $deRevisadas($dec['aprobada']), 'color' => $colores['verde'], 'detalle' => $entero($dec['aprobada']).' registros'],
         ['etiqueta' => 'Aprobada solicitando correcciones', 'valor' => $deRevisadas($dec['aprobada_con_correcciones']), 'color' => $colores['ambar'],
-            'detalle' => $entero($dec['aprobada_con_correcciones']).' registros · '.$entero($d['correcciones_pendientes']).' esperando la corrección, '.$entero($d['correcciones_recibidas']).' recibidas'],
+            'detalle' => $entero($dec['aprobada_con_correcciones']).' registros · '.$entero($dec['correcciones_pendientes']).' esperando la corrección, '.$entero($dec['correcciones_recibidas']).' recibidas'],
         ['etiqueta' => 'Aprobada tras la corrección', 'valor' => $deRevisadas($dec['aprobada_tras_correccion']), 'color' => $colores['verde'], 'detalle' => $entero($dec['aprobada_tras_correccion']).' registros'],
         ['etiqueta' => 'No se aprueba', 'valor' => $deRevisadas($dec['no_aprobada']), 'color' => $colores['rojo'], 'detalle' => $entero($dec['no_aprobada']).' registros'],
     ];

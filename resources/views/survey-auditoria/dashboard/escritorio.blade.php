@@ -1,8 +1,9 @@
 {{-- Pestaña «Auditoría en escritorio»: lo que se revisa del registro de Survey123 sin ir al predio. Usa las variables de contenido.blade.php. --}}
     <h3 style="{{ $seccion }}">Revisión en escritorio</h3>
     <p data-test="frase-escritorio" style="margin:6px 0 8px 0;font-size:13px;line-height:1.45;">
-        Se revisaron <strong>{{ $entero($revisadas) }}</strong> de {{ $entero($d['total']) }} registros ({{ $decimal($pct($revisadas, $d['total'])) }} %);
-        faltan <strong>{{ $entero($d['total'] - $revisadas) }}</strong> por revisar. Los porcentajes de abajo son sobre los revisados.
+        Solo se revisan las suspensiones ejecutadas: se revisaron <strong>{{ $entero($revisadas) }}</strong> de {{ $entero($dec['revisables']) }} ejecutadas
+        ({{ $decimal($pct($revisadas, $dec['revisables'])) }} %) y faltan <strong>{{ $entero(max(0, $dec['revisables'] - $revisadas)) }}</strong> por revisar.
+        Las {{ $entero($d['no_ejecutadas']) }} no ejecutadas no pasan por esta revisión. Los porcentajes de abajo son sobre las revisadas.
     </p>
     <div data-test="revision-escritorio">
         @include('survey-auditoria.dashboard.tarjetas', ['tarjetas' => $escritorio])

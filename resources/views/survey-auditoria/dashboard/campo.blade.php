@@ -53,14 +53,14 @@
     </div>
 
     <h3 style="{{ $seccion }}">Técnicos en campo</h3>
-    <p style="{{ $ayuda }}">Solo los técnicos con suspensiones visitadas por el auditor. % no conformes = no conformes ÷ visitadas.</p>
+    <p style="{{ $ayuda }}">Nuestros técnicos que hacen las visitas de auditoría (órdenes de Auditoría de Campo del proceso Auditoría de Suspensiones). % no conformes = no conformes ÷ visitadas.</p>
     @if (count($tecnicosCampo) === 0)
-        <p style="font-size:12px;color:#5B6573;">Ningún técnico tiene visitas de campo con estos filtros.</p>
+        <p style="font-size:12px;color:#5B6573;">No hay órdenes de campo asignadas con estos filtros.</p>
     @else
         <table data-test="tabla-tecnicos-campo" style="width:100%;border-collapse:collapse;margin-top:6px;">
             <thead>
                 <tr>
-                    @foreach (['Técnico', 'Visitadas', 'Conformes', 'No conformes', 'No verificables', '% no conformes'] as $i => $nombre)
+                    @foreach (['Técnico', 'Asignadas', 'Visitadas', 'Conformes', 'No conformes', 'No verificables', '% no conformes'] as $i => $nombre)
                         <th style="{{ $encabezado }}text-align:{{ $i === 0 ? 'left' : 'center' }};">{{ $nombre }}</th>
                     @endforeach
                 </tr>
@@ -68,8 +68,9 @@
             <tbody>
                 @foreach ($tecnicosCampo as $fila)
                     <tr>
-                        <td style="{{ $celda }}">{{ $fila['tecnico'] }}</td>
-                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['visitas_campo']) }}</td>
+                        <td style="{{ $celda }}">{{ $fila['auditor'] }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['asignadas']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['visitadas']) }}</td>
                         <td style="{{ $celda }}text-align:center;">{{ $entero($fila['conformes']) }}</td>
                         <td style="{{ $celda }}text-align:center;{{ $fila['no_conformes'] > 0 ? 'font-weight:bold;color:'.$colores['rojo'].';' : '' }}">{{ $entero($fila['no_conformes']) }}</td>
                         <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_verificables']) }}</td>
