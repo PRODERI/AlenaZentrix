@@ -229,7 +229,9 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
         return true;
     })
         ->assertSee('Registros por día')->assertSee('Hallazgos por regla')->assertSee('Motivos de no ejecución')
-        ->assertSeeInOrder(['Suspensiones reportadas', '4', 'Efectividad', '75,0 %', '3 de 4 se ejecutaron', 'No ejecutadas', '1', '25,0 % de las reportadas', 'Con errores', '50,0 %'])
+        ->assertSeeInOrder(['Suspensiones reportadas', '4', 'Efectividad', '3', '75,0 %', 'No ejecutadas', '1', '25,0 %', 'Con errores', '2', '50,0 %'])
+        ->assertDontSee('se ejecutaron')->assertDontSee('de las reportadas')
+        ->assertSeeHtml('title="0 esperando la corrección, 1 recibidas"')
         ->assertDontSeeHtml('data-test="frase-resumen"')->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
         ->assertDontSee('No hay registros con estos filtros')
         ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)'])
@@ -239,8 +241,8 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
         ])
         ->assertSeeInOrder(['Revisión en escritorio', 'Solo se revisan las suspensiones ejecutadas', 'se revisaron', '3', 'de 3 ejecutadas', '(100,0 %)', 'faltan', '0',
             'Las 1 no ejecutadas no pasan por esta revisión',
-            'Se aprueba', '33,3 %', '1 registros',
-            'Aprobada solicitando correcciones', '33,3 %', '1 registros · 0 esperando la corrección, 1 recibidas',
+            'Se aprueba', '1', '33,3 %',
+            'Aprobada solicitando correcciones', '1', '33,3 %',
             'Aprobada tras la corrección', '0,0 %', 'No se aprueba', '33,3 %']);
 });
 
@@ -271,8 +273,8 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
         return true;
     })
         ->assertSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-visitas"')
-        ->assertSeeHtmlInOrder(['Enviadas a auditoría de campo', '3', 'Visitadas por el auditor', '2', '66,7 % de las enviadas',
-            'Pendientes por visitar', '1', 'No coinciden con lo reportado', '1', '50,0 % de las visitadas'])
+        ->assertSeeHtmlInOrder(['Enviadas a auditoría de campo', '3', 'Visitadas por el auditor', '2', '66,7 %',
+            'Pendientes por visitar', '1', '33,3 %', 'No coinciden con lo reportado', '1', '50,0 %'])
         ->assertSeeHtmlInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2'])
         ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Efectividad = órdenes visitadas ÷ asignadas', 'Marta Ríos', '2', '2', '100,0 %', 'Pedro Díaz', '1', '0', '0,0 %'])
         ->assertDontSeeHtml('% no conformes')->assertDontSeeHtml('No verificables</th>');
