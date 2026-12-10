@@ -157,7 +157,9 @@ class EstadisticasAuditoria
     }
 
     /**
-     * @return array<int, array{tecnico: string, registros: int, con_errores: int, con_alertas: int, no_ejecutadas: int, pct_errores: float, pct_alertas: float}>
+     * La efectividad es el porcentaje de registros en los que el técnico sí ejecutó la suspensión.
+     *
+     * @return array<int, array{tecnico: string, registros: int, con_errores: int, con_alertas: int, ejecutadas: int, no_ejecutadas: int, pct_errores: float, pct_alertas: float, pct_efectividad: float}>
      */
     private function tecnicos($consulta): array
     {
@@ -172,9 +174,11 @@ class EstadisticasAuditoria
                 'registros' => (int) $fila->total,
                 'con_errores' => (int) $fila->con_errores,
                 'con_alertas' => (int) $fila->con_alertas,
+                'ejecutadas' => (int) $fila->total - (int) $fila->no_ejecutadas,
                 'no_ejecutadas' => (int) $fila->no_ejecutadas,
                 'pct_errores' => round((int) $fila->con_errores * 100 / max(1, (int) $fila->total), 1),
                 'pct_alertas' => round((int) $fila->con_alertas * 100 / max(1, (int) $fila->total), 1),
+                'pct_efectividad' => round(((int) $fila->total - (int) $fila->no_ejecutadas) * 100 / max(1, (int) $fila->total), 1),
             ])->all();
     }
 }

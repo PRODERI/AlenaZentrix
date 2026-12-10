@@ -185,14 +185,15 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
             ->and($d['reglas'])->toHaveCount(3);
 
         $tecnicos = collect($d['tecnicos'])->keyBy('tecnico');
-        expect($tecnicos['Ana Gómez'])->toMatchArray(['registros' => 2, 'con_errores' => 1, 'con_alertas' => 1, 'no_ejecutadas' => 1, 'pct_errores' => 50.0, 'pct_alertas' => 50.0])
-            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['registros' => 2, 'con_errores' => 1, 'con_alertas' => 1, 'no_ejecutadas' => 0]);
+        expect($tecnicos['Ana Gómez'])->toMatchArray(['registros' => 2, 'con_errores' => 1, 'con_alertas' => 1, 'no_ejecutadas' => 1, 'pct_errores' => 50.0, 'pct_alertas' => 50.0, 'ejecutadas' => 1, 'pct_efectividad' => 50.0])
+            ->and($tecnicos['Luis Quiroga'])->toMatchArray(['registros' => 2, 'con_errores' => 1, 'con_alertas' => 1, 'no_ejecutadas' => 0, 'ejecutadas' => 2, 'pct_efectividad' => 100.0]);
 
         return true;
     })
         ->assertSee('Registros por día')->assertSee('Hallazgos más frecuentes por regla')->assertSee('Motivos de no ejecución')
         ->assertSeeInOrder(['Con errores', '50,0 %'])->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
-        ->assertDontSee('No hay registros con estos filtros');
+        ->assertDontSee('No hay registros con estos filtros')
+        ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)']);
 });
 
 test('no cuenta los registros de otra empresa', function () {
@@ -296,7 +297,9 @@ test('la tabla de técnicos se ordena por la columna elegida', function () {
         ->call('ordenarTecnicos', 'tecnico')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
         ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
         ->call('ordenarTecnicos', 'no_ejecutadas')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
-        ->call('ordenarTecnicos', 'columna_falsa')->assertSet('ordenTecnicos', 'no_ejecutadas');
+        ->call('ordenarTecnicos', 'pct_efectividad')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Luis Quiroga', 'Ana Gómez'])
+        ->call('ordenarTecnicos', 'pct_efectividad')->assertViewHas('tecnicos', fn (array $t) => $nombres($t) === ['Ana Gómez', 'Luis Quiroga'])
+        ->call('ordenarTecnicos', 'columna_falsa')->assertSet('ordenTecnicos', 'pct_efectividad');
 });
 
 test('los filtros del dashboard y de la exportación comparten la misma lógica y descartan valores inválidos', function () {
