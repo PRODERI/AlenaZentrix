@@ -20,11 +20,18 @@
     $efectividad = $pct($d['ejecutadas'], $d['total']);
     $noConformes = $c['comparacion']['no_conforme'];
 
-    $resumen = [
+    $porVisitar = max(0, $c['ordenes'] - $c['visitadas']);
+    $resumenReporte = [
         ['etiqueta' => 'Suspensiones reportadas', 'valor' => $entero($d['total']), 'color' => $colores['dark'], 'detalle' => 'Registros de Survey123 en el periodo'],
         ['etiqueta' => 'Efectividad', 'valor' => $decimal($efectividad).' %', 'color' => $semaforo($efectividad), 'detalle' => $entero($d['ejecutadas']).' de '.$entero($d['total']).' se ejecutaron'],
+        ['etiqueta' => 'No ejecutadas', 'valor' => $entero($d['no_ejecutadas']), 'color' => $d['no_ejecutadas'] > 0 ? $colores['rojo'] : $colores['verde'], 'detalle' => $decimal($pct($d['no_ejecutadas'], $d['total'])).' % de las reportadas'],
         ['etiqueta' => 'Con errores', 'valor' => $decimal($d['pct_errores']).' %', 'color' => $d['con_errores'] > 0 ? $colores['rojo'] : $colores['verde'], 'detalle' => $entero($d['con_errores']).' registros con datos que no cumplen las reglas'],
-        ['etiqueta' => 'Verificadas en campo', 'valor' => $entero($c['visitadas']), 'color' => $colores['dark'], 'detalle' => $entero($noConformes).' no coinciden con lo reportado'],
+    ];
+    $resumenCampo = [
+        ['etiqueta' => 'Enviadas a auditoría de campo', 'valor' => $entero($c['ordenes']), 'color' => $colores['dark'], 'detalle' => $decimal($pct($c['ordenes'], $d['ejecutadas'])).' % de las ejecutadas'],
+        ['etiqueta' => 'Visitadas por el auditor', 'valor' => $entero($c['visitadas']), 'color' => $colores['verde'], 'detalle' => $decimal($pct($c['visitadas'], $c['ordenes'])).' % de las enviadas'],
+        ['etiqueta' => 'Pendientes por visitar', 'valor' => $entero($porVisitar), 'color' => $porVisitar > 0 ? $colores['ambar'] : $colores['verde'], 'detalle' => 'Enviadas que aún no tienen visita'],
+        ['etiqueta' => 'No coinciden con lo reportado', 'valor' => $entero($noConformes), 'color' => $noConformes > 0 ? $colores['rojo'] : $colores['verde'], 'detalle' => $decimal($pct($noConformes, $c['visitadas'])).' % de las visitadas'],
     ];
 
     $embudo = [
