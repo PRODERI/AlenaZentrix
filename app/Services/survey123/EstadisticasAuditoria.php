@@ -116,7 +116,7 @@ class EstadisticasAuditoria
      * preliminar de la orden, la comparación del último reporte y el técnico de la empresa que hizo la visita.
      *
      * @param  Builder<SurveyRegistro>  $registros
-     * @return array{ordenes: int, visitadas: int, por_estado: array<string, int>, preliminar: array<string, int>, comparacion: array<string, int>, auditores: array<int, array<string, mixed>>}
+     * @return array{ordenes: int, visitadas: int, por_estado: array<string, int>, preliminar: array<string, int>, comparacion: array<string, int>, auditores: array<int, array{auditor: string, asignadas: int, visitadas: int, pct_efectividad: float}>}
      */
     private function campo(Builder $registros): array
     {
@@ -157,27 +157,23 @@ class EstadisticasAuditoria
     }
 
     /**
-     * Técnicos de la empresa que hacen las visitas de campo, con sus órdenes asignadas y cómo salió la comparación de las visitadas.
+     * Técnicos de la empresa que hacen las visitas de campo, con su efectividad: órdenes visitadas (con reporte) ÷ asignadas.
+     * La conformidad no se mide aquí porque habla de lo que reportó el contratista, no del trabajo de nuestro técnico.
      *
      * @param  Collection<int, array<string, mixed>>  $visitas
-     * @return array<int, array{auditor: string, asignadas: int, visitadas: int, conformes: int, no_conformes: int, no_verificables: int, pct_no_conformes: float}>
+     * @return array<int, array{auditor: string, asignadas: int, visitadas: int, pct_efectividad: float}>
      */
     private function auditores(Collection $visitas): array
     {
         return $visitas->groupBy(fn (array $visita): string => (string) $visita['personal'])
             ->map(function (Collection $ordenes): array {
-                $visitadas = $ordenes->where('visitada', true);
-                $contar = fn (ResultadoComparacion $resultado): int => $visitadas->where('comparacion', $resultado->value)->count();
-                $noConformes = $contar(ResultadoComparacion::NoConforme);
+                $visitadas = $ordenes->where('visitada', true)->count();
 
                 return [
                     'auditor' => $ordenes->first()['auditor'],
                     'asignadas' => $ordenes->count(),
-                    'visitadas' => $visitadas->count(),
-                    'conformes' => $contar(ResultadoComparacion::Conforme),
-                    'no_conformes' => $noConformes,
-                    'no_verificables' => $contar(ResultadoComparacion::NoVerificable),
-                    'pct_no_conformes' => $visitadas->isEmpty() ? 0.0 : round($noConformes * 100 / $visitadas->count(), 1),
+                    'visitadas' => $visitadas,
+                    'pct_efectividad' => round($visitadas * 100 / $ordenes->count(), 1),
                 ];
             })
             ->sortBy([['asignadas', 'desc'], ['auditor', 'asc']])

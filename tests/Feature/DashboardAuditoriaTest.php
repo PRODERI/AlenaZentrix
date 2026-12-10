@@ -263,8 +263,8 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
             ->and($d['campo']['preliminar'])->toBe(['positivo' => 1, 'negativo' => 1, 'pendiente' => 1])
             ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1])
             ->and($d['campo']['auditores'])->toBe([
-                ['auditor' => 'Marta Ríos', 'asignadas' => 2, 'visitadas' => 2, 'conformes' => 1, 'no_conformes' => 1, 'no_verificables' => 0, 'pct_no_conformes' => 50.0],
-                ['auditor' => 'Pedro Díaz', 'asignadas' => 1, 'visitadas' => 0, 'conformes' => 0, 'no_conformes' => 0, 'no_verificables' => 0, 'pct_no_conformes' => 0.0],
+                ['auditor' => 'Marta Ríos', 'asignadas' => 2, 'visitadas' => 2, 'pct_efectividad' => 100.0],
+                ['auditor' => 'Pedro Díaz', 'asignadas' => 1, 'visitadas' => 0, 'pct_efectividad' => 0.0],
             ]);
 
         return true;
@@ -272,7 +272,8 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
         ->assertSeeHtml('data-test="avance-campo"')->assertDontSeeHtml('data-test="tabla-visitas"')
         ->assertSeeHtmlInOrder(['Se enviaron', '3', 'a auditoría de campo, se visitaron', '2', '1', 'no coinciden'])
         ->assertSeeHtmlInOrder(['Avance del trabajo de campo', '66,7 %', 'terminadas', 'Asignadas', '1', 'Completadas', '2'])
-        ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Marta Ríos', '2', '2', '50,0 %', 'Pedro Díaz', '1', '0', '0,0 %']);
+        ->assertSeeHtml('data-test="tabla-tecnicos-campo"')->assertSeeHtmlInOrder(['Técnicos en campo', 'Efectividad = órdenes visitadas ÷ asignadas', 'Marta Ríos', '2', '2', '100,0 %', 'Pedro Díaz', '1', '0', '0,0 %'])
+        ->assertDontSeeHtml('% no conformes')->assertDontSeeHtml('No verificables</th>');
 });
 
 test('las pestañas separan la auditoría en escritorio de la de campo', function () {
