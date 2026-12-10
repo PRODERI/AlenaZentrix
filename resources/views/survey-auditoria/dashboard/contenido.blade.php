@@ -22,16 +22,16 @@
 
     $porVisitar = max(0, $c['ordenes'] - $c['visitadas']);
     $resumenReporte = [
-        ['etiqueta' => 'Suspensiones reportadas', 'valor' => $entero($d['total']), 'color' => $colores['dark'], 'ayuda' => 'Registros de Survey123 en el periodo'],
-        ['etiqueta' => 'Efectividad', 'valor' => $entero($d['ejecutadas']), 'porcentaje' => $efectividad, 'color' => $semaforo($efectividad), 'ayuda' => 'Suspensiones ejecutadas y su % sobre las reportadas'],
-        ['etiqueta' => 'No ejecutadas', 'valor' => $entero($d['no_ejecutadas']), 'porcentaje' => $pct($d['no_ejecutadas'], $d['total']), 'color' => $d['no_ejecutadas'] > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => '% sobre las reportadas'],
-        ['etiqueta' => 'Con errores', 'valor' => $entero($d['con_errores']), 'porcentaje' => $d['pct_errores'], 'color' => $d['con_errores'] > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => 'Registros con datos que no cumplen las reglas; % sobre los reportados'],
+        ['etiqueta' => 'Suspensiones reportadas', 'valor' => $entero($d['total']), 'color' => $colores['dark'], 'ayuda' => 'Registros que llegaron de Survey123 en el periodo'],
+        ['etiqueta' => 'Ejecutadas', 'valor' => $entero($d['ejecutadas']), 'porcentaje' => $efectividad, 'color' => $semaforo($efectividad), 'ayuda' => 'Suspensiones que el técnico sí ejecutó. El % es la efectividad: ejecutadas ÷ reportadas'],
+        ['etiqueta' => 'No ejecutadas', 'valor' => $entero($d['no_ejecutadas']), 'porcentaje' => $pct($d['no_ejecutadas'], $d['total']), 'color' => $d['no_ejecutadas'] > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => 'No se pudo suspender (predio cerrado, usuario impide…). % sobre las reportadas'],
+        ['etiqueta' => 'Con errores', 'valor' => $entero($d['con_errores']), 'porcentaje' => $d['pct_errores'], 'color' => $d['con_errores'] > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => 'Registros con datos que no cumplen las reglas de auditoría. % sobre las reportadas'],
     ];
     $resumenCampo = [
-        ['etiqueta' => 'Enviadas a auditoría de campo', 'valor' => $entero($c['ordenes']), 'porcentaje' => $pct($c['ordenes'], $d['ejecutadas']), 'color' => $colores['dark'], 'ayuda' => '% sobre las ejecutadas'],
-        ['etiqueta' => 'Visitadas por el auditor', 'valor' => $entero($c['visitadas']), 'porcentaje' => $pct($c['visitadas'], $c['ordenes']), 'color' => $colores['verde'], 'ayuda' => '% sobre las enviadas a campo'],
-        ['etiqueta' => 'Pendientes por visitar', 'valor' => $entero($porVisitar), 'porcentaje' => $pct($porVisitar, $c['ordenes']), 'color' => $porVisitar > 0 ? $colores['ambar'] : $colores['verde'], 'ayuda' => 'Enviadas que aún no tienen visita; % sobre las enviadas'],
-        ['etiqueta' => 'No coinciden con lo reportado', 'valor' => $entero($noConformes), 'porcentaje' => $pct($noConformes, $c['visitadas']), 'color' => $noConformes > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => '% sobre las visitadas'],
+        ['etiqueta' => 'Enviadas a auditoría de campo', 'valor' => $entero($c['ordenes']), 'porcentaje' => $pct($c['ordenes'], $d['ejecutadas']), 'color' => $colores['dark'], 'ayuda' => 'Ejecutadas que se mandaron a verificar en el predio. % sobre las ejecutadas'],
+        ['etiqueta' => 'Visitadas por el auditor', 'valor' => $entero($c['visitadas']), 'porcentaje' => $pct($c['visitadas'], $c['ordenes']), 'color' => $colores['verde'], 'ayuda' => 'Órdenes en las que el auditor ya hizo la visita. % sobre las enviadas'],
+        ['etiqueta' => 'Pendientes por visitar', 'valor' => $entero($porVisitar), 'porcentaje' => $pct($porVisitar, $c['ordenes']), 'color' => $porVisitar > 0 ? $colores['ambar'] : $colores['verde'], 'ayuda' => 'Enviadas a campo que aún no tienen visita. % sobre las enviadas'],
+        ['etiqueta' => 'No coinciden con lo reportado', 'valor' => $entero($noConformes), 'porcentaje' => $pct($noConformes, $c['visitadas']), 'color' => $noConformes > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => 'Lo encontrado en el predio no coincide con lo que reportó el técnico. % sobre las visitadas'],
     ];
 
     $embudo = [
@@ -58,8 +58,8 @@
 
     $detalle = [
         'Resultado de las reglas de auditoría' => [
-            ['etiqueta' => 'Para revisar (alertas)', 'valor' => $entero($d['con_alertas']), 'porcentaje' => $d['pct_alertas'], 'color' => $colores['ambar'], 'ayuda' => 'Registros con algo que conviene mirar'],
-            ['etiqueta' => 'Limpios', 'valor' => $entero($d['limpios']), 'porcentaje' => $d['pct_limpios'], 'color' => $colores['verde'], 'ayuda' => 'Registros sin hallazgos'],
+            ['etiqueta' => 'Para revisar (alertas)', 'valor' => $entero($d['con_alertas']), 'porcentaje' => $d['pct_alertas'], 'color' => $colores['ambar'], 'ayuda' => 'Registros con algo que conviene mirar. % sobre las reportadas'],
+            ['etiqueta' => 'Limpios', 'valor' => $entero($d['limpios']), 'porcentaje' => $d['pct_limpios'], 'color' => $colores['verde'], 'ayuda' => 'Registros sin ningún hallazgo. % sobre las reportadas'],
             ['etiqueta' => 'Sin auditar', 'valor' => $d['sin_auditar'], 'color' => $colores['gris'], 'ayuda' => 'Aún no pasan por las reglas'],
         ],
         'Revisión de fotos' => [
@@ -78,11 +78,11 @@
     $revisadas = $dec['aprobada'] + $dec['aprobada_con_correcciones'] + $dec['aprobada_tras_correccion'] + $dec['no_aprobada'];
     $deRevisadas = fn (int $n): float => $pct($n, $revisadas);
     $escritorio = [
-        ['etiqueta' => 'Se aprueba', 'valor' => $entero($dec['aprobada']), 'porcentaje' => $deRevisadas($dec['aprobada']), 'color' => $colores['verde']],
+        ['etiqueta' => 'Se aprueba', 'valor' => $entero($dec['aprobada']), 'porcentaje' => $deRevisadas($dec['aprobada']), 'color' => $colores['verde'], 'ayuda' => 'Revisadas sin observaciones. % sobre las revisadas'],
         ['etiqueta' => 'Aprobada solicitando correcciones', 'valor' => $entero($dec['aprobada_con_correcciones']), 'porcentaje' => $deRevisadas($dec['aprobada_con_correcciones']), 'color' => $colores['ambar'],
-            'ayuda' => $entero($dec['correcciones_pendientes']).' esperando la corrección, '.$entero($dec['correcciones_recibidas']).' recibidas'],
-        ['etiqueta' => 'Aprobada tras la corrección', 'valor' => $entero($dec['aprobada_tras_correccion']), 'porcentaje' => $deRevisadas($dec['aprobada_tras_correccion']), 'color' => $colores['verde']],
-        ['etiqueta' => 'No se aprueba', 'valor' => $entero($dec['no_aprobada']), 'porcentaje' => $deRevisadas($dec['no_aprobada']), 'color' => $colores['rojo']],
+            'ayuda' => 'Se pidió corregir algo: '.$entero($dec['correcciones_pendientes']).' esperando la corrección, '.$entero($dec['correcciones_recibidas']).' recibidas. % sobre las revisadas'],
+        ['etiqueta' => 'Aprobada tras la corrección', 'valor' => $entero($dec['aprobada_tras_correccion']), 'porcentaje' => $deRevisadas($dec['aprobada_tras_correccion']), 'color' => $colores['verde'], 'ayuda' => 'Corregidas por el contratista y aprobadas. % sobre las revisadas'],
+        ['etiqueta' => 'No se aprueba', 'valor' => $entero($dec['no_aprobada']), 'porcentaje' => $deRevisadas($dec['no_aprobada']), 'color' => $colores['rojo'], 'ayuda' => 'Revisadas que no se aprueban. % sobre las revisadas'],
     ];
 
     $filasMetodo = collect($d['por_metodo'])->map(fn ($n, $k) => ['etiqueta' => \App\Models\SurveyRegistro::METODOS[$k] ?? $k, 'valor' => $n, 'color' => '#17222E'])->values()->all();
