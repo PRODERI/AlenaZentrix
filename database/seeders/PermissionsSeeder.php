@@ -43,6 +43,7 @@ class PermissionsSeeder extends Seeder
         'admin.configuracion' => ['label' => 'Gestionar configuración del sistema',               'modulo' => 'Administración'],
         'empresa.admin' => ['label' => 'Gestionar configuración de la propia empresa',          'modulo' => 'Administración'],
         'survey.eliminar' => ['label' => 'Eliminar registros de Survey123 con sus fotos',        'modulo' => 'Auditoría de suspensiones'],
+        'contratistas.asignar' => ['label' => 'Crear contratistas y asignarles los técnicos de Survey123', 'modulo' => 'Auditoría de suspensiones'],
         'sst.preoperacional' => ['label' => 'Llenar el preoperacional de motocicleta',              'modulo' => 'SST'],
         'sst.ver' => ['label' => 'Consultar y exportar los preoperacionales',            'modulo' => 'SST'],
     ];
@@ -61,6 +62,7 @@ class PermissionsSeeder extends Seeder
             'admin.configuracion',
             'empresa.admin',
             'survey.eliminar',
+            'contratistas.asignar',
             'sst.preoperacional', 'sst.ver',
         ],
 
@@ -70,6 +72,7 @@ class PermissionsSeeder extends Seeder
             'informes.ordenes', 'informes',
             'mapa.ver',
             'evidencias.ver',
+            'contratistas.asignar',
         ],
 
         'Lector' => [

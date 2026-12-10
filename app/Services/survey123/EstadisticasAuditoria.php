@@ -24,6 +24,9 @@ use Illuminate\Support\Collection;
  */
 class EstadisticasAuditoria
 {
+    /** Nombre con que se muestran los registros cuyo técnico aún no tiene contratista. */
+    public const SIN_CONTRATISTA = 'Sin contratista';
+
     /** Por encima de estos días no se rellenan los días sin registros en la serie. */
     private const DIAS_MAXIMOS_SIN_HUECOS = 92;
 
@@ -106,6 +109,7 @@ class EstadisticasAuditoria
             'motivos' => $this->conteo($plano()->where('suspension_ejecutada', false), 'motivo_no_ejecucion'),
             'reglas' => $this->reglas($base()),
             'tecnicos' => $this->tecnicos($plano()),
+            'contratistas' => $this->contratistas($plano()),
             'campo' => $this->campo($base()),
         ];
     }
@@ -128,16 +132,19 @@ class EstadisticasAuditoria
             ->join('procesos', 'procesos.id', '=', 'orden_jobs.proceso_id')
             ->join('origenes_informacion', 'origenes_informacion.id', '=', 'orden_jobs.origen_informacion_id')
             ->leftJoin('personals', 'personals.id', '=', 'orden_jobs.personals_id')
+            ->leftJoin('survey_registros as sr', 'sr.id', '=', 'orden_jobs.survey_registro_id')
+            ->leftJoin('contratistas', 'contratistas.id', '=', 'sr.contratista_id')
             ->whereIn('orden_jobs.survey_registro_id', $ids)
             ->where('orden_jobs.tipo_servicio', TipoServicio::AuditoriaCampo->value)
             ->where('procesos.nombre', $catalogo)
             ->where('origenes_informacion.nombre', $catalogo)
-            ->selectRaw("orden_jobs.estado, orden_jobs.resultado, orden_jobs.personals_id, personals.nombres, personals.apellidos,
+            ->selectRaw("orden_jobs.estado, orden_jobs.resultado, orden_jobs.personals_id, personals.nombres, personals.apellidos, contratistas.nombre as contratista,
                 {$ultimoReporte('resultado_comparacion')} as comparacion, {$ultimoReporte('created_at')} as visitado_en")
             ->get()
             ->map(fn ($fila): array => [
                 'personal' => $fila->personals_id,
                 'auditor' => trim($fila->nombres.' '.$fila->apellidos) ?: 'Sin asignar',
+                'contratista' => $fila->contratista ?? self::SIN_CONTRATISTA,
                 'estado' => (string) $fila->estado,
                 'preliminar' => in_array($fila->resultado, ['positivo', 'negativo'], true) ? $fila->resultado : 'pendiente',
                 'comparacion' => ResultadoComparacion::tryFrom((string) $fila->comparacion)?->value ?? 'sin_resultado',
@@ -153,6 +160,7 @@ class EstadisticasAuditoria
             'preliminar' => $contar('preliminar', ['positivo', 'negativo', 'pendiente']),
             'comparacion' => $contar('comparacion', [...array_column(ResultadoComparacion::cases(), 'value'), 'sin_resultado']),
             'auditores' => $this->auditores($visitas),
+            'contratistas' => $this->contratistasEnCampo($visitas),
         ];
     }
 
@@ -247,20 +255,102 @@ class EstadisticasAuditoria
     }
 
     /**
+     * Rendimiento por contratista, con la contratista que quedó en cada registro. La efectividad es ejecutadas ÷
+     * registros; la revisión en escritorio solo cuenta las ejecutadas, con la última decisión de cada una.
+     *
+     * @return array<int, array{contratista: string, tecnicos: int, registros: int, ejecutadas: int, no_ejecutadas: int, con_errores: int, con_alertas: int, revisadas: int, aprobadas: int, con_correcciones: int, no_aprobadas: int, pct_efectividad: float, pct_errores: float, pct_alertas: float, pct_aprobadas: float, pct_no_aprobadas: float}>
+     */
+    private function contratistas($consulta): array
+    {
+        $conclusion = '(select d.conclusion from decisiones_auditoria d where d.survey_registro_id = survey_registros.id order by d.ronda desc limit 1)';
+        $aprobadas = "'".ConclusionAuditoria::Aprobada->value."', '".ConclusionAuditoria::AprobadaTrasCorreccion->value."'";
+
+        return $consulta->leftJoin('contratistas', 'contratistas.id', '=', 'survey_registros.contratista_id')
+            ->selectRaw(
+                "contratistas.nombre as contratista, count(distinct survey_registros.tecnico) as tecnicos, count(*) as total,
+                sum(case when survey_registros.suspension_ejecutada = 1 then 1 else 0 end) as ejecutadas,
+                sum(case when survey_registros.total_errores > 0 then 1 else 0 end) as con_errores,
+                sum(case when survey_registros.total_alertas > 0 then 1 else 0 end) as con_alertas,
+                sum(case when survey_registros.suspension_ejecutada = 1 and {$conclusion} is not null then 1 else 0 end) as revisadas,
+                sum(case when survey_registros.suspension_ejecutada = 1 and {$conclusion} in ({$aprobadas}) then 1 else 0 end) as aprobadas,
+                sum(case when survey_registros.suspension_ejecutada = 1 and {$conclusion} = ? then 1 else 0 end) as con_correcciones,
+                sum(case when survey_registros.suspension_ejecutada = 1 and {$conclusion} = ? then 1 else 0 end) as no_aprobadas",
+                [ConclusionAuditoria::AprobadaConCorrecciones->value, ConclusionAuditoria::NoAprobada->value]
+            )
+            ->groupBy('survey_registros.contratista_id', 'contratistas.nombre')
+            ->get()
+            ->map(function ($fila): array {
+                $total = (int) $fila->total;
+                $revisadas = (int) $fila->revisadas;
+                $sobre = fn (int $parte, int $de): float => $de > 0 ? round($parte * 100 / $de, 1) : 0.0;
+
+                return [
+                    'contratista' => $fila->contratista ?? self::SIN_CONTRATISTA,
+                    'tecnicos' => (int) $fila->tecnicos,
+                    'registros' => $total,
+                    'ejecutadas' => (int) $fila->ejecutadas,
+                    'no_ejecutadas' => $total - (int) $fila->ejecutadas,
+                    'con_errores' => (int) $fila->con_errores,
+                    'con_alertas' => (int) $fila->con_alertas,
+                    'revisadas' => $revisadas,
+                    'aprobadas' => (int) $fila->aprobadas,
+                    'con_correcciones' => (int) $fila->con_correcciones,
+                    'no_aprobadas' => (int) $fila->no_aprobadas,
+                    'pct_efectividad' => $sobre((int) $fila->ejecutadas, $total),
+                    'pct_errores' => $sobre((int) $fila->con_errores, $total),
+                    'pct_alertas' => $sobre((int) $fila->con_alertas, $total),
+                    'pct_aprobadas' => $sobre((int) $fila->aprobadas, $revisadas),
+                    'pct_no_aprobadas' => $sobre((int) $fila->no_aprobadas, $revisadas),
+                ];
+            })
+            ->sortBy([fn (array $a, array $b): int => [$a['contratista'] === self::SIN_CONTRATISTA, $b['registros'], $a['contratista']] <=> [$b['contratista'] === self::SIN_CONTRATISTA, $a['registros'], $b['contratista']]])
+            ->values()->all();
+    }
+
+    /**
+     * Lo que encontró el auditor en el predio, por contratista: aquí la no conformidad sí aplica, porque mide si lo
+     * que reportó la contratista coincide con lo que hay en campo.
+     *
+     * @param  Collection<int, array<string, mixed>>  $visitas
+     * @return array<int, array{contratista: string, enviadas: int, visitadas: int, conformes: int, no_conformes: int, pct_no_conformes: float}>
+     */
+    private function contratistasEnCampo(Collection $visitas): array
+    {
+        return $visitas->groupBy('contratista')
+            ->map(function (Collection $ordenes, string $contratista): array {
+                $visitadas = $ordenes->where('visitada', true)->count();
+                $noConformes = $ordenes->where('comparacion', ResultadoComparacion::NoConforme->value)->count();
+
+                return [
+                    'contratista' => $contratista,
+                    'enviadas' => $ordenes->count(),
+                    'visitadas' => $visitadas,
+                    'conformes' => $ordenes->where('comparacion', ResultadoComparacion::Conforme->value)->count(),
+                    'no_conformes' => $noConformes,
+                    'pct_no_conformes' => $visitadas > 0 ? round($noConformes * 100 / $visitadas, 1) : 0.0,
+                ];
+            })
+            ->sortBy([fn (array $a, array $b): int => [$a['contratista'] === self::SIN_CONTRATISTA, $b['enviadas'], $a['contratista']] <=> [$b['contratista'] === self::SIN_CONTRATISTA, $a['enviadas'], $b['contratista']]])
+            ->values()->all();
+    }
+
+    /**
      * La efectividad es el porcentaje de registros en los que el técnico sí ejecutó la suspensión.
      *
-     * @return array<int, array{tecnico: string, registros: int, con_errores: int, con_alertas: int, ejecutadas: int, no_ejecutadas: int, pct_errores: float, pct_alertas: float, pct_efectividad: float}>
+     * @return array<int, array{tecnico: string, contratista: string, registros: int, con_errores: int, con_alertas: int, ejecutadas: int, no_ejecutadas: int, pct_errores: float, pct_alertas: float, pct_efectividad: float}>
      */
     private function tecnicos($consulta): array
     {
         return $consulta->selectRaw(
-            'tecnico, count(*) as total,
+            'tecnico, max(contratistas.nombre) as contratista, count(*) as total,
             sum(case when total_errores > 0 then 1 else 0 end) as con_errores,
             sum(case when total_alertas > 0 then 1 else 0 end) as con_alertas,
             sum(case when suspension_ejecutada = 1 then 0 else 1 end) as no_ejecutadas'
-        )->groupBy('tecnico')->orderByDesc('total')->orderBy('tecnico')->get()
+        )->leftJoin('contratistas', 'contratistas.id', '=', 'survey_registros.contratista_id')
+            ->groupBy('tecnico')->orderByDesc('total')->orderBy('tecnico')->get()
             ->map(fn ($fila): array => [
                 'tecnico' => $fila->tecnico ?: '(sin técnico)',
+                'contratista' => $fila->contratista ?? self::SIN_CONTRATISTA,
                 'registros' => (int) $fila->total,
                 'con_errores' => (int) $fila->con_errores,
                 'con_alertas' => (int) $fila->con_alertas,

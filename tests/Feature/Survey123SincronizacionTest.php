@@ -5,8 +5,10 @@ use App\Jobs\ConsultarUbicacionDelContratoJob;
 use App\Jobs\RevisarFotosIAJob;
 use App\Models\AjusteRevisionIA;
 use App\Models\Company;
+use App\Models\Contratista;
 use App\Models\SurveyAdjunto;
 use App\Models\SurveyRegistro;
+use App\Models\TecnicoSurvey;
 use App\Models\UbicacionContrato;
 use App\Services\survey123\EliminadorDeRegistros;
 use App\Services\survey123\HuellaDeFoto;
@@ -545,4 +547,23 @@ test('con el GIS habilitado, sincronizar pide el punto del contrato de cada regi
 
     (new Survey123Sincronizador(clienteSurvey()))->sincronizar($conGis->id, conFotos: false);
     Queue::assertNotPushed(ConsultarUbicacionDelContratoJob::class);
+});
+
+test('sincronizar enlaza cada registro con su técnico del catálogo y le pone la contratista que tiene ese técnico', function () {
+    Storage::fake('s3');
+    $empresa = Company::factory()->create();
+    $contratista = Contratista::factory()->create(['company_id' => $empresa->id, 'nombre' => 'CIC']);
+    TecnicoSurvey::factory()->create(['company_id' => $empresa->id, 'nombre' => 'Luis Quiroga', 'contratista_id' => $contratista->id]);
+    $nuevo = featureSurvey(3);
+    $nuevo['attributes']['tecnico'] = 'Pedro Nuevo';
+    simularArcGis([featureSurvey(), $nuevo]);
+
+    (new Survey123Sincronizador(clienteSurvey()))->sincronizar($empresa->id, conFotos: false);
+
+    $registros = SurveyRegistro::query()->withoutGlobalScopes()->with('tecnicoSurvey')->get()->keyBy('tecnico');
+
+    expect(TecnicoSurvey::query()->withoutGlobalScopes()->count())->toBe(2)
+        ->and($registros['Luis Quiroga']->contratista_id)->toBe($contratista->id)
+        ->and($registros['Pedro Nuevo']->tecnicoSurvey->nombre)->toBe('Pedro Nuevo')
+        ->and($registros['Pedro Nuevo']->contratista_id)->toBeNull();
 });

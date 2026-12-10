@@ -10,6 +10,16 @@
         </div>
     </div>
 
+    @if ($tecnicosSinContratista > 0)
+        <flux:callout icon="user-group" color="amber" data-test="aviso-sin-contratista">
+            <flux:callout.heading>{{ $tecnicosSinContratista === 1 ? 'Hay 1 técnico sin contratista' : "Hay {$tecnicosSinContratista} técnicos sin contratista" }}</flux:callout.heading>
+            <flux:callout.text>Sus registros no cuentan para ninguna contratista hasta que se les asigne una.</flux:callout.text>
+            <x-slot name="actions">
+                <flux:button :href="route('operaciones.survey-auditoria.tecnicos')" size="sm" wire:navigate>Asignar contratista</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
+
     <div class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" data-test="filtros">
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <flux:input type="date" wire:model.live="desde" label="Desde" />
@@ -41,6 +51,14 @@
                 @foreach ($listaDeTecnicos as $nombre)
                     <flux:select.option value="{{ $nombre }}">{{ $nombre }}</flux:select.option>
                 @endforeach
+            </flux:select>
+
+            <flux:select wire:model.live="contratista" label="Contratista" data-test="filtro-contratista">
+                <flux:select.option value="">Todas</flux:select.option>
+                @foreach ($listaDeContratistas as $id => $nombre)
+                    <flux:select.option value="{{ $id }}">{{ $nombre }}</flux:select.option>
+                @endforeach
+                <flux:select.option value="{{ \App\Exports\SurveyAuditoria\FiltrosSurveyExportacion::SIN_CONTRATISTA }}">Sin contratista</flux:select.option>
             </flux:select>
 
             <flux:select wire:model.live="categoria" label="Categoría">

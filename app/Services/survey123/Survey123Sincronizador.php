@@ -130,6 +130,8 @@ class Survey123Sincronizador
                 $resumen['sin_cambios']++;
             }
 
+            app(CatalogoDeTecnicos::class)->enlazar($registro);
+
             $fotosNuevas = 0;
 
             if ($conFotos) {

@@ -52,6 +52,34 @@
         @endif
     </div>
 
+    <h3 style="{{ $seccion }}">Contratistas en campo</h3>
+    <p style="{{ $ayuda }}">Lo que encontró el auditor en el predio, según la contratista del técnico que reportó. % no conformes = no coinciden con lo reportado ÷ visitadas.</p>
+    @if (count($d['campo']['contratistas']) === 0)
+        <p style="font-size:12px;color:#5B6573;">No hay registros enviados a campo con estos filtros.</p>
+    @else
+        <table data-test="tabla-contratistas-campo" style="width:100%;border-collapse:collapse;margin-top:6px;">
+            <thead>
+                <tr>
+                    @foreach (['Contratista', 'Enviadas a campo', 'Visitadas', 'Conformes', 'No conformes', '% no conformes'] as $i => $nombre)
+                        <th style="{{ $encabezado }}text-align:{{ $i === 0 ? 'left' : 'center' }};">{{ $nombre }}</th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($d['campo']['contratistas'] as $fila)
+                    <tr>
+                        <td style="{{ $celda }}font-weight:bold;">{{ $fila['contratista'] }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['enviadas']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['visitadas']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['conformes']) }}</td>
+                        <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_conformes']) }}</td>
+                        <td data-test="no-conformes-contratista" style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $fila['no_conformes'] > 0 ? $colores['rojo'] : $colores['verde'] }};">{{ $decimal($fila['pct_no_conformes']) }} %</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <h3 style="{{ $seccion }}">Técnicos en campo</h3>
     <p style="{{ $ayuda }}">Nuestros técnicos que hacen las visitas de auditoría (órdenes de Auditoría de Campo del proceso Auditoría de Suspensiones).
         Efectividad = órdenes visitadas ÷ asignadas.
