@@ -229,9 +229,9 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
         return true;
     })
         ->assertSee('Registros por día')->assertSee('Hallazgos por regla')->assertSee('Motivos de no ejecución')
-        ->assertSeeInOrder(['Suspensiones reportadas', '4', 'Efectividad', '3', '75,0 %', 'No ejecutadas', '1', '25,0 %', 'Con errores', '2', '50,0 %'])
-        ->assertDontSee('se ejecutaron')->assertDontSee('de las reportadas')
-        ->assertSeeHtml('title="0 esperando la corrección, 1 recibidas"')
+        ->assertSeeInOrder(['Suspensiones reportadas', '4', 'Ejecutadas', '3', '75,0 %', 'El % es la efectividad: ejecutadas ÷ reportadas',
+            'No ejecutadas', '1', '25,0 %', '% sobre las reportadas', 'Con errores', '2', '50,0 %'])
+        ->assertSee('0 esperando la corrección, 1 recibidas')
         ->assertDontSeeHtml('data-test="frase-resumen"')->assertSee('Predio cerrado o desocupado')->assertSee('Sonda (Dispositivo CTS)')
         ->assertDontSee('No hay registros con estos filtros')
         ->assertSeeHtmlInOrder(['Efectividad', 'Ana Gómez', '50,0 % (1)', 'Luis Quiroga', '100,0 % (2)'])
