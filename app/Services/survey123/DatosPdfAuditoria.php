@@ -23,6 +23,16 @@ class DatosPdfAuditoria
 
     private const CALIDAD_FOTO = 65;
 
+    /** Fotos que sube el auditor en la visita de campo, por clave de `datos_servicio`, en el orden en que se muestran. */
+    public const FOTOS_DE_LA_VISITA = [
+        'fotos_fachada' => 'Fachada',
+        'fotos_medidor' => 'Medidor',
+        'fotos_lectura' => 'Lectura',
+        'fotos_dispositivo' => 'Dispositivo',
+        'fotos_suspension' => 'Suspensión',
+        'fotos_no_ejecucion' => 'No ejecución',
+    ];
+
     /** @return array<string, mixed> */
     public function armar(SurveyRegistro $registro): array
     {
@@ -56,6 +66,7 @@ class DatosPdfAuditoria
             'ultimaDecision' => $decisiones === [] ? null : end($decisiones),
             'firma' => $ultima === null ? null : $this->firma($ultima, $zona),
             'visita' => $this->visita($registro),
+            'fotosVisita' => $this->fotosVisita($registro),
             'cierreVisita' => $this->cierreVisita($registro, $zona),
             'ubicacion' => [
                 'latitud' => $registro->latitud,
@@ -203,6 +214,43 @@ class DatosPdfAuditoria
                 'detalle' => $f['detalle'] ?? null,
             ])->all(),
         ];
+    }
+
+    /**
+     * Fotos que tomó el auditor en la visita de campo (último reporte de la orden más reciente), agrupadas por tipo
+     * como las del técnico. Las adicionales del reporte van al final; la que falte en el disco se omite.
+     *
+     * @return array<int, array{titulo: string, fotos: array<int, array{src: string, etiqueta: string, aviso: ?string}>}>
+     */
+    private function fotosVisita(SurveyRegistro $registro): array
+    {
+        $reporte = $registro->ordenes->sortByDesc('created_at')->first()?->reportes->sortByDesc('created_at')->first();
+
+        if ($reporte === null) {
+            return [];
+        }
+
+        $disco = Storage::disk('s3');
+        $datos = $reporte->datos_servicio ?? [];
+        $rutasPorTipo = collect(self::FOTOS_DE_LA_VISITA)
+            ->mapWithKeys(fn (string $titulo, string $clave): array => [$titulo => $datos[$clave] ?? []])
+            ->put('Adicionales', $reporte->imagenes ?? []);
+
+        return $rutasPorTipo
+            ->map(function (mixed $rutas, string $titulo) use ($disco): array {
+                $fotos = collect(is_array($rutas) ? $rutas : [])
+                    ->filter(fn (mixed $ruta): bool => is_string($ruta))
+                    ->map(fn (string $ruta): ?string => $this->fotoABase64($disco, $ruta))
+                    ->filter()
+                    ->values()
+                    ->map(fn (string $src, int $i): array => ['src' => $src, 'etiqueta' => 'Foto '.($i + 1), 'aviso' => null])
+                    ->all();
+
+                return ['titulo' => $titulo, 'fotos' => $fotos];
+            })
+            ->filter(fn (array $grupo): bool => $grupo['fotos'] !== [])
+            ->values()
+            ->all();
     }
 
     /**
