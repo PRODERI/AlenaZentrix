@@ -31,7 +31,7 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
     {
         return $this->preoperacionales->clone()
             ->inicios()
-            ->with('cierre')
+            ->with(['cierre', 'cerradoPor.personal'])
             ->reorder()
             ->orderByDesc('created_at');
     }
@@ -57,6 +57,7 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
             'Hora inicio', 'Latitud inicio', 'Longitud inicio', 'Km inicial',
             'Hora cierre', 'Latitud cierre', 'Longitud cierre', 'Km final', 'Km recorridos',
             'Con novedades', 'Observaciones', 'Fotos inicio', 'Fotos cierre',
+            'Cierre forzado', 'Cierre forzado por', 'Motivo cierre forzado',
             ...$puntos,
         ];
     }
@@ -95,6 +96,9 @@ class PreoperacionalesMotoExport implements FromQuery, ShouldAutoSize, WithCusto
             $inicio->observaciones,
             count($inicio->fotos ?? []),
             $cierre === null ? null : count($cierre->fotos ?? []),
+            $inicio->cierre_forzado_at?->timezone(PreoperacionalMoto::ZONA_HORARIA)->format('d/m/Y H:i'),
+            $inicio->cerradaAFuerza() ? ($inicio->cerradoPor?->fullName() ?? 'Administrador') : null,
+            $inicio->motivo_cierre_forzado,
             ...$puntos,
         ];
     }

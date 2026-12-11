@@ -12,6 +12,7 @@ use Database\Seeders\PermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Excel as TipoExcel;
@@ -218,22 +219,30 @@ test('el Excel trae una fila por jornada con el inicio, el cierre y una columna 
     $abierto = PreoperacionalMoto::factory()->create([
         'user_id' => $lector->id, 'fecha' => PreoperacionalMoto::hoy()->subDay()->toDateString(), 'created_at' => now()->subDay(),
     ]);
+    $forzado = PreoperacionalMoto::factory()->create([
+        'user_id' => $lector->id, 'fecha' => PreoperacionalMoto::hoy()->subDays(2)->toDateString(), 'created_at' => now()->subDays(2),
+    ]);
+    $admin = usuarioDelPanel($empresa, 'Administrador');
+    $this->travelTo(Carbon::parse('2026-12-10 23:30:00', 'UTC'));
+    $forzado->forzarCierre($admin, 'Se le descargó el celular');
+    $this->travelBack();
     PreoperacionalMoto::factory()->create();
 
     app(TenantService::class)->set($empresa);
     ['hoja' => $hoja, 'encabezados' => $encabezados, 'filas' => $filas] = leerExcelPreoperacional(new PreoperacionalesMotoExport(PreoperacionalMoto::query()));
 
-    expect($encabezados)->toHaveCount(18 + 27)
-        ->and(array_slice($encabezados, 0, 18))->toBe([
+    expect($encabezados)->toHaveCount(21 + 27)
+        ->and(array_slice($encabezados, 0, 21))->toBe([
             'Fecha', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa',
             'Hora inicio', 'Latitud inicio', 'Longitud inicio', 'Km inicial',
             'Hora cierre', 'Latitud cierre', 'Longitud cierre', 'Km final', 'Km recorridos',
             'Con novedades', 'Observaciones', 'Fotos inicio', 'Fotos cierre',
+            'Cierre forzado', 'Cierre forzado por', 'Motivo cierre forzado',
         ])
         ->and($encabezados)->toContain('Sistema de frenos — Freno delantero')
-        ->and($filas)->toHaveCount(2);
+        ->and($filas)->toHaveCount(3);
 
-    [$filaCerrada, $filaAbierta] = $filas;
+    [$filaCerrada, $filaAbierta, $filaForzada] = $filas;
     $columna = fn (string $titulo): int => array_search($titulo, $encabezados, true);
 
     expect($filaCerrada[2])->toBe(1012345678)
@@ -256,6 +265,10 @@ test('el Excel trae una fila por jornada con el inicio, el cierre y una columna 
         ->and($filaAbierta[8])->toBe($abierto->kilometraje)
         ->and(array_slice($filaAbierta, 9, 5))->toBe([null, null, null, null, null])
         ->and($filaAbierta[17])->toBeNull()
+        ->and(array_slice($filaCerrada, 18, 3))->toBe([null, null, null])
+        ->and(array_slice($filaAbierta, 18, 3))->toBe([null, null, null])
+        ->and(array_slice($filaForzada, 9, 5))->toBe([null, null, null, null, null])
+        ->and(array_slice($filaForzada, 18, 3))->toBe(['10/12/2026 18:30', $admin->fullName(), 'Se le descargó el celular'])
         ->and($filaAbierta[$columna('Sistema de frenos — Freno delantero')])->toBe('Cumple')
         ->and($hoja->getCell('P2')->getDataType())->toBe(DataType::TYPE_STRING);
 });
