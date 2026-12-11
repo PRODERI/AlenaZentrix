@@ -159,7 +159,7 @@ test('la hoja Auditoría replica el formato del libro: variables con su Validar 
     foreach ($variables as $variable) {
         array_push($esperados, $variable, "Validar ▸ {$variable}");
     }
-    array_push($esperados, 'Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resumen', 'Conclusión');
+    array_push($esperados, 'Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resultado de campo', 'Resumen', 'Conclusión');
 
     $hoja = $libro->getSheetByName('Auditoría');
     $encabezados = $hoja->toArray(null, false, false, false)[0];
@@ -820,7 +820,7 @@ test('los colores de fila con errores y con alertas están en el archivo', funct
 
     $hoja = libroDe(exportacionDe($empresa))->getSheetByName('Auditoría');
 
-    expect($hoja->getHighestColumn())->toBe('BG');
+    expect($hoja->getHighestColumn())->toBe('BH');
 
     $condicionales = $hoja->getConditionalStyles('A2');
     expect($condicionales)->toHaveCount(2)
@@ -1053,9 +1053,9 @@ test('la cantidad de consultas no crece con el número de registros', function (
     $pequeno = $consultas(40);
     $grande = $consultas(200);
 
-    // Cada lote de 50 registros suma dos consultas (la de la revisión con IA y la de la decisión): con 200 registros hay 3 lotes más.
+    // Cada lote de 50 registros suma tres consultas (la orden de campo, la revisión con IA y la decisión): con 200 registros hay 3 lotes más.
     // Una consulta por registro sumaría 160.
-    expect($grande)->toBeLessThanOrEqual($pequeno + 12);
+    expect($grande)->toBeLessThanOrEqual($pequeno + 15);
 });
 
 test('las fechas del Excel salen siempre en hora de Colombia, sin importar la zona de la aplicación', function () {

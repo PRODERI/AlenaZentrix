@@ -95,7 +95,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     public function table(Table $table): Table
     {
         return $table
-            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaRevisionIA', 'ultimaDecision']), $this->vista))
+            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaOrdenCampo', 'ultimaRevisionIA', 'ultimaDecision']), $this->vista))
             ->columns([
                 Tables\Columns\TextColumn::make('orden_trabajo')
                     ->label('OT')
@@ -172,6 +172,18 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         $this->correccionRecibida($record) => 'info',
                         default => $record->ultimaDecision?->conclusion->color() ?? 'gray',
                     }),
+                Tables\Columns\TextColumn::make('resultado_campo')
+                    ->label('Resultado de campo')
+                    ->badge()
+                    ->state(fn (SurveyRegistro $record): string => $record->resultadoDeCampo())
+                    ->formatStateUsing(fn (string $state): string => $state === SurveyRegistro::CAMPO_SIN_VISITA ? '—' : SurveyRegistro::RESULTADOS_CAMPO[$state])
+                    ->tooltip(fn (SurveyRegistro $record): ?string => $record->resultadoDeCampo() === SurveyRegistro::CAMPO_SIN_VISITA ? 'Sin asignar a campo' : null)
+                    ->color(fn (string $state): string => match ($state) {
+                        SurveyRegistro::CAMPO_POSITIVO => 'success',
+                        SurveyRegistro::CAMPO_NEGATIVO => 'danger',
+                        SurveyRegistro::CAMPO_PENDIENTE => 'warning',
+                        default => 'gray',
+                    }),
                 Tables\Columns\TextColumn::make('total_errores')
                     ->label('Errores ✖')
                     ->badge()
@@ -215,6 +227,12 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                             ->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', ConclusionAuditoria::AprobadaConCorrecciones->value)),
                         default => $query->whereHas('ultimaDecision', fn (Builder $q) => $q->where('conclusion', $data['value'])),
                     }),
+                Tables\Filters\SelectFilter::make('resultado_campo')
+                    ->label('Resultado de campo')
+                    ->options(SurveyRegistro::RESULTADOS_CAMPO)
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? SurveyRegistro::filtrarPorResultadoDeCampo($query, (string) $data['value'])
+                        : $query),
                 Tables\Filters\Filter::make('fecha_registro')
                     ->label('Fecha de registro')
                     ->form([
@@ -579,6 +597,10 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
 
         if (filled($ia = $this->tableFilters['revision_ia']['value'] ?? null)) {
             $lineas[] = 'Revisión de fotos: '.['sin_revisar' => 'sin revisar', 'con_observaciones' => 'con observaciones', 'sin_observaciones' => 'sin observaciones'][$ia] ?? $ia;
+        }
+
+        if (filled($campo = $this->tableFilters['resultado_campo']['value'] ?? null)) {
+            $lineas[] = 'Resultado de campo: '.mb_strtolower(SurveyRegistro::RESULTADOS_CAMPO[$campo] ?? $campo);
         }
 
         $desde = $this->tableFilters['fecha_registro']['desde'] ?? null;

@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\EstadoOrden;
 use App\Enums\EstadoSurveyRegistro;
+use App\Enums\TipoServicio;
 use App\Models\Scopes\CompanyScope;
 use App\Services\TenantService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +24,25 @@ class SurveyRegistro extends Model
     use HasUuids;
 
     protected $table = 'survey_registros';
+
+    public const CAMPO_POSITIVO = 'positivo';
+
+    public const CAMPO_NEGATIVO = 'negativo';
+
+    public const CAMPO_PENDIENTE = 'pendiente';
+
+    public const CAMPO_CANCELADA = 'cancelada';
+
+    public const CAMPO_SIN_VISITA = 'sin_visita';
+
+    /** Resultado preliminar de la visita de campo, con su texto para pantalla y Excel. */
+    public const RESULTADOS_CAMPO = [
+        self::CAMPO_POSITIVO => 'Positivo',
+        self::CAMPO_NEGATIVO => 'Negativo',
+        self::CAMPO_PENDIENTE => 'Visita pendiente',
+        self::CAMPO_CANCELADA => 'Visita cancelada',
+        self::CAMPO_SIN_VISITA => 'Sin asignar a campo',
+    ];
 
     /** @var array<string, string> */
     public const METODOS = [
@@ -141,5 +163,54 @@ class SurveyRegistro extends Model
     public function ordenes(): HasMany
     {
         return $this->hasMany(OrdenJob::class, 'survey_registro_id');
+    }
+
+    /**
+     * La orden de auditoría de campo más reciente del registro: la que se crea al asignarlo a un auditor.
+     *
+     * @return HasOne<OrdenJob, $this>
+     */
+    public function ultimaOrdenCampo(): HasOne
+    {
+        return $this->hasOne(OrdenJob::class, 'survey_registro_id')
+            ->ofMany(['created_at' => 'max', 'id' => 'max'], fn (Builder $q) => $q->where('tipo_servicio', TipoServicio::AuditoriaCampo->value));
+    }
+
+    /**
+     * Resultado preliminar de la visita de campo, según la orden más reciente: positivo o negativo si el auditor ya
+     * lo registró, cancelada si la orden se canceló sin resultado, pendiente mientras no haya resultado y sin_visita
+     * si el registro nunca se asignó a campo. Requiere `ultimaOrdenCampo` cargada para no consultar fila a fila.
+     */
+    public function resultadoDeCampo(): string
+    {
+        $orden = $this->ultimaOrdenCampo;
+
+        return match (true) {
+            $orden === null => self::CAMPO_SIN_VISITA,
+            in_array($orden->resultado, [self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO], true) => $orden->resultado,
+            $orden->estado === EstadoOrden::Cancelada => self::CAMPO_CANCELADA,
+            default => self::CAMPO_PENDIENTE,
+        };
+    }
+
+    /**
+     * Acota la consulta a los registros cuyo resultado de campo es el indicado (mismas reglas que resultadoDeCampo()).
+     *
+     * @param  Builder<SurveyRegistro>  $query
+     * @return Builder<SurveyRegistro>
+     */
+    public static function filtrarPorResultadoDeCampo(Builder $query, string $resultado): Builder
+    {
+        $conResultado = [self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO];
+
+        return match ($resultado) {
+            self::CAMPO_SIN_VISITA => $query->whereDoesntHave('ultimaOrdenCampo'),
+            self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q->where('resultado', $resultado)),
+            self::CAMPO_CANCELADA => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q
+                ->where('estado', EstadoOrden::Cancelada->value)->whereNotIn('resultado', $conResultado)),
+            self::CAMPO_PENDIENTE => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q
+                ->where('estado', '!=', EstadoOrden::Cancelada->value)->whereNotIn('resultado', $conResultado)),
+            default => $query,
+        };
     }
 }
