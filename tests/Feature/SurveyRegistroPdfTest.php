@@ -391,3 +391,64 @@ test('el PDF ya no trae la tabla de fotos requeridas: las fotos van con su check
         ->toContain('class="chk chk-')
         ->toContain('No aplica o sin auditar');
 });
+
+/** Guarda en el disco una foto JPEG de la visita de campo y devuelve su ruta. */
+function fotoDeLaVisita(string $nombre, int $lado = 1600): string
+{
+    $imagen = imagecreatetruecolor($lado, (int) ($lado * 0.75));
+    ob_start();
+    imagejpeg($imagen);
+    $contenido = ob_get_clean();
+    imagedestroy($imagen);
+
+    $ruta = "reportes/ODT-000001/{$nombre}";
+    Storage::disk('s3')->put($ruta, $contenido);
+
+    return $ruta;
+}
+
+test('incluye las fotos que tomó el auditor en la visita, agrupadas por tipo y reducidas', function () {
+    [$usuario, $registro] = auditorConRegistroParaPdf();
+    $orden = OrdenJob::factory()->create(['company_id' => $usuario->company_id, 'survey_registro_id' => $registro->id]);
+    reportes::factory()->create([
+        'orden_job_id' => $orden->id,
+        'company_id' => $usuario->company_id,
+        'datos_servicio' => [
+            'fotos_fachada' => [fotoDeLaVisita('fachada.jpg')],
+            'fotos_medidor' => [fotoDeLaVisita('medidor-1.jpg', 400), fotoDeLaVisita('medidor-2.jpg', 400)],
+            'fotos_lectura' => ['reportes/ODT-000001/no-existe.jpg'],
+        ],
+        'imagenes' => [fotoDeLaVisita('extra.jpg', 400)],
+    ]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    $fotos = collect($datos['fotosVisita']);
+
+    expect($fotos->pluck('titulo')->all())->toBe(['Fachada', 'Medidor', 'Adicionales'])
+        ->and(collect($fotos[1]['fotos'])->pluck('etiqueta')->all())->toBe(['Foto 1', 'Foto 2'])
+        ->and($fotos[0]['fotos'][0]['src'])->toStartWith('data:image/jpeg;base64,');
+
+    $tamano = getimagesizefromstring(base64_decode(substr($fotos[0]['fotos'][0]['src'], strlen('data:image/jpeg;base64,'))));
+    expect(max($tamano[0], $tamano[1]))->toBe(700);
+
+    $html = view('pdf.auditoria-suspension', $datos)->render();
+    expect($html)->toContain('FOTOS DE LA VISITA DEL AUDITOR')
+        ->and(substr_count($html, 'class="evidencia-tipo">Medidor<'))->toBe(2);
+
+    $this->actingAs($usuario)->get(route('operaciones.survey-auditoria.pdf', $registro))->assertOk();
+});
+
+test('sin visita de campo o sin fotos del auditor no aparece la sección de fotos de la visita', function () {
+    [$usuario, $registro] = auditorConRegistroParaPdf();
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    expect($datos['fotosVisita'])->toBe([])
+        ->and(view('pdf.auditoria-suspension', $datos)->render())->not->toContain('FOTOS DE LA VISITA DEL AUDITOR');
+
+    $orden = OrdenJob::factory()->create(['company_id' => $usuario->company_id, 'survey_registro_id' => $registro->id]);
+    reportes::factory()->create(['orden_job_id' => $orden->id, 'company_id' => $usuario->company_id, 'datos_servicio' => [], 'imagenes' => null]);
+
+    $datos = app(DatosPdfAuditoria::class)->armar($registro->fresh());
+    expect($datos['fotosVisita'])->toBe([])
+        ->and(view('pdf.auditoria-suspension', $datos)->render())->not->toContain('FOTOS DE LA VISITA DEL AUDITOR');
+});
