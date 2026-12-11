@@ -18,6 +18,7 @@ use Maatwebsite\Excel\Excel as TipoExcel;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
 
@@ -308,4 +309,47 @@ test('una foto que no es JPEG, PNG o WebP no se sirve, aunque sea imagen (un SVG
     $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id, 'fotos' => [$ruta]]);
 
     $this->actingAs(usuarioDelPanel($empresa, 'SST'))->get(PreoperacionalFotoController::urlTemporal($inicio, 0))->assertNotFound();
+});
+
+test('el administrador fuerza el cierre de una jornada abierta sin hora ni kilometraje final', function () {
+    $empresa = Company::factory()->create();
+    $admin = usuarioDelPanel($empresa, 'Administrador');
+    $conductor = usuarioDelPanel($empresa, 'Lector');
+    $abierta = PreoperacionalMoto::factory()->create(['user_id' => $conductor->id]);
+    $cerrada = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    PreoperacionalMoto::factory()->cierreDe($cerrada)->create();
+    app(TenantService::class)->set($empresa);
+
+    Livewire::actingAs($admin)->test(PreoperacionalesIndex::class)
+        ->assertActionVisible(TestAction::make('forzar_cierre')->table($abierta))
+        ->assertActionHidden(TestAction::make('forzar_cierre')->table($cerrada))
+        ->callAction(TestAction::make('forzar_cierre')->table($abierta), ['motivo' => 'Se le descargó el celular'])
+        ->assertHasNoActionErrors()
+        ->assertActionHidden(TestAction::make('forzar_cierre')->table($abierta))
+        ->assertTableColumnStateSet('estado_jornada', PreoperacionalesIndex::CERRADA_A_LA_FUERZA, $abierta)
+        ->assertTableColumnStateSet('hora_cierre', '—', $abierta);
+
+    $abierta->refresh();
+    expect($abierta->cerradaAFuerza())->toBeTrue()
+        ->and($abierta->cierre_forzado_por)->toBe($admin->id)
+        ->and($abierta->motivo_cierre_forzado)->toBe('Se le descargó el celular')
+        ->and($abierta->cierre)->toBeNull()
+        ->and(PreoperacionalMoto::inicioAbiertoDe($conductor))->toBeNull()
+        ->and(PreoperacionalMoto::query()->abiertos()->count())->toBe(0);
+
+    $this->actingAs($admin)->get(route('sst.preoperacionales.show', $abierta))->assertOk()
+        ->assertSee('Jornada cerrada a la fuerza')->assertSee('Se le descargó el celular');
+});
+
+test('solo el administrador ve y puede usar el botón de forzar cierre', function () {
+    $empresa = Company::factory()->create();
+    $sst = usuarioDelPanel($empresa, 'SST');
+    $abierta = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    app(TenantService::class)->set($empresa);
+
+    Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
+        ->assertActionHidden(TestAction::make('forzar_cierre')->table($abierta));
+
+    expect(fn () => $abierta->forzarCierre($sst))->toThrow(HttpException::class);
+    expect($abierta->refresh()->cerradaAFuerza())->toBeFalse();
 });

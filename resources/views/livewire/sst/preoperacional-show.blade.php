@@ -17,7 +17,7 @@
                 Jornada del {{ $inicio->fecha->format('d/m/Y') }} · inicio {{ $inicio->horaCorta() }}{{ $cierre ? ' · cierre '.$cierre->horaCorta() : '' }}
             </flux:text>
             <div class="mt-3 flex flex-wrap items-center gap-2">
-                <flux:badge :color="$cierre ? 'green' : 'amber'" size="sm" data-test="estado-jornada">{{ $estadoJornada }}</flux:badge>
+                <flux:badge :color="$inicio->cerradaAFuerza() ? 'zinc' : ($cierre ? 'green' : 'amber')" size="sm" data-test="estado-jornada">{{ $estadoJornada }}</flux:badge>
                 @if (count($noCumple) > 0)
                     <flux:badge color="red" size="sm" icon="exclamation-triangle" data-test="badge-novedades">{{ count($noCumple) }} No cumple</flux:badge>
                 @else
@@ -55,6 +55,10 @@
                 <h3 class="{{ $tituloTarjeta }}">Cierre{{ $cierre ? ' · '.$cierre->horaCorta() : '' }}</h3>
                 @if ($cierre)
                     @include('livewire.sst.partials.registro-de-jornada', ['registro' => $cierre, 'fotos' => $fotosCierre, 'prefijo' => 'cierre'])
+                @elseif ($inicio->cerradaAFuerza())
+                    <flux:callout icon="lock-closed" class="mt-3" data-test="cierre-forzado"
+                        heading="Jornada cerrada a la fuerza"
+                        :text="'Cerrada por '.($inicio->cerradoPor?->fullName() ?? 'un administrador').' el '.$inicio->cierre_forzado_at->timezone(PreoperacionalMoto::ZONA_HORARIA)->format('d/m/Y H:i').'. El conductor no envió el cierre, así que no hay hora ni kilometraje final.'.(filled($inicio->motivo_cierre_forzado) ? ' Motivo: '.$inicio->motivo_cierre_forzado : '')" />
                 @else
                     <flux:callout variant="warning" icon="clock" class="mt-3" data-test="sin-cierre"
                         heading="La jornada no se ha cerrado"
