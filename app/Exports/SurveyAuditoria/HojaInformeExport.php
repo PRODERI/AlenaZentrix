@@ -207,6 +207,7 @@ class HojaInformeExport implements FromArray, WithCharts, WithColumnWidths, With
             'Una fila roja tiene errores y una amarilla tiene alertas; la última columna resume el estado de la fila.',
             'Visitas de auditoría: lo que reportó el técnico frente a lo que encontró el auditor en campo, variable por variable.',
             'Revisión: sugerencia automática sobre las fotos. No cambia el resultado de la auditoría; la decisión es de una persona.',
+            'Resultado de campo: lo que concluyó el auditor en la visita (positivo o negativo); si aún no hay visita, dice si está pendiente, cancelada o sin asignar.',
             'Resumen y Conclusión: los registra quien audita (comentario y decisión). Si la fila no tiene decisión registrada, se pueden llenar con la lista de cada fila.',
             'Resumen: cifras por técnico, por regla y por resultado de las visitas. Todas las fechas están en hora de Colombia.',
         ] as $nota) {
