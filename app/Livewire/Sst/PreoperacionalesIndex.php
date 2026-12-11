@@ -11,6 +11,7 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
 use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -63,7 +64,11 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                         : number_format($record->cierre->kilometraje, 0, ',', '.')),
                 Tables\Columns\TextColumn::make('estado_jornada')->label('Jornada')->badge()
                     ->state(fn (PreoperacionalMoto $record): string => self::estadoDeJornada($record))
-                    ->color(fn (string $state): string => $state === 'Abierta' ? 'warning' : 'success'),
+                    ->color(fn (string $state): string => match (true) {
+                        $state === 'Abierta' => 'warning',
+                        $state === self::CERRADA_A_LA_FUERZA => 'gray',
+                        default => 'success',
+                    }),
                 Tables\Columns\TextColumn::make('con_novedades')->label('Novedades')->badge()
                     ->state(fn (PreoperacionalMoto $record): string => $record->con_novedades
                         ? 'No cumple ('.count($record->puntosNoCumple()).')'
@@ -134,6 +139,26 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
                     }),
             ])
             ->recordActions([
+                Action::make('forzar_cierre')
+                    ->label('Forzar cierre')
+                    ->icon('heroicon-o-lock-closed')
+                    ->color('danger')
+                    ->visible(fn (PreoperacionalMoto $record): bool => $record->estaAbierta()
+                        && PreoperacionalMoto::puedeForzarCierre(auth()->user()))
+                    ->requiresConfirmation()
+                    ->modalHeading('Forzar cierre de la jornada')
+                    ->modalDescription(fn (PreoperacionalMoto $record): string => 'La jornada de '.$record->nombre_completo
+                        .' ('.$record->placa.') del '.$record->fecha->format('d/m/Y')
+                        .' quedará cerrada sin hora ni kilometraje final, y el conductor podrá iniciar una nueva.')
+                    ->modalSubmitActionLabel('Forzar cierre')
+                    ->schema([
+                        Forms\Components\Textarea::make('motivo')->label('Motivo (opcional)')->rows(2)->maxLength(500),
+                    ])
+                    ->action(function (PreoperacionalMoto $record, array $data): void {
+                        $record->forzarCierre(auth()->user(), $data['motivo'] ?? null);
+
+                        Notification::make()->title('Jornada cerrada a la fuerza')->success()->send();
+                    }),
                 Action::make('ver')
                     ->label('Ver')
                     ->icon('heroicon-o-eye')
@@ -141,9 +166,15 @@ class PreoperacionalesIndex extends Component implements HasActions, HasForms, H
             ]);
     }
 
-    /** «Abierta» o «Cerrada · N km». */
+    public const CERRADA_A_LA_FUERZA = 'Cerrada a la fuerza';
+
+    /** «Abierta», «Cerrada · N km» o «Cerrada a la fuerza». */
     public static function estadoDeJornada(PreoperacionalMoto $preoperacional): string
     {
+        if ($preoperacional->esInicio() && $preoperacional->cerradaAFuerza()) {
+            return self::CERRADA_A_LA_FUERZA;
+        }
+
         $cierre = $preoperacional->esInicio() ? $preoperacional->cierre : $preoperacional;
 
         return $cierre === null

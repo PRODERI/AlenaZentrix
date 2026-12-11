@@ -89,6 +89,7 @@ class PreoperacionalMoto extends Model
     protected $fillable = [
         'company_id', 'user_id', 'inicio_id', 'tipo', 'nombre_completo', 'cedula', 'cargo_empresa', 'fecha', 'hora',
         'latitud', 'longitud', 'placa', 'kilometraje', 'km_recorridos', 'revision', 'con_novedades', 'observaciones', 'fotos', 'firma',
+        'cierre_forzado_at', 'cierre_forzado_por', 'motivo_cierre_forzado',
     ];
 
     protected function casts(): array
@@ -102,6 +103,7 @@ class PreoperacionalMoto extends Model
             'revision' => 'array',
             'con_novedades' => 'boolean',
             'fotos' => 'array',
+            'cierre_forzado_at' => 'datetime',
         ];
     }
 
@@ -206,6 +208,11 @@ class PreoperacionalMoto extends Model
         return $this->belongsTo(self::class, 'inicio_id');
     }
 
+    public function cerradoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cierre_forzado_por');
+    }
+
     public function cierre(): HasOne
     {
         return $this->hasOne(self::class, 'inicio_id');
@@ -224,7 +231,38 @@ class PreoperacionalMoto extends Model
      */
     public function scopeAbiertos(Builder $query): void
     {
-        $query->where('tipo', self::INICIO)->whereDoesntHave('cierre');
+        $query->where('tipo', self::INICIO)->whereNull('cierre_forzado_at')->whereDoesntHave('cierre');
+    }
+
+    /** ¿Un administrador cerró la jornada sin el cierre del conductor? */
+    public function cerradaAFuerza(): bool
+    {
+        return $this->cierre_forzado_at !== null;
+    }
+
+    /** ¿La jornada (de este inicio) sigue abierta? */
+    public function estaAbierta(): bool
+    {
+        return $this->esInicio() && ! $this->cerradaAFuerza() && $this->cierre === null;
+    }
+
+    /** Solo el administrador de la empresa (o el superadministrador) puede forzar el cierre de una jornada. */
+    public static function puedeForzarCierre(?User $usuario): bool
+    {
+        return $usuario !== null && ($usuario->is_superadmin || $usuario->hasRole('Administrador'));
+    }
+
+    /** Cierra la jornada sin hora ni kilometraje final, dejando quién lo hizo, cuándo y por qué. */
+    public function forzarCierre(User $administrador, ?string $motivo = null): void
+    {
+        abort_unless(self::puedeForzarCierre($administrador), 403);
+        abort_unless($this->estaAbierta(), 422, 'La jornada ya está cerrada.');
+
+        $this->update([
+            'cierre_forzado_at' => now(),
+            'cierre_forzado_por' => $administrador->id,
+            'motivo_cierre_forzado' => filled($motivo) ? trim($motivo) : null,
+        ]);
     }
 
     /** ¿El usuario ya envió hoy el preoperacional de inicio? */

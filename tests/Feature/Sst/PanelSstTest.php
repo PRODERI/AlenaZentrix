@@ -12,12 +12,14 @@ use Database\Seeders\PermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Excel as TipoExcel;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
 
@@ -217,22 +219,30 @@ test('el Excel trae una fila por jornada con el inicio, el cierre y una columna 
     $abierto = PreoperacionalMoto::factory()->create([
         'user_id' => $lector->id, 'fecha' => PreoperacionalMoto::hoy()->subDay()->toDateString(), 'created_at' => now()->subDay(),
     ]);
+    $forzado = PreoperacionalMoto::factory()->create([
+        'user_id' => $lector->id, 'fecha' => PreoperacionalMoto::hoy()->subDays(2)->toDateString(), 'created_at' => now()->subDays(2),
+    ]);
+    $admin = usuarioDelPanel($empresa, 'Administrador');
+    $this->travelTo(Carbon::parse('2026-12-10 23:30:00', 'UTC'));
+    $forzado->forzarCierre($admin, 'Se le descargó el celular');
+    $this->travelBack();
     PreoperacionalMoto::factory()->create();
 
     app(TenantService::class)->set($empresa);
     ['hoja' => $hoja, 'encabezados' => $encabezados, 'filas' => $filas] = leerExcelPreoperacional(new PreoperacionalesMotoExport(PreoperacionalMoto::query()));
 
-    expect($encabezados)->toHaveCount(18 + 27)
-        ->and(array_slice($encabezados, 0, 18))->toBe([
+    expect($encabezados)->toHaveCount(21 + 27)
+        ->and(array_slice($encabezados, 0, 21))->toBe([
             'Fecha', 'Conductor', 'Cédula', 'Cargo / Empresa', 'Placa',
             'Hora inicio', 'Latitud inicio', 'Longitud inicio', 'Km inicial',
             'Hora cierre', 'Latitud cierre', 'Longitud cierre', 'Km final', 'Km recorridos',
             'Con novedades', 'Observaciones', 'Fotos inicio', 'Fotos cierre',
+            'Cierre forzado', 'Cierre forzado por', 'Motivo cierre forzado',
         ])
         ->and($encabezados)->toContain('Sistema de frenos — Freno delantero')
-        ->and($filas)->toHaveCount(2);
+        ->and($filas)->toHaveCount(3);
 
-    [$filaCerrada, $filaAbierta] = $filas;
+    [$filaCerrada, $filaAbierta, $filaForzada] = $filas;
     $columna = fn (string $titulo): int => array_search($titulo, $encabezados, true);
 
     expect($filaCerrada[2])->toBe(1012345678)
@@ -255,6 +265,10 @@ test('el Excel trae una fila por jornada con el inicio, el cierre y una columna 
         ->and($filaAbierta[8])->toBe($abierto->kilometraje)
         ->and(array_slice($filaAbierta, 9, 5))->toBe([null, null, null, null, null])
         ->and($filaAbierta[17])->toBeNull()
+        ->and(array_slice($filaCerrada, 18, 3))->toBe([null, null, null])
+        ->and(array_slice($filaAbierta, 18, 3))->toBe([null, null, null])
+        ->and(array_slice($filaForzada, 9, 5))->toBe([null, null, null, null, null])
+        ->and(array_slice($filaForzada, 18, 3))->toBe(['10/12/2026 18:30', $admin->fullName(), 'Se le descargó el celular'])
         ->and($filaAbierta[$columna('Sistema de frenos — Freno delantero')])->toBe('Cumple')
         ->and($hoja->getCell('P2')->getDataType())->toBe(DataType::TYPE_STRING);
 });
@@ -308,4 +322,47 @@ test('una foto que no es JPEG, PNG o WebP no se sirve, aunque sea imagen (un SVG
     $inicio = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id, 'fotos' => [$ruta]]);
 
     $this->actingAs(usuarioDelPanel($empresa, 'SST'))->get(PreoperacionalFotoController::urlTemporal($inicio, 0))->assertNotFound();
+});
+
+test('el administrador fuerza el cierre de una jornada abierta sin hora ni kilometraje final', function () {
+    $empresa = Company::factory()->create();
+    $admin = usuarioDelPanel($empresa, 'Administrador');
+    $conductor = usuarioDelPanel($empresa, 'Lector');
+    $abierta = PreoperacionalMoto::factory()->create(['user_id' => $conductor->id]);
+    $cerrada = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    PreoperacionalMoto::factory()->cierreDe($cerrada)->create();
+    app(TenantService::class)->set($empresa);
+
+    Livewire::actingAs($admin)->test(PreoperacionalesIndex::class)
+        ->assertActionVisible(TestAction::make('forzar_cierre')->table($abierta))
+        ->assertActionHidden(TestAction::make('forzar_cierre')->table($cerrada))
+        ->callAction(TestAction::make('forzar_cierre')->table($abierta), ['motivo' => 'Se le descargó el celular'])
+        ->assertHasNoActionErrors()
+        ->assertActionHidden(TestAction::make('forzar_cierre')->table($abierta))
+        ->assertTableColumnStateSet('estado_jornada', PreoperacionalesIndex::CERRADA_A_LA_FUERZA, $abierta)
+        ->assertTableColumnStateSet('hora_cierre', '—', $abierta);
+
+    $abierta->refresh();
+    expect($abierta->cerradaAFuerza())->toBeTrue()
+        ->and($abierta->cierre_forzado_por)->toBe($admin->id)
+        ->and($abierta->motivo_cierre_forzado)->toBe('Se le descargó el celular')
+        ->and($abierta->cierre)->toBeNull()
+        ->and(PreoperacionalMoto::inicioAbiertoDe($conductor))->toBeNull()
+        ->and(PreoperacionalMoto::query()->abiertos()->count())->toBe(0);
+
+    $this->actingAs($admin)->get(route('sst.preoperacionales.show', $abierta))->assertOk()
+        ->assertSee('Jornada cerrada a la fuerza')->assertSee('Se le descargó el celular');
+});
+
+test('solo el administrador ve y puede usar el botón de forzar cierre', function () {
+    $empresa = Company::factory()->create();
+    $sst = usuarioDelPanel($empresa, 'SST');
+    $abierta = PreoperacionalMoto::factory()->create(['user_id' => usuarioDelPanel($empresa, 'Lector')->id]);
+    app(TenantService::class)->set($empresa);
+
+    Livewire::actingAs($sst)->test(PreoperacionalesIndex::class)
+        ->assertActionHidden(TestAction::make('forzar_cierre')->table($abierta));
+
+    expect(fn () => $abierta->forzarCierre($sst))->toThrow(HttpException::class);
+    expect($abierta->refresh()->cerradaAFuerza())->toBeFalse();
 });
