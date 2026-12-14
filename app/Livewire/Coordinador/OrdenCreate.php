@@ -99,14 +99,14 @@ class OrdenCreate extends Component implements HasActions, HasForms
                             ->label('Proceso')
                             ->options($procesos)
                             ->searchable()
-                            ->nullable()
-                            ->placeholder('Sin proceso asignado'),
+                            ->required()
+                            ->placeholder('Seleccionar proceso'),
                         Forms\Components\Select::make('origen_informacion_id')
                             ->label('Origen de Información')
                             ->options($origenesInformacion)
                             ->searchable()
-                            ->nullable()
-                            ->placeholder('Sin origen asignado'),
+                            ->required()
+                            ->placeholder('Seleccionar origen'),
                         Forms\Components\Select::make('tipo_servicio')
                             ->label('Tipo de Servicio')
                             ->options(

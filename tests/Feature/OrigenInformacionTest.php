@@ -5,6 +5,7 @@ use App\Livewire\Coordinador\OrdenCreate;
 use App\Livewire\Coordinador\OrdenesTrabajoIndex;
 use App\Models\OrdenJob;
 use App\Models\OrigenInformacion;
+use App\Models\Proceso;
 use App\Models\User;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,11 +29,13 @@ it('permite crear una orden con origen de informacion asignado', function () {
     $user = User::factory()->create();
     $user->assignRole('Coordinador');
     $origen = OrigenInformacion::create(['nombre' => 'Reporte Interno', 'activo' => true]);
+    $proceso = Proceso::create(['nombre' => 'Proceso de prueba', 'activo' => true]);
 
     $this->actingAs($user);
 
     Livewire::test(OrdenCreate::class)
         ->set('data.tipo_servicio', TipoServicio::Fraudes->value)
+        ->set('data.proceso_id', $proceso->id)
         ->set('data.origen_informacion_id', $origen->id)
         ->set('data.contrato', 'CONT-0001')
         ->set('data.cliente', 'Cliente de prueba')
@@ -45,7 +48,7 @@ it('permite crear una orden con origen de informacion asignado', function () {
     expect(OrdenJob::first()->origen_informacion_id)->toBe($origen->id);
 });
 
-it('permite crear una orden sin origen de informacion (queda null)', function () {
+it('exige proceso y origen de informacion al crear una orden', function () {
     $user = User::factory()->create();
     $user->assignRole('Coordinador');
 
@@ -59,9 +62,10 @@ it('permite crear una orden sin origen de informacion (queda null)', function ()
         ->set('data.barrio', 'Centro')
         ->set('data.medidor', 'MED-002')
         ->set('data.tipo_medidor', 'digital')
-        ->call('guardar');
+        ->call('guardar')
+        ->assertHasFormErrors(['proceso_id' => 'required', 'origen_informacion_id' => 'required']);
 
-    expect(OrdenJob::first()->origen_informacion_id)->toBeNull();
+    expect(OrdenJob::count())->toBe(0);
 });
 
 it('filtra el listado de ordenes por origen de informacion', function () {
