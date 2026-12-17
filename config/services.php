@@ -42,6 +42,9 @@ return [
         // Debe quedar en true. Solo se apaga (GIS_VERIFICAR_CERTIFICADO=false) como medida temporal
         // si el certificado del portal falla, y se vuelve a encender cuando se corrija.
         'verificar_certificado' => filter_var(env('GIS_VERIFICAR_CERTIFICADO', true), FILTER_VALIDATE_BOOLEAN),
+        // Minutos sin volver a iniciar sesión después de que el portal rechaza la clave, para no bloquear la cuenta.
+        // La pausa termina antes si se cambia el usuario o la clave.
+        'pausa_login_minutos' => (int) env('GIS_PAUSA_LOGIN_MINUTOS', 30),
     ],
 
     'survey123' => [
