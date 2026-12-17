@@ -3,12 +3,15 @@
 namespace App\Services\coordinador;
 
 use Carbon\Carbon;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class DataGisServicesToken
 {
+    private const CLAVE_PAUSA = 'gis_login_pausado';
+
     private ?string $proxy;
 
     public function __construct()
@@ -33,6 +36,28 @@ class DataGisServicesToken
                 'https' => $this->proxy,
             ],
         ];
+    }
+
+    /**
+     * Identifica el usuario y la clave configurados sin guardarlos: al cambiar cualquiera de los dos, la pausa deja de aplicar.
+     */
+    private function huellaCredenciales(): string
+    {
+        return hash_hmac('sha256', config('services.gis.usuario').'|'.config('services.gis.password'), (string) config('app.key'));
+    }
+
+    private function loginEnPausa(): bool
+    {
+        return Cache::get(self::CLAVE_PAUSA) === $this->huellaCredenciales();
+    }
+
+    private function pausarLogin(int $estado): void
+    {
+        $minutos = max(1, (int) config('services.gis.pausa_login_minutos'));
+
+        Cache::put(self::CLAVE_PAUSA, $this->huellaCredenciales(), now()->addMinutes($minutos));
+
+        Log::error("El portal GIS rechazó el inicio de sesión (HTTP {$estado}). No se reintentará durante {$minutos} minutos para no bloquear la cuenta. Revise KEY_GIS_USER y KEY_GIS_PASSWORD.");
     }
 
     public function DataGis()
@@ -91,7 +116,8 @@ class DataGisServicesToken
 
         $login = $this->DataGis();
 
-        if ($login) {
+        // Sin el oauth_state del primer paso no se envían las credenciales: el portal las rechazaría aunque fueran correctas.
+        if (is_string($login)) {
             $url = 'https://arcgisportal.surtigas.com.co/geaportal/sharing/oauth2/signin';
             // Use the token in the request
             $response = Http::withOptions(['verify' => config('services.gis.verificar_certificado')])->withHeaders([
@@ -118,8 +144,14 @@ class DataGisServicesToken
                 ]);
 
             // redirect to the URL
-            $gisurl = $response->handlerStats()['redirect_url'] ?? null;
+            $gisurl = ($response->handlerStats()['redirect_url'] ?? null) ?: $response->header('Location');
             $parsedUrl = parse_url($gisurl, PHP_URL_FRAGMENT);
+
+            // Un error 5xx es una falla del portal, no un rechazo de la clave.
+            if (! str_contains((string) $parsedUrl, 'access_token=') && ! $response->serverError()) {
+                $this->pausarLogin($response->status());
+            }
+
             if ($parsedUrl) {
                 parse_str($parsedUrl, $params);
                 $token = $params['access_token'] ?? null;
@@ -137,17 +169,46 @@ class DataGisServicesToken
             }
         }
 
-        return $this; // Return the token
+        Log::error('El portal GIS no entregó el oauth_state; no se intentó el inicio de sesión.');
+
+        return null;
     }
 
     public function getToken()
     {
-        // Verificar si el token está en caché y aún es válido
-        $cache = Cache::get('gis_token');
-        if ($cache) {
-            Log::info('Retornando token GIS cacheado.');
+        if ($token = $this->tokenCacheado()) {
+            return $token;
+        }
 
-            return $cache; // Retornar token cacheado si disponible
+        try {
+            // Un solo inicio de sesión a la vez: varias consultas simultáneas con una clave mala sumarían intentos fallidos.
+            return Cache::lock('gis_login', 120)->block(10, fn () => $this->tokenCacheado() ?? $this->generarToken());
+        } catch (LockTimeoutException) {
+            Log::warning('Otra consulta está iniciando sesión en el portal GIS; no se intentó de nuevo.');
+
+            return null;
+        }
+    }
+
+    private function tokenCacheado(): ?string
+    {
+        $token = Cache::get('gis_token');
+
+        if (! $token) {
+            return null;
+        }
+
+        Log::info('Retornando token GIS cacheado.');
+
+        return $token;
+    }
+
+    private function generarToken(): ?string
+    {
+        if ($this->loginEnPausa()) {
+            Log::warning('Inicio de sesión del GIS en pausa: el portal rechazó la clave actual. Se reintentará al terminar la pausa o al cambiar la clave.');
+
+            return null;
         }
 
         try {
