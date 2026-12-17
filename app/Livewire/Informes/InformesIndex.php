@@ -135,10 +135,37 @@ class InformesIndex extends Component
         ]);
     }
 
+    /**
+     * Quien solo ve sus propias órdenes (perfil Lector: tiene «mis-ordenes.ver» y no «ordenes.ver») recibe en el informe
+     * las órdenes que tiene asignadas y, en Vigilancia, también aquellas donde registró algún turno.
+     */
+    private function soloOrdenesPropias(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && $user->can('mis-ordenes.ver') && ! $user->can('ordenes.ver');
+    }
+
     private function baseQuery()
     {
         return OrdenJob::query()
             ->visiblesPara(auth()->user())
+            ->when($this->soloOrdenesPropias(), function ($q) {
+                $personalId = auth()->user()->personals_id;
+
+                // Sin personal vinculado no hay órdenes propias. where() con null buscaría las órdenes sin asignar.
+                if (! $personalId) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+
+                $q->where(fn ($propias) => $propias
+                    ->where('personals_id', $personalId)
+                    ->orWhere(fn ($vigilancia) => $vigilancia
+                        ->where('tipo_servicio', TipoServicio::Vigilancia->value)
+                        ->whereHas('reportes', fn ($turno) => $turno->where('personals_id', $personalId))));
+            })
             ->with([
                 'personal',
                 'proceso',
@@ -233,7 +260,14 @@ class InformesIndex extends Component
     private function expandirFilasOrden(OrdenJob $o): array
     {
         if ($o->tipo_servicio === TipoServicio::Vigilancia && $o->reportes->isNotEmpty()) {
-            return $o->reportes
+            $turnos = $o->reportes;
+
+            // En una orden de Vigilancia que no tiene asignada, el lector solo ve los turnos que él registró.
+            if ($this->soloOrdenesPropias() && $o->personals_id !== auth()->user()->personals_id) {
+                $turnos = $turnos->where('personals_id', auth()->user()->personals_id);
+            }
+
+            return $turnos
                 ->sortBy('created_at')
                 ->values()
                 ->map(fn (reportes $turno): array => [$o, $turno])
