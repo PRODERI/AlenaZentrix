@@ -15,11 +15,11 @@ class AuditoriaPorEstadoChart extends ChartWidget
 {
     use FiltraPorDashboard;
 
-    protected ?string $heading = 'Estado de las Auditorías';
+    protected ?string $heading = 'Estado de la Revisión B&CG';
 
     protected ?string $pollingInterval = null;
 
-    protected ?string $maxHeight = '240px';
+    protected ?string $maxHeight = '280px';
 
     protected function getData(): array
     {

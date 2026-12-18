@@ -79,9 +79,10 @@ class OrdenesStatsOverview extends BaseWidget
                 ->whereYear('fecha_completado', now()->year)
                 ->count();
 
-            $completadasMesAnterior = OrdenJob::where('estado', EstadoOrden::Completada)
-                ->whereMonth('fecha_completado', now()->subMonth()->month)
-                ->whereYear('fecha_completado', now()->subMonth()->year)
+            // Mismos días del mes anterior, para no comparar un mes incompleto con uno completo.
+            $completadasMesAnterior = $this->aplicarCriteriosOrdenJob(OrdenJob::query())
+                ->where('estado', EstadoOrden::Completada)
+                ->whereBetween('fecha_completado', [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfDay()])
                 ->count();
 
             $tendencia = $completadasMesAnterior > 0
@@ -90,17 +91,17 @@ class OrdenesStatsOverview extends BaseWidget
 
             $sparkline = [];
             for ($i = 5; $i >= 0; $i--) {
-                $d = now()->subMonths($i);
-                $sparkline[] = OrdenJob::where('estado', EstadoOrden::Completada)
+                $d = now()->startOfMonth()->subMonths($i);
+                $sparkline[] = $this->aplicarCriteriosOrdenJob(OrdenJob::query())
+                    ->where('estado', EstadoOrden::Completada)
                     ->whereYear('fecha_completado', $d->year)
                     ->whereMonth('fecha_completado', $d->month)
                     ->count();
             }
 
-            $completadas = $completadasMes;
-            $tendenciaDesc = $tendencia !== null
-                ? ($tendencia >= 0 ? "+{$tendencia}% vs mes anterior" : "{$tendencia}% vs mes anterior")
-                : 'Este mes';
+            $completadas = $completadasTotal;
+            $variacion = $tendencia !== null ? ' ('.($tendencia >= 0 ? '+' : '')."{$tendencia}% vs. mismos días del mes anterior)" : '';
+            $tendenciaDesc = "{$completadasMes} este mes{$variacion}";
             $chart = $sparkline;
             $chartColor = 'success';
             $color = $tendencia !== null && $tendencia < 0 ? 'danger' : 'success';
@@ -129,7 +130,7 @@ class OrdenesStatsOverview extends BaseWidget
                 ->when($chart !== [], fn (Stat $stat) => $stat->chart($chart)->chartColor($chartColor))
                 ->color($color),
             Stat::make('Entregadas pendiente de Revisión', $entregadasPendienteRevision)
-                ->description('Pendientes por auditar')
+                ->description('Solo servicios de Fraudes')
                 ->descriptionIcon('heroicon-m-clipboard-document-check')
                 ->color('warning'),
         ];

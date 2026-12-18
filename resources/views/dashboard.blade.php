@@ -44,21 +44,27 @@
 
         @can('ordenes.ver')
 
+            {{-- Gestión del periodo, zonas y técnicos, tendencia semanal y recorrido --}}
+            @livewire(\App\Filament\Widgets\IndicadoresGestionStats::class)
+            @livewire(\App\Livewire\SeguimientoOrdenes::class)
+            @livewire(\App\Filament\Widgets\OrdenesPorSemanaChart::class)
+            @livewire(\App\Filament\Widgets\EmbudoOrdenesChart::class)
+
             {{-- Distribución por servicio, prioridad y resultado --}}
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-3">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-3 [&_.fi-section]:h-full">
                 @livewire(\App\Filament\Widgets\OrdenesPorServicioChart::class)
                 @livewire(\App\Filament\Widgets\OrdenesPorPrioridadChart::class)
                 @livewire(\App\Filament\Widgets\OrdenesPorResultadoChart::class)
             </div>
 
             {{-- Distribución actual por estado y por proceso --}}
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 print:grid-cols-2 print:gap-3 [&_.fi-section]:h-full">
                 @livewire(\App\Filament\Widgets\OrdenesPorEstadoChart::class)
                 @livewire(\App\Filament\Widgets\OrdenesPorProcesoChart::class)
             </div>
 
             {{-- Auditoría de Fraudes: estado y anomalías detectadas --}}
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 print:grid-cols-2 print:gap-3 [&_.fi-section]:h-full">
                 @livewire(\App\Filament\Widgets\AuditoriaPorEstadoChart::class)
                 @livewire(\App\Filament\Widgets\AnomaliasDetectadasChart::class)
             </div>
