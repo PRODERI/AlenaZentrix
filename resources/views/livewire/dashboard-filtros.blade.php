@@ -51,7 +51,7 @@
             </div>
 
             <div class="col-span-2 sm:col-span-1">
-                <flux:label>Estado Auditoría</flux:label>
+                <flux:label>Revisión B&amp;CG</flux:label>
                 <flux:select wire:model="estadoAuditoria">
                     <flux:select.option value="">Todos</flux:select.option>
                     @foreach ($this->estadosAuditoria as $value => $label)
