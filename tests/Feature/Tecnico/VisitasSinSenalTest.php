@@ -293,6 +293,31 @@ test('predio no verificado solo pide el motivo, la explicación y la foto del lu
         ->and($guardado)->not->toHaveKey('lectura_medidor');
 });
 
+test('sin acceso al medidor exige el motivo y no guarda nada sobre la suspensión', function () {
+    $auditor = sinSenalAuditor();
+    $orden = sinSenalVisita($auditor);
+    $datos = [
+        'categoria_campo' => 'residencial',
+        'predio_verificado' => true,
+        'acceso_medidor' => false,
+        'hay_fuga_gas' => false,
+        'quien_atiende' => 'nadie',
+        'fotos_fachada' => ["reportes/{$orden->numero_orden}/f.jpg"],
+        'suspension_ejecutada' => true,
+        'metodo_suspension' => 'taponamiento_acometida',
+    ];
+
+    sinSenalEnviar($auditor, $orden, $datos)->assertStatus(422)->assertJsonValidationErrors(['motivo_sin_acceso']);
+
+    sinSenalEnviar($auditor, $orden, [...$datos, 'motivo_sin_acceso' => 'rejas_nadie_atendio'])->assertCreated();
+
+    $guardado = reportes::where('orden_job_id', $orden->id)->sole()->datos_servicio;
+
+    expect($guardado['acceso_medidor'])->toBeFalse()
+        ->and($guardado['motivo_sin_acceso'])->toBe('rejas_nadie_atendio')
+        ->and($guardado)->not->toHaveKeys(['suspension_ejecutada', 'metodo_suspension']);
+});
+
 test('cuando el técnico no ejecutó pide si era posible ejecutar y guarda las actividades de la orden', function () {
     $auditor = sinSenalAuditor();
     $orden = sinSenalVisita($auditor, ['actividades' => [['descripcion' => 'Revisar tapón']]]);
