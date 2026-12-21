@@ -181,7 +181,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->color(fn (string $state): string => match ($state) {
                         SurveyRegistro::CAMPO_POSITIVO => 'success',
                         SurveyRegistro::CAMPO_NEGATIVO => 'danger',
-                        SurveyRegistro::CAMPO_PENDIENTE => 'warning',
+                        SurveyRegistro::CAMPO_PENDIENTE, SurveyRegistro::CAMPO_NO_CONCLUYENTE => 'warning',
                         default => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('total_errores')

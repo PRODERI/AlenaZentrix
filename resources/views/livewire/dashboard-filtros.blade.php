@@ -47,6 +47,7 @@
                     <flux:select.option value="">Todos</flux:select.option>
                     <flux:select.option value="positivo">Positiva</flux:select.option>
                     <flux:select.option value="negativo">Negativa</flux:select.option>
+                    <flux:select.option value="no_concluyente">No concluyente</flux:select.option>
                 </flux:select>
             </div>
 

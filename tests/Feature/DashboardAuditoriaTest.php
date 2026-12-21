@@ -265,7 +265,7 @@ test('muestra las visitas de campo con su resultado preliminar y su comparación
         expect($d['campo']['ordenes'])->toBe(3)
             ->and($d['campo']['visitadas'])->toBe(2)
             ->and(array_filter($d['campo']['por_estado']))->toBe(['asignada' => 1, 'completada' => 2])
-            ->and($d['campo']['preliminar'])->toBe(['positivo' => 1, 'negativo' => 1, 'pendiente' => 1])
+            ->and($d['campo']['preliminar'])->toBe(['positivo' => 1, 'negativo' => 1, 'no_concluyente' => 0, 'pendiente' => 1])
             ->and($d['campo']['comparacion'])->toBe(['conforme' => 1, 'no_conforme' => 1, 'no_verificable' => 0, 'sin_resultado' => 1])
             ->and($d['campo']['auditores'])->toBe([
                 ['auditor' => 'Marta Ríos', 'asignadas' => 2, 'visitadas' => 2, 'pct_efectividad' => 100.0],

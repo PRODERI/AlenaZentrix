@@ -146,7 +146,7 @@ class EstadisticasAuditoria
                 'auditor' => trim($fila->nombres.' '.$fila->apellidos) ?: 'Sin asignar',
                 'contratista' => $fila->contratista ?? self::SIN_CONTRATISTA,
                 'estado' => (string) $fila->estado,
-                'preliminar' => in_array($fila->resultado, ['positivo', 'negativo'], true) ? $fila->resultado : 'pendiente',
+                'preliminar' => in_array($fila->resultado, ['positivo', 'negativo', 'no_concluyente'], true) ? $fila->resultado : 'pendiente',
                 'comparacion' => ResultadoComparacion::tryFrom((string) $fila->comparacion)?->value ?? 'sin_resultado',
                 'visitada' => $fila->visitado_en !== null,
             ]);
@@ -157,7 +157,7 @@ class EstadisticasAuditoria
             'ordenes' => $visitas->count(),
             'visitadas' => $visitas->where('visitada', true)->count(),
             'por_estado' => $contar('estado', array_column(EstadoOrden::cases(), 'value')),
-            'preliminar' => $contar('preliminar', ['positivo', 'negativo', 'pendiente']),
+            'preliminar' => $contar('preliminar', ['positivo', 'negativo', 'no_concluyente', 'pendiente']),
             'comparacion' => $contar('comparacion', [...array_column(ResultadoComparacion::cases(), 'value'), 'sin_resultado']),
             'auditores' => $this->auditores($visitas),
             'contratistas' => $this->contratistasEnCampo($visitas),

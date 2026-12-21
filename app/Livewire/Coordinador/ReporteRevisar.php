@@ -3,6 +3,7 @@
 namespace App\Livewire\Coordinador;
 
 use App\Enums\EstadoOrden;
+use App\Enums\ResultadoComparacion;
 use App\Enums\TipoServicio;
 use App\Mail\OrdenCompletada;
 use App\Mail\OrdenRechazada;
@@ -83,18 +84,23 @@ class ReporteRevisar extends Component implements HasActions, HasForms
         $this->reporte = $reporteId
             ? $query->where('id', $reporteId)->firstOrFail()
             : $query->latest()->firstOrFail();
+
+        // Si la comparación no pudo verificar la visita, se propone «No concluyente»; el coordinador puede cambiarlo.
+        if ($this->reporte->resultado_comparacion === ResultadoComparacion::NoVerificable->value) {
+            $this->resultado = 'no_concluyente';
+        }
     }
 
     public function completar(): void
     {
         $this->validate([
             'conclusion' => ['required', 'string', 'min:10'],
-            'resultado' => ['required', 'string', Rule::in(['positivo', 'negativo'])],
+            'resultado' => ['required', 'string', Rule::in(['positivo', 'negativo', 'no_concluyente'])],
         ], [
             'conclusion.required' => 'Debe ingresar una conclusión.',
             'conclusion.min' => 'La conclusión debe tener al menos 10 caracteres.',
             'resultado.required' => 'Debe seleccionar un resultado.',
-            'resultado.in' => 'El resultado debe ser Positivo o Negativo.',
+            'resultado.in' => 'El resultado debe ser Positivo, Negativo o No concluyente.',
         ]);
 
         // Actualizar el reporte con la conclusión y resultado, y marcar la orden como completada

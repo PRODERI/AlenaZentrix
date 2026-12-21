@@ -214,6 +214,7 @@ class InformesIndex extends Component
             match ($o->resultado) {
                 'positivo' => 'Positiva',
                 'negativo' => 'Negativa',
+                'no_concluyente' => 'No concluyente',
                 default => '',
             },
             $o->prioridad->label(),
@@ -326,6 +327,7 @@ class InformesIndex extends Component
                     'Resultado' => match ($orden->resultado) {
                         'positivo' => 'Positiva',
                         'negativo' => 'Negativa',
+                        'no_concluyente' => 'No concluyente',
                         default => '—',
                     },
                     'Investigador' => $investigador ? "{$investigador->nombres} {$investigador->apellidos}" : '—',

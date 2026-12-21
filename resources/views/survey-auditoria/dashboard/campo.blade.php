@@ -7,7 +7,7 @@
 
     <h3 style="{{ $seccion }}">Resultados de campo</h3>
     <p style="{{ $ayuda }}">
-        <strong>Resultado preliminar</strong>: lo que concluyó la visita (positivo o negativo).
+        <strong>Resultado preliminar</strong>: lo que concluyó la visita (positivo, negativo o no concluyente si no se pudo verificar).
         <strong>Comparación</strong>: si lo que encontró el auditor coincide con lo que reportó el técnico.
     </p>
     <table style="width:100%;border-collapse:separate;border-spacing:0;">

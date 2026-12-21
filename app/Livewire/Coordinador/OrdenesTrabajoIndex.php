@@ -133,8 +133,18 @@ class OrdenesTrabajoIndex extends Component implements HasActions, HasForms, Has
                 Tables\Columns\TextColumn::make('resultado')
                     ->label('Resultado Preliminar')
                     ->badge()
-                    ->formatStateUsing(fn ($state) => $state === 'positivo' ? 'Positiva' : ($state === 'negativo' ? 'Negativa' : '—'))
-                    ->color(fn ($state) => $state === 'positivo' ? 'green' : ($state === 'negativo' ? 'red' : 'gray')),
+                    ->formatStateUsing(fn ($state) => match ($state) {
+                        'positivo' => 'Positiva',
+                        'negativo' => 'Negativa',
+                        'no_concluyente' => 'No concluyente',
+                        default => '—',
+                    })
+                    ->color(fn ($state) => match ($state) {
+                        'positivo' => 'green',
+                        'negativo' => 'red',
+                        'no_concluyente' => 'warning',
+                        default => 'gray',
+                    }),
                 Tables\Columns\TextColumn::make('estado_auditoria')
                     ->label('Revisión B&CG')
                     ->badge()
@@ -184,6 +194,7 @@ class OrdenesTrabajoIndex extends Component implements HasActions, HasForms, Has
                     ->options([
                         'positivo' => 'Positiva',
                         'negativo' => 'Negativa',
+                        'no_concluyente' => 'No concluyente',
                     ]),
                 Tables\Filters\SelectFilter::make('estado_auditoria')
                     ->label('Estado de la Auditoría')
