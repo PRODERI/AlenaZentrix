@@ -22,6 +22,15 @@ class VerificacionCampoSuspension
     ];
 
     /** @var array<string, string> */
+    public const MOTIVOS_SIN_ACCESO = [
+        'rejas_nadie_atendio' => 'Predio con rejas o cerrado, nadie atendió',
+        'medidor_dentro_predio' => 'Medidor dentro del predio',
+        'medidor_obstruido' => 'Medidor enterrado u obstruido',
+        'usuario_no_permite' => 'El usuario no permitió el acceso',
+        'otro' => 'Otro',
+    ];
+
+    /** @var array<string, string> */
     public const HALLAZGOS_NO_SUSPENDIDO = [
         'nunca_suspendido' => 'No hay evidencia de que se haya suspendido',
         'reconectado' => 'Se reconectó o se manipuló el dispositivo',
@@ -120,7 +129,7 @@ class VerificacionCampoSuspension
             return array_diff_key($data, array_flip([
                 'suspension_ejecutada', 'metodo_suspension', 'serie_sonda', 'serie_caps', 'hallazgo_no_suspendido', 'detalle_hallazgo',
                 'era_posible_ejecutar', 'detalle_posible_ejecutar', 'hay_fuga_gas', 'medicion_fuga',
-                'acceso_medidor', 'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos',
+                'acceso_medidor', 'motivo_sin_acceso', 'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos',
                 'quien_atiende', 'hablo_con_usuario', 'confirma_visita_tecnico', 'dejaron_aviso', 'motivo_sin_entrevista',
                 'fotos_lectura', 'fotos_dispositivo', 'fotos_suspension', 'fotos_medidor', 'fotos_no_ejecucion',
                 // Campos del formulario anterior que ya no se usan.
@@ -129,30 +138,39 @@ class VerificacionCampoSuspension
         }
 
         $descartar = ['motivo_no_verificado', 'detalle_no_verificado', 'motivo_no_ejecucion', 'justificacion_no_ejecucion'];
+        $conAcceso = self::booleano($data['acceso_medidor'] ?? null) === true;
         $suspendido = self::booleano($data['suspension_ejecutada'] ?? null);
 
-        if ($suspendido === true) {
-            $descartar = [...$descartar, 'hallazgo_no_suspendido', 'detalle_hallazgo', 'fotos_no_ejecucion'];
+        if (! $conAcceso) {
+            // Sin acceso al medidor el auditor no puede comprobar la suspensión: no se guarda ninguna respuesta sobre ella.
+            $descartar = [
+                ...$descartar,
+                'suspension_ejecutada', 'metodo_suspension', 'serie_sonda', 'serie_caps', 'hallazgo_no_suspendido', 'detalle_hallazgo',
+                'era_posible_ejecutar', 'detalle_posible_ejecutar', 'fotos_dispositivo', 'fotos_suspension', 'fotos_no_ejecucion',
+                'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos', 'fotos_lectura', 'fotos_medidor',
+            ];
+        } else {
+            $descartar[] = 'motivo_sin_acceso';
 
-            if (! self::esSonda($data['metodo_suspension'] ?? null)) {
-                $descartar = [...$descartar, 'serie_sonda', 'serie_caps', 'fotos_dispositivo'];
+            if ($suspendido === true) {
+                $descartar = [...$descartar, 'hallazgo_no_suspendido', 'detalle_hallazgo', 'fotos_no_ejecucion'];
+
+                if (! self::esSonda($data['metodo_suspension'] ?? null)) {
+                    $descartar = [...$descartar, 'serie_sonda', 'serie_caps', 'fotos_dispositivo'];
+                }
+            } else {
+                $descartar = [...$descartar, 'metodo_suspension', 'serie_sonda', 'serie_caps', 'fotos_dispositivo', 'fotos_suspension'];
             }
-        } else {
-            $descartar = [...$descartar, 'metodo_suspension', 'serie_sonda', 'serie_caps', 'fotos_dispositivo', 'fotos_suspension'];
-        }
 
-        if ($tecnicoEjecuto === false) {
-            $descartar = [...$descartar, 'hallazgo_no_suspendido', 'detalle_hallazgo'];
-        } else {
-            $descartar = [...$descartar, 'era_posible_ejecutar', 'detalle_posible_ejecutar'];
+            if ($tecnicoEjecuto === false) {
+                $descartar = [...$descartar, 'hallazgo_no_suspendido', 'detalle_hallazgo'];
+            } else {
+                $descartar = [...$descartar, 'era_posible_ejecutar', 'detalle_posible_ejecutar'];
+            }
         }
 
         if (self::booleano($data['hay_fuga_gas'] ?? null) !== true) {
             $descartar[] = 'medicion_fuga';
-        }
-
-        if (self::booleano($data['acceso_medidor'] ?? null) !== true) {
-            $descartar = [...$descartar, 'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos', 'fotos_lectura', 'fotos_medidor'];
         }
 
         if (($data['quien_atiende'] ?? null) === 'nadie') {
@@ -184,6 +202,15 @@ class VerificacionCampoSuspension
                 ['Motivo', self::MOTIVOS_NO_VERIFICADO[$datos['motivo_no_verificado'] ?? ''] ?? null],
                 ['Detalle', $datos['detalle_no_verificado'] ?? null],
             ],
+            'Medidor' => [
+                ['¿Hubo acceso al medidor?', self::siNo($datos['acceso_medidor'] ?? null)],
+                ['Motivo por el que no hubo acceso', self::MOTIVOS_SIN_ACCESO[$datos['motivo_sin_acceso'] ?? ''] ?? null],
+                ['Serie del medidor', $datos['serie_medidor'] ?? null],
+                ['Lectura', $datos['lectura_medidor'] ?? null],
+                ['Estado de los sellos', self::ESTADOS_SELLOS[$datos['estado_sellos'] ?? ''] ?? null],
+                ['Detalle de los sellos', $datos['condicion_sellos'] ?? null],
+                ['Elementos rotos', $datos['elementos_rotos'] ?? null],
+            ],
             'Estado del servicio' => [
                 ['¿El servicio está suspendido?', self::siNo($datos['suspension_ejecutada'] ?? null)],
                 ['Método encontrado', self::METODOS[$datos['metodo_suspension'] ?? ''] ?? null],
@@ -195,14 +222,6 @@ class VerificacionCampoSuspension
                 ['Explicación', $datos['detalle_posible_ejecutar'] ?? null],
                 ['¿Hay fuga de gas?', self::siNo($datos['hay_fuga_gas'] ?? null)],
                 ['Medición de la fuga', $datos['medicion_fuga'] ?? null],
-            ],
-            'Medidor' => [
-                ['¿Hubo acceso al medidor?', self::siNo($datos['acceso_medidor'] ?? null)],
-                ['Serie del medidor', $datos['serie_medidor'] ?? null],
-                ['Lectura', $datos['lectura_medidor'] ?? null],
-                ['Estado de los sellos', self::ESTADOS_SELLOS[$datos['estado_sellos'] ?? ''] ?? null],
-                ['Detalle de los sellos', $datos['condicion_sellos'] ?? null],
-                ['Elementos rotos', $datos['elementos_rotos'] ?? null],
             ],
             'Contacto con el usuario' => [
                 ['¿Quién atendió?', self::QUIEN_ATIENDE[$datos['quien_atiende'] ?? ''] ?? null],

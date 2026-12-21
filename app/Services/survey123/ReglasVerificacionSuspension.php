@@ -22,7 +22,7 @@ class ReglasVerificacionSuspension
         'suspension_ejecutada', 'metodo_suspension', 'serie_sonda', 'serie_caps',
         'hallazgo_no_suspendido', 'detalle_hallazgo', 'era_posible_ejecutar', 'detalle_posible_ejecutar',
         'hay_fuga_gas', 'medicion_fuga',
-        'acceso_medidor', 'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos',
+        'acceso_medidor', 'motivo_sin_acceso', 'serie_medidor', 'lectura_medidor', 'estado_sellos', 'condicion_sellos', 'anomalias_medidor', 'elementos_rotos',
         'quien_atiende', 'hablo_con_usuario', 'confirma_visita_tecnico', 'dejaron_aviso', 'motivo_sin_entrevista',
         'observaciones',
         ...VerificacionCampoSuspension::CAMPOS_DE_FOTOS,
@@ -39,10 +39,11 @@ class ReglasVerificacionSuspension
 
         $tecnicoEjecuto = $orden->surveyRegistro?->suspension_ejecutada;
         $verificado = $si('predio_verificado');
-        $suspendido = $verificado && $si('suspension_ejecutada');
-        $noSuspendido = $verificado && $no('suspension_ejecutada');
-        $conSonda = $suspendido && VerificacionCampoSuspension::esSonda($datos['metodo_suspension'] ?? null);
         $conAcceso = $verificado && $si('acceso_medidor');
+        $sinAcceso = $verificado && $no('acceso_medidor');
+        $suspendido = $conAcceso && $si('suspension_ejecutada');
+        $noSuspendido = $conAcceso && $no('suspension_ejecutada');
+        $conSonda = $suspendido && VerificacionCampoSuspension::esSonda($datos['metodo_suspension'] ?? null);
         $alguienAtendio = $verificado && filled($datos['quien_atiende'] ?? null) && $datos['quien_atiende'] !== 'nadie';
 
         $obligatorio = fn (bool $aplica): string => $aplica ? 'required' : 'nullable';
@@ -56,18 +57,19 @@ class ReglasVerificacionSuspension
             'motivo_no_verificado' => [$obligatorio($no('predio_verificado')), $opcion(VerificacionCampoSuspension::MOTIVOS_NO_VERIFICADO)],
             'detalle_no_verificado' => [$obligatorio($no('predio_verificado')), 'string', 'max:2000'],
 
-            'suspension_ejecutada' => [$obligatorio($verificado), 'boolean'],
+            'suspension_ejecutada' => [$obligatorio($conAcceso), 'boolean'],
             'metodo_suspension' => [$obligatorio($suspendido), $opcion(VerificacionCampoSuspension::METODOS)],
             'serie_sonda' => ['nullable', ...$soloDigitos],
             'serie_caps' => ['nullable', ...$soloDigitos],
             'hallazgo_no_suspendido' => [$obligatorio($noSuspendido && $tecnicoEjecuto !== false), $opcion(VerificacionCampoSuspension::HALLAZGOS_NO_SUSPENDIDO)],
             'detalle_hallazgo' => [$obligatorio($noSuspendido && $tecnicoEjecuto !== false), 'string', 'max:2000'],
-            'era_posible_ejecutar' => [$obligatorio($verificado && $tecnicoEjecuto === false), 'boolean'],
-            'detalle_posible_ejecutar' => [$obligatorio($verificado && $tecnicoEjecuto === false), 'string', 'max:2000'],
+            'era_posible_ejecutar' => [$obligatorio($conAcceso && $tecnicoEjecuto === false), 'boolean'],
+            'detalle_posible_ejecutar' => [$obligatorio($conAcceso && $tecnicoEjecuto === false), 'string', 'max:2000'],
             'hay_fuga_gas' => [$obligatorio($verificado), 'boolean'],
             'medicion_fuga' => ['nullable', 'string', 'max:100'],
 
             'acceso_medidor' => [$obligatorio($verificado), 'boolean'],
+            'motivo_sin_acceso' => [$obligatorio($sinAcceso), $opcion(VerificacionCampoSuspension::MOTIVOS_SIN_ACCESO)],
             'serie_medidor' => [$obligatorio($conAcceso && filled($orden->serie_medidor_referencia)), ...$soloDigitos],
             'lectura_medidor' => [$obligatorio($conAcceso), 'numeric'],
             'estado_sellos' => [$obligatorio($conAcceso), $opcion(VerificacionCampoSuspension::ESTADOS_SELLOS)],

@@ -96,9 +96,13 @@ function camposNoSuspendido(array $extra = []): array
         'hallazgo_no_suspendido' => 'reconectado',
         'detalle_hallazgo' => 'Retiraron el tapón',
         'hay_fuga_gas' => 0,
-        'acceso_medidor' => 0,
+        'acceso_medidor' => 1,
+        'lectura_medidor' => '123.45',
+        'estado_sellos' => 'integros',
         'quien_atiende' => 'nadie',
         'fotos_fachada' => fotosSuspensiones('f'),
+        'fotos_lectura' => fotosSuspensiones('l'),
+        'fotos_medidor' => fotosSuspensiones('m'),
         'fotos_no_ejecucion' => fotosSuspensiones('n'),
         ...$extra,
     ];
@@ -213,23 +217,57 @@ it('con acceso al medidor exige la lectura, los sellos y la foto de la lectura',
         ]);
 });
 
-it('sin acceso al medidor no pide lectura y no guarda datos del medidor', function () {
+it('sin acceso al medidor exige el motivo, no pregunta por la suspensión y no guarda datos del medidor', function () {
+    Mail::fake();
+    [$user, $orden] = suspensionesContexto();
+    $sinAcceso = [
+        'categoria_campo' => 'residencial',
+        'predio_verificado' => 1,
+        'acceso_medidor' => 0,
+        'hay_fuga_gas' => 0,
+        'quien_atiende' => 'nadie',
+        'fotos_fachada' => fotosSuspensiones('f'),
+    ];
+
+    Livewire::actingAs($user)
+        ->test(ReporteCreate::class, ['orden' => $orden])
+        ->fillForm($sinAcceso)
+        ->assertSee('¿Por qué no tuviste acceso?')
+        ->assertDontSee('¿El servicio está suspendido al momento de la visita?')
+        ->call('submit')
+        ->assertHasFormErrors(['motivo_sin_acceso' => 'required'])
+        ->assertHasNoFormErrors(['suspension_ejecutada', 'lectura_medidor', 'fotos_lectura', 'fotos_medidor', 'fotos_suspension', 'fotos_no_ejecucion']);
+
+    crearSuspension($user, $orden, [...$sinAcceso, 'motivo_sin_acceso' => 'rejas_nadie_atendio']);
+
+    $datos = datosDelReporte($orden);
+
+    expect($datos['acceso_medidor'])->toBeFalse()
+        ->and($datos['motivo_sin_acceso'])->toBe('rejas_nadie_atendio')
+        ->and($datos['hay_fuga_gas'])->toBeFalse()
+        ->and($datos)->not->toHaveKey('suspension_ejecutada')
+        ->and($datos)->not->toHaveKey('lectura_medidor')
+        ->and($datos)->not->toHaveKey('estado_sellos')
+        ->and($datos)->not->toHaveKey('fotos_lectura')
+        ->and($datos)->not->toHaveKey('fotos_medidor');
+});
+
+it('una respuesta de suspensión no sobrevive si el auditor cambia a sin acceso al medidor', function () {
     Mail::fake();
     [$user, $orden] = suspensionesContexto();
 
     crearSuspension($user, $orden, camposSuspendido([
         'metodo_suspension' => 'taponamiento_acometida',
         'acceso_medidor' => 0,
-        'lectura_medidor' => null,
+        'motivo_sin_acceso' => 'medidor_dentro_predio',
     ]));
 
     $datos = datosDelReporte($orden);
 
-    expect($datos['acceso_medidor'])->toBeFalse()
-        ->and($datos)->not->toHaveKey('lectura_medidor')
-        ->and($datos)->not->toHaveKey('estado_sellos')
-        ->and($datos)->not->toHaveKey('fotos_lectura')
-        ->and($datos)->not->toHaveKey('fotos_medidor');
+    expect($datos)->not->toHaveKey('suspension_ejecutada')
+        ->and($datos)->not->toHaveKey('metodo_suspension')
+        ->and($datos)->not->toHaveKey('fotos_suspension')
+        ->and($datos['motivo_sin_acceso'])->toBe('medidor_dentro_predio');
 });
 
 it('si no pudo verificar el predio exige motivo, detalle y una sola foto del lugar, y no guarda las demás respuestas', function () {

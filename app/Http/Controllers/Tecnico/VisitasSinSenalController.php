@@ -86,6 +86,7 @@ class VisitasSinSenalController extends Controller
             'catalogos' => [
                 'categorias' => ['comercial' => 'Comercial', 'residencial' => 'Residencial', 'industrial' => 'Industrial'],
                 'motivos_no_verificado' => Verificacion::MOTIVOS_NO_VERIFICADO,
+                'motivos_sin_acceso' => Verificacion::MOTIVOS_SIN_ACCESO,
                 'hallazgos_no_suspendido' => Verificacion::HALLAZGOS_NO_SUSPENDIDO,
                 'metodos' => Verificacion::METODOS,
                 'estados_sellos' => Verificacion::ESTADOS_SELLOS,
@@ -272,6 +273,7 @@ class VisitasSinSenalController extends Controller
             'detalle_posible_ejecutar' => 'explicación',
             'hay_fuga_gas' => '¿detectaste fuga de gas?',
             'acceso_medidor' => '¿tuviste acceso al medidor?',
+            'motivo_sin_acceso' => 'motivo por el que no tuviste acceso',
             'serie_medidor' => 'serie del medidor',
             'lectura_medidor' => 'lectura del medidor',
             'estado_sellos' => 'estado de los sellos',

@@ -32,10 +32,11 @@ trait FormularioVerificacionSuspension
 
         $verificado = fn ($get): bool => Verificacion::booleano($get('predio_verificado')) === true;
         $noVerificado = fn ($get): bool => Verificacion::booleano($get('predio_verificado')) === false;
-        $suspendido = fn ($get): bool => $verificado($get) && Verificacion::booleano($get('suspension_ejecutada')) === true;
-        $noSuspendido = fn ($get): bool => $verificado($get) && Verificacion::booleano($get('suspension_ejecutada')) === false;
-        $conSonda = fn ($get): bool => $suspendido($get) && Verificacion::esSonda($get('metodo_suspension'));
         $conAccesoAlMedidor = fn ($get): bool => $verificado($get) && Verificacion::booleano($get('acceso_medidor')) === true;
+        $sinAccesoAlMedidor = fn ($get): bool => $verificado($get) && Verificacion::booleano($get('acceso_medidor')) === false;
+        $suspendido = fn ($get): bool => $conAccesoAlMedidor($get) && Verificacion::booleano($get('suspension_ejecutada')) === true;
+        $noSuspendido = fn ($get): bool => $conAccesoAlMedidor($get) && Verificacion::booleano($get('suspension_ejecutada')) === false;
+        $conSonda = fn ($get): bool => $suspendido($get) && Verificacion::esSonda($get('metodo_suspension'));
         $alguienAtendio = fn ($get): bool => $verificado($get) && filled($get('quien_atiende')) && $get('quien_atiende') !== 'nadie';
         $hablo = fn ($get): bool => $alguienAtendio($get) && Verificacion::booleano($get('hablo_con_usuario')) === true;
         $noHablo = fn ($get): bool => $alguienAtendio($get) && Verificacion::booleano($get('hablo_con_usuario')) === false;
@@ -141,75 +142,20 @@ trait FormularioVerificacionSuspension
                         ->columnSpanFull(),
                 ]),
 
-            Section::make($titulo('Estado del servicio'))
-                ->icon('heroicon-o-no-symbol')
-                ->columns(2)
-                ->visible($verificado)
-                ->schema([
-                    $siNo('suspension_ejecutada', '¿El servicio está suspendido al momento de la visita?')
-                        ->colors([true => 'success', false => 'danger'])
-                        ->icons([true => 'heroicon-o-check-circle', false => 'heroicon-o-x-circle'])
-                        ->required(),
-                    Forms\Components\Select::make('metodo_suspension')
-                        ->label('Método de suspensión que encontraste')
-                        ->options(Verificacion::METODOS)
-                        ->placeholder('Seleccionar')
-                        ->live()
-                        ->required()
-                        ->visible($suspendido)
-                        ->columnSpanFull(),
-                    Forms\Components\TextInput::make('serie_sonda')
-                        ->label('Serie de la sonda')
-                        ->numeric()
-                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->helperText('Opcional: solo el técnico de suspensión manipula la sonda.')
-                        ->visible($conSonda),
-                    Forms\Components\TextInput::make('serie_caps')
-                        ->label('Serie del CAPS')
-                        ->numeric()
-                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
-                        ->helperText('Opcional: el CAPS suele estar enterrado en el medidor.')
-                        ->visible($conSonda),
-                    Forms\Components\Select::make('hallazgo_no_suspendido')
-                        ->label('¿Qué encontraste?')
-                        ->options(Verificacion::HALLAZGOS_NO_SUSPENDIDO)
-                        ->placeholder('Seleccionar')
-                        ->required()
-                        ->visible(fn ($get): bool => $noSuspendido($get) && $tecnicoEjecuto !== false)
-                        ->columnSpanFull(),
-                    Forms\Components\Textarea::make('detalle_hallazgo')
-                        ->label('Describe lo que encontraste')
-                        ->rows(3)
-                        ->required()
-                        ->visible(fn ($get): bool => $noSuspendido($get) && $tecnicoEjecuto !== false)
-                        ->columnSpanFull(),
-                    $siNo('era_posible_ejecutar', '¿Era posible ejecutar la suspensión?')
-                        ->helperText('Compara con lo que reportó el técnico: ¿la causa que dio es real?')
-                        ->required()
-                        ->visible(fn ($get): bool => $verificado($get) && $tecnicoEjecuto === false),
-                    Forms\Components\Textarea::make('detalle_posible_ejecutar')
-                        ->label('Explica lo que encontraste')
-                        ->rows(3)
-                        ->required()
-                        ->visible(fn ($get): bool => $verificado($get) && $tecnicoEjecuto === false)
-                        ->columnSpanFull(),
-                    $siNo('hay_fuga_gas', '¿Detectaste fuga de gas?')
-                        ->helperText('Revisa con el detector alrededor del punto de suspensión y del medidor.')
-                        ->colors([true => 'danger', false => 'success'])
-                        ->required(),
-                    Forms\Components\TextInput::make('medicion_fuga')
-                        ->label('Medición de la fuga (ppm o % LEL)')
-                        ->maxLength(100)
-                        ->visible(fn ($get): bool => $verificado($get) && Verificacion::booleano($get('hay_fuga_gas')) === true)
-                        ->columnSpanFull(),
-                ]),
-
             Section::make($titulo('Medidor'))
                 ->icon('heroicon-o-cpu-chip')
                 ->visible($verificado)
                 ->schema([
                     $siNo('acceso_medidor', '¿Tuviste acceso al medidor?')
+                        ->helperText('Responde No si el medidor está dentro del predio, hay rejas o nadie atendió.')
                         ->required(),
+                    Forms\Components\Select::make('motivo_sin_acceso')
+                        ->label('¿Por qué no tuviste acceso?')
+                        ->options(Verificacion::MOTIVOS_SIN_ACCESO)
+                        ->placeholder('Seleccionar')
+                        ->required()
+                        ->visible($sinAccesoAlMedidor)
+                        ->columnSpanFull(),
                     Forms\Components\TextInput::make('serie_medidor')
                         ->label('Serie del medidor encontrado')
                         ->numeric()
@@ -252,6 +198,72 @@ trait FormularioVerificacionSuspension
                         ->label('Elementos o componentes rotos')
                         ->rows(2)
                         ->visible($conAccesoAlMedidor)
+                        ->columnSpanFull(),
+                ]),
+
+            Section::make($titulo('Estado del servicio'))
+                ->icon('heroicon-o-no-symbol')
+                ->columns(2)
+                ->visible($verificado)
+                ->schema([
+                    $siNo('suspension_ejecutada', '¿El servicio está suspendido al momento de la visita?')
+                        ->colors([true => 'success', false => 'danger'])
+                        ->icons([true => 'heroicon-o-check-circle', false => 'heroicon-o-x-circle'])
+                        ->required()
+                        ->visible($conAccesoAlMedidor),
+                    Forms\Components\Select::make('metodo_suspension')
+                        ->label('Método de suspensión que encontraste')
+                        ->options(Verificacion::METODOS)
+                        ->placeholder('Seleccionar')
+                        ->live()
+                        ->required()
+                        ->visible($suspendido)
+                        ->columnSpanFull(),
+                    Forms\Components\TextInput::make('serie_sonda')
+                        ->label('Serie de la sonda')
+                        ->numeric()
+                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
+                        ->helperText('Opcional: solo el técnico de suspensión manipula la sonda.')
+                        ->visible($conSonda),
+                    Forms\Components\TextInput::make('serie_caps')
+                        ->label('Serie del CAPS')
+                        ->numeric()
+                        ->dehydrateStateUsing(fn (mixed $state): ?string => filled($state) ? (string) $state : null)
+                        ->helperText('Opcional: el CAPS suele estar enterrado en el medidor.')
+                        ->visible($conSonda),
+                    Forms\Components\Select::make('hallazgo_no_suspendido')
+                        ->label('¿Qué encontraste?')
+                        ->options(Verificacion::HALLAZGOS_NO_SUSPENDIDO)
+                        ->placeholder('Seleccionar')
+                        ->required()
+                        ->visible(fn ($get): bool => $noSuspendido($get) && $tecnicoEjecuto !== false)
+                        ->columnSpanFull(),
+                    Forms\Components\Textarea::make('detalle_hallazgo')
+                        ->label('Describe lo que encontraste')
+                        ->rows(3)
+                        ->required()
+                        ->visible(fn ($get): bool => $noSuspendido($get) && $tecnicoEjecuto !== false)
+                        ->columnSpanFull(),
+                    $siNo('era_posible_ejecutar', '¿Era posible ejecutar la suspensión?')
+                        ->helperText('Compara con lo que reportó el técnico: ¿la causa que dio es real?')
+                        ->required()
+                        ->visible(fn ($get): bool => $conAccesoAlMedidor($get) && $tecnicoEjecuto === false),
+                    Forms\Components\Textarea::make('detalle_posible_ejecutar')
+                        ->label('Explica lo que encontraste')
+                        ->rows(3)
+                        ->required()
+                        ->visible(fn ($get): bool => $conAccesoAlMedidor($get) && $tecnicoEjecuto === false)
+                        ->columnSpanFull(),
+                    $siNo('hay_fuga_gas', '¿Detectaste fuga de gas?')
+                        ->helperText(fn ($get): string => $sinAccesoAlMedidor($get)
+                            ? 'Revisa con el detector desde el exterior del predio.'
+                            : 'Revisa con el detector alrededor del punto de suspensión y del medidor.')
+                        ->colors([true => 'danger', false => 'success'])
+                        ->required(),
+                    Forms\Components\TextInput::make('medicion_fuga')
+                        ->label('Medición de la fuga (ppm o % LEL)')
+                        ->maxLength(100)
+                        ->visible(fn ($get): bool => $verificado($get) && Verificacion::booleano($get('hay_fuga_gas')) === true)
                         ->columnSpanFull(),
                 ]),
 

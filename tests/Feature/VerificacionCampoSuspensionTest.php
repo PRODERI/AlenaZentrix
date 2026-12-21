@@ -191,6 +191,22 @@ test('la lectura se contrasta aunque el auditor encuentre el servicio sin suspen
         ->and(resultadosDeVerificacion($reporte))->toMatchArray(['ejecucion' => 'no_coincide', 'lectura' => 'no_coincide']);
 });
 
+test('sin acceso al medidor la orden queda no verificable aunque la fuga y la ubicación coincidan', function () {
+    [, $orden] = ordenDeVerificacion();
+    $reporte = verificacionDelAuditor($orden, [
+        'acceso_medidor' => false,
+        'motivo_sin_acceso' => 'rejas_nadie_atendio',
+        'suspension_ejecutada' => null,
+        'metodo_suspension' => null,
+        'serie_medidor' => null,
+        'lectura_medidor' => null,
+    ]);
+
+    expect($reporte->resultado_comparacion)->toBe('no_verificable')
+        ->and(resultadosDeVerificacion($reporte))->toMatchArray(['fuga' => 'coincide'])
+        ->and(resultadosDeVerificacion($reporte))->not->toHaveKeys(['ejecucion', 'lectura', 'serie_medidor']);
+});
+
 test('el resumen solo incluye lo respondido y nada para reportes del formulario anterior', function () {
     $resumen = VerificacionCampoSuspension::resumen([
         'predio_verificado' => true,
@@ -198,10 +214,15 @@ test('el resumen solo incluye lo respondido y nada para reportes del formulario 
         'hallazgo_no_suspendido' => 'reconectado',
         'hay_fuga_gas' => false,
         'acceso_medidor' => false,
+        'motivo_sin_acceso' => 'rejas_nadie_atendio',
         'quien_atiende' => 'nadie',
     ]);
 
-    expect(array_keys($resumen))->toBe(['Verificación del predio', 'Estado del servicio', 'Medidor', 'Contacto con el usuario'])
+    expect(array_keys($resumen))->toBe(['Verificación del predio', 'Medidor', 'Estado del servicio', 'Contacto con el usuario'])
+        ->and(collect($resumen['Medidor'])->pluck('valor', 'etiqueta')->all())->toBe([
+            '¿Hubo acceso al medidor?' => 'No',
+            'Motivo por el que no hubo acceso' => 'Predio con rejas o cerrado, nadie atendió',
+        ])
         ->and(collect($resumen['Estado del servicio'])->pluck('valor', 'etiqueta')->all())->toBe([
             '¿El servicio está suspendido?' => 'No',
             'Lo que se encontró' => 'Se reconectó o se manipuló el dispositivo',

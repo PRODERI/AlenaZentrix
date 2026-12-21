@@ -13,8 +13,10 @@ const esSonda = (metodo) => metodo === 'sonda_ips' || metodo === 'sonda_cts';
 export function condiciones(d, visita) {
     const verificado = d.predio_verificado === true;
     const noVerificado = d.predio_verificado === false;
-    const suspendido = verificado && d.suspension_ejecutada === true;
-    const noSuspendido = verificado && d.suspension_ejecutada === false;
+    const conAcceso = verificado && d.acceso_medidor === true;
+    const sinAcceso = verificado && d.acceso_medidor === false;
+    const suspendido = conAcceso && d.suspension_ejecutada === true;
+    const noSuspendido = conAcceso && d.suspension_ejecutada === false;
     const alguienAtendio = verificado && !!d.quien_atiende && d.quien_atiende !== 'nadie';
     const tecnicoEjecuto = visita.tecnico_ejecuto;
 
@@ -24,12 +26,13 @@ export function condiciones(d, visita) {
         suspendido,
         noSuspendido,
         conSonda: suspendido && esSonda(d.metodo_suspension),
-        conAcceso: verificado && d.acceso_medidor === true,
+        conAcceso,
+        sinAcceso,
         alguienAtendio,
         hablo: alguienAtendio && d.hablo_con_usuario === true,
         noHablo: alguienAtendio && d.hablo_con_usuario === false,
         conHallazgo: noSuspendido && tecnicoEjecuto !== false,
-        tecnicoNoEjecuto: verificado && tecnicoEjecuto === false,
+        tecnicoNoEjecuto: conAcceso && tecnicoEjecuto === false,
         conFuga: verificado && d.hay_fuga_gas === true,
     };
 }
@@ -88,11 +91,26 @@ export function secciones(visita, catalogos) {
             ],
         },
         {
+            id: 'medidor',
+            titulo: titulo('Medidor'),
+            visible: (c) => c.verificado,
+            campos: [
+                { campo: 'acceso_medidor', tipo: 'sino', etiqueta: '¿Tuviste acceso al medidor?', ayuda: 'Responde No si el medidor está dentro del predio, hay rejas o nadie atendió.', visible: (c) => c.verificado, requerido: (c) => c.verificado },
+                { campo: 'motivo_sin_acceso', tipo: 'select', etiqueta: '¿Por qué no tuviste acceso?', opciones: catalogos.motivos_sin_acceso, visible: (c) => c.sinAcceso, requerido: (c) => c.sinAcceso },
+                { campo: 'serie_medidor', tipo: 'numero', etiqueta: 'Serie del medidor encontrado', visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso && visita.exige_serie_medidor },
+                { campo: 'lectura_medidor', tipo: 'decimal', etiqueta: 'Lectura del medidor', ayuda: 'Registra la lectura exacta que observas en el medidor', visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso },
+                { campo: 'estado_sellos', tipo: 'select', etiqueta: 'Estado de los sellos', opciones: catalogos.estados_sellos, visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso },
+                { campo: 'condicion_sellos', tipo: 'area', etiqueta: 'Detalle de los sellos', filas: 2, visible: (c) => c.conAcceso, requerido: nunca },
+                { campo: 'anomalias_medidor', tipo: 'multiple', etiqueta: 'Anomalías identificadas', ayuda: 'Selecciona las anomalías del catálogo. Déjalo vacío si no hay', opciones: Object.fromEntries((catalogos.anomalias || []).map((a) => [a.id, a.nombre])), visible: (c) => c.conAcceso, requerido: nunca },
+                { campo: 'elementos_rotos', tipo: 'area', etiqueta: 'Elementos o componentes rotos', filas: 2, visible: (c) => c.conAcceso, requerido: nunca },
+            ],
+        },
+        {
             id: 'servicio',
             titulo: titulo('Estado del servicio'),
             visible: (c) => c.verificado,
             campos: [
-                { campo: 'suspension_ejecutada', tipo: 'sino', etiqueta: '¿El servicio está suspendido al momento de la visita?', colores: { si: 'verde', no: 'rojo' }, visible: (c) => c.verificado, requerido: (c) => c.verificado },
+                { campo: 'suspension_ejecutada', tipo: 'sino', etiqueta: '¿El servicio está suspendido al momento de la visita?', colores: { si: 'verde', no: 'rojo' }, visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso },
                 { campo: 'metodo_suspension', tipo: 'select', etiqueta: 'Método de suspensión que encontraste', opciones: catalogos.metodos, visible: (c) => c.suspendido, requerido: (c) => c.suspendido },
                 { campo: 'serie_sonda', tipo: 'numero', etiqueta: 'Serie de la sonda', ayuda: 'Opcional: solo el técnico de suspensión manipula la sonda.', visible: (c) => c.conSonda, requerido: nunca },
                 { campo: 'serie_caps', tipo: 'numero', etiqueta: 'Serie del CAPS', ayuda: 'Opcional: el CAPS suele estar enterrado en el medidor.', visible: (c) => c.conSonda, requerido: nunca },
@@ -100,22 +118,8 @@ export function secciones(visita, catalogos) {
                 { campo: 'detalle_hallazgo', tipo: 'area', etiqueta: 'Describe lo que encontraste', visible: (c) => c.conHallazgo, requerido: (c) => c.conHallazgo },
                 { campo: 'era_posible_ejecutar', tipo: 'sino', etiqueta: '¿Era posible ejecutar la suspensión?', ayuda: 'Compara con lo que reportó el técnico: ¿la causa que dio es real?', visible: (c) => c.tecnicoNoEjecuto, requerido: (c) => c.tecnicoNoEjecuto },
                 { campo: 'detalle_posible_ejecutar', tipo: 'area', etiqueta: 'Explica lo que encontraste', visible: (c) => c.tecnicoNoEjecuto, requerido: (c) => c.tecnicoNoEjecuto },
-                { campo: 'hay_fuga_gas', tipo: 'sino', etiqueta: '¿Detectaste fuga de gas?', ayuda: 'Revisa con el detector alrededor del punto de suspensión y del medidor.', colores: { si: 'rojo', no: 'verde' }, visible: (c) => c.verificado, requerido: (c) => c.verificado },
+                { campo: 'hay_fuga_gas', tipo: 'sino', etiqueta: '¿Detectaste fuga de gas?', ayuda: (c) => (c.sinAcceso ? 'Revisa con el detector desde el exterior del predio.' : 'Revisa con el detector alrededor del punto de suspensión y del medidor.'), colores: { si: 'rojo', no: 'verde' }, visible: (c) => c.verificado, requerido: (c) => c.verificado },
                 { campo: 'medicion_fuga', tipo: 'texto', etiqueta: 'Medición de la fuga (ppm o % LEL)', maximo: 100, visible: (c) => c.conFuga, requerido: nunca },
-            ],
-        },
-        {
-            id: 'medidor',
-            titulo: titulo('Medidor'),
-            visible: (c) => c.verificado,
-            campos: [
-                { campo: 'acceso_medidor', tipo: 'sino', etiqueta: '¿Tuviste acceso al medidor?', visible: (c) => c.verificado, requerido: (c) => c.verificado },
-                { campo: 'serie_medidor', tipo: 'numero', etiqueta: 'Serie del medidor encontrado', visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso && visita.exige_serie_medidor },
-                { campo: 'lectura_medidor', tipo: 'decimal', etiqueta: 'Lectura del medidor', ayuda: 'Registra la lectura exacta que observas en el medidor', visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso },
-                { campo: 'estado_sellos', tipo: 'select', etiqueta: 'Estado de los sellos', opciones: catalogos.estados_sellos, visible: (c) => c.conAcceso, requerido: (c) => c.conAcceso },
-                { campo: 'condicion_sellos', tipo: 'area', etiqueta: 'Detalle de los sellos', filas: 2, visible: (c) => c.conAcceso, requerido: nunca },
-                { campo: 'anomalias_medidor', tipo: 'multiple', etiqueta: 'Anomalías identificadas', ayuda: 'Selecciona las anomalías del catálogo. Déjalo vacío si no hay', opciones: Object.fromEntries((catalogos.anomalias || []).map((a) => [a.id, a.nombre])), visible: (c) => c.conAcceso, requerido: nunca },
-                { campo: 'elementos_rotos', tipo: 'area', etiqueta: 'Elementos o componentes rotos', filas: 2, visible: (c) => c.conAcceso, requerido: nunca },
             ],
         },
         {

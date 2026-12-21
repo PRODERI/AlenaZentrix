@@ -64,6 +64,17 @@ class ComparacionAuditoriaSuspension
             ];
         }
 
+        // Sin acceso al medidor el auditor no pudo comprobar la suspensión: no hay con qué contrastar lo que reportó el técnico.
+        if ($formatoNuevo && $this->booleano($datos['acceso_medidor'] ?? null) === false) {
+            $filas = array_values(array_filter([$this->filaFuga($datos, false), $this->filaUbicacion($reporte)]));
+
+            return [
+                'filas' => $filas,
+                'resultado' => ResultadoComparacion::NoVerificable->value,
+                'alertas' => count(array_filter($filas, fn (array $f): bool => ! $f['critico'] && $f['resultado'] !== self::COINCIDE)),
+            ];
+        }
+
         $filas = [];
 
         if ($ejecutadaTecnico !== null) {
@@ -92,13 +103,7 @@ class ComparacionAuditoriaSuspension
             $filas[] = $this->fila('lectura', 'Lectura del medidor', true, $orden->lectura_referencia, $lecturaEncontrada, blank($lecturaEncontrada) ? null : $orden->lecturaCoincide($lecturaEncontrada));
         }
 
-        $fuga = $this->booleano($datos['hay_fuga_gas'] ?? null);
-
-        if ($fuga !== null) {
-            $fila = $this->fila('fuga', 'Sin fuga de gas', $ejecutadaTecnico === true, 'Sin fuga', $fuga ? 'Con fuga' : 'Sin fuga', ! $fuga);
-            $fila['detalle'] = $fuga && filled($datos['medicion_fuga'] ?? null) ? "Medición: {$datos['medicion_fuga']}" : null;
-            $filas[] = $fila;
-        }
+        $filas[] = $this->filaFuga($datos, $ejecutadaTecnico === true);
 
         if ($ejecutadaTecnico === true && filled($datos['estado_sellos'] ?? null)) {
             $filas[] = $this->fila('sellos', 'Sellos sin manipulación', false, 'Íntegros', VerificacionCampoSuspension::ESTADOS_SELLOS[$datos['estado_sellos']] ?? $datos['estado_sellos'], in_array($datos['estado_sellos'], ['integros', 'no_tiene'], true));
@@ -208,6 +213,24 @@ class ComparacionAuditoriaSuspension
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>|null
+     */
+    private function filaFuga(array $datos, bool $critico): ?array
+    {
+        $fuga = $this->booleano($datos['hay_fuga_gas'] ?? null);
+
+        if ($fuga === null) {
+            return null;
+        }
+
+        $fila = $this->fila('fuga', 'Sin fuga de gas', $critico, 'Sin fuga', $fuga ? 'Con fuga' : 'Sin fuga', ! $fuga);
+        $fila['detalle'] = $fuga && filled($datos['medicion_fuga'] ?? null) ? "Medición: {$datos['medicion_fuga']}" : null;
+
+        return $fila;
     }
 
     /** @return array<string, mixed>|null */
