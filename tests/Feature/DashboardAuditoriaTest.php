@@ -231,6 +231,8 @@ test('los indicadores, gráficos y tablas muestran las cifras exactas de los úl
         return true;
     })
         ->assertSee('Registros por día')->assertSee('Hallazgos por regla')->assertSee('Motivos de no ejecución')
+        ->assertSeeInOrder(['Total verificaciones escritorio', '4.434', '0,1 %', 'Avance: 3 ejecutadas de 4.434. Faltan 4.431',
+            'Total verificaciones de campo', '1.200', '0,0 %', 'Avance: 0 visitadas por el auditor de 1.200. Faltan 1.200'])
         ->assertSeeInOrder(['Suspensiones reportadas', '4', 'Ejecutadas', '3', '75,0 %', 'El % es la efectividad: ejecutadas ÷ reportadas',
             'No ejecutadas', '1', '25,0 %', '% sobre las reportadas', 'Con errores', '2', '50,0 %'])
         ->assertSee('0 esperando la corrección, 1 recibidas')

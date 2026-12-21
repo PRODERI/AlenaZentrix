@@ -21,13 +21,19 @@
     $noConformes = $c['comparacion']['no_conforme'];
 
     $porVisitar = max(0, $c['ordenes'] - $c['visitadas']);
+    $metaEscritorio = 4434;
+    $metaCampo = 1200;
+    $faltanEscritorio = max(0, $metaEscritorio - $d['ejecutadas']);
+    $faltanCampo = max(0, $metaCampo - $c['visitadas']);
     $resumenReporte = [
+        ['etiqueta' => 'Total verificaciones escritorio', 'valor' => $entero($metaEscritorio), 'porcentaje' => $pct($d['ejecutadas'], $metaEscritorio), 'color' => $colores['dark'], 'ayuda' => 'Avance: '.$entero($d['ejecutadas']).' ejecutadas de '.$entero($metaEscritorio).'. Faltan '.$entero($faltanEscritorio)],
         ['etiqueta' => 'Suspensiones reportadas', 'valor' => $entero($d['total']), 'color' => $colores['dark'], 'ayuda' => 'Registros que llegaron de Survey123 en el periodo'],
         ['etiqueta' => 'Ejecutadas', 'valor' => $entero($d['ejecutadas']), 'porcentaje' => $efectividad, 'color' => $semaforo($efectividad), 'ayuda' => 'Suspensiones que el técnico sí ejecutó. El % es la efectividad: ejecutadas ÷ reportadas'],
         ['etiqueta' => 'No ejecutadas', 'valor' => $entero($d['no_ejecutadas']), 'porcentaje' => $pct($d['no_ejecutadas'], $d['total']), 'color' => $d['no_ejecutadas'] > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => 'No se pudo suspender (predio cerrado, usuario impide…). % sobre las reportadas'],
         ['etiqueta' => 'Con errores', 'valor' => $entero($d['con_errores']), 'porcentaje' => $d['pct_errores'], 'color' => $d['con_errores'] > 0 ? $colores['rojo'] : $colores['verde'], 'ayuda' => 'Registros con datos que no cumplen las reglas de auditoría. % sobre las reportadas'],
     ];
     $resumenCampo = [
+        ['etiqueta' => 'Total verificaciones de campo', 'valor' => $entero($metaCampo), 'porcentaje' => $pct($c['visitadas'], $metaCampo), 'color' => $colores['dark'], 'ayuda' => 'Avance: '.$entero($c['visitadas']).' visitadas por el auditor de '.$entero($metaCampo).'. Faltan '.$entero($faltanCampo)],
         ['etiqueta' => 'Enviadas a auditoría de campo', 'valor' => $entero($c['ordenes']), 'porcentaje' => $pct($c['ordenes'], $d['ejecutadas']), 'color' => $colores['dark'], 'ayuda' => 'Ejecutadas que se mandaron a verificar en el predio. % sobre las ejecutadas'],
         ['etiqueta' => 'Visitadas por el auditor', 'valor' => $entero($c['visitadas']), 'porcentaje' => $pct($c['visitadas'], $c['ordenes']), 'color' => $colores['verde'], 'ayuda' => 'Órdenes en las que el auditor ya hizo la visita. % sobre las enviadas'],
         ['etiqueta' => 'Pendientes por visitar', 'valor' => $entero($porVisitar), 'porcentaje' => $pct($porVisitar, $c['ordenes']), 'color' => $porVisitar > 0 ? $colores['ambar'] : $colores['verde'], 'ayuda' => 'Enviadas a campo que aún no tienen visita. % sobre las enviadas'],
