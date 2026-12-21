@@ -42,7 +42,7 @@
         ['etiqueta' => 'Conformes (coinciden con lo reportado)', 'valor' => $c['comparacion']['conforme'], 'color' => '#3F7D20'],
     ];
 
-    $preliminares = ['positivo' => ['Positivo', '#3F7D20'], 'negativo' => ['Negativo', '#E30613'], 'pendiente' => ['Sin resultado aún', '#9AA3AF']];
+    $preliminares = ['positivo' => ['Positivo', '#3F7D20'], 'negativo' => ['Negativo', '#E30613'], 'no_concluyente' => ['No concluyente', '#E8A317'], 'pendiente' => ['Sin resultado aún', '#9AA3AF']];
     $comparaciones = ['conforme' => ['Conforme', '#3F7D20'], 'no_conforme' => ['No conforme', '#E30613'], 'no_verificable' => ['No verificable', '#B7791F'], 'sin_resultado' => ['Sin comparar', '#9AA3AF']];
     $estadosDeCampo = [
         'pendiente' => ['Por asignar', '#9AA3AF'],

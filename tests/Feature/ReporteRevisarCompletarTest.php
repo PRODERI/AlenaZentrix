@@ -65,3 +65,39 @@ it('permite completar la orden con resultado positivo o negativo', function () {
     expect($orden->fresh()->estado)->toBe(EstadoOrden::Completada)
         ->and(auditoria::where('reportes_id', $reporte->id)->exists())->toBeFalse();
 });
+
+it('completa la orden como no concluyente sin generar auditoría', function () {
+    $company = Company::factory()->create();
+    $user = User::factory()->create(['company_id' => $company->id]);
+    $this->actingAs($user);
+
+    [$orden, $reporte] = crearOrdenEnRevision($company);
+
+    Livewire::test(ReporteRevisar::class, ['orden' => $orden])
+        ->set('conclusion', 'No se tuvo acceso al medidor: predio con rejas.')
+        ->set('resultado', 'no_concluyente')
+        ->call('completar')
+        ->assertHasNoErrors();
+
+    expect($orden->fresh())
+        ->estado->toBe(EstadoOrden::Completada)
+        ->resultado->toBe('no_concluyente')
+        ->and(auditoria::where('reportes_id', $reporte->id)->exists())->toBeFalse();
+});
+
+it('propone no concluyente cuando la comparación del reporte no pudo verificar la visita', function () {
+    $company = Company::factory()->create();
+    $user = User::factory()->create(['company_id' => $company->id]);
+    $this->actingAs($user);
+
+    [$orden, $reporte] = crearOrdenEnRevision($company);
+    $reporte->forceFill(['resultado_comparacion' => 'no_verificable'])->saveQuietly();
+
+    Livewire::test(ReporteRevisar::class, ['orden' => $orden])
+        ->assertSet('resultado', 'no_concluyente');
+
+    $reporte->forceFill(['resultado_comparacion' => 'conforme'])->saveQuietly();
+
+    Livewire::test(ReporteRevisar::class, ['orden' => $orden])
+        ->assertSet('resultado', '');
+});

@@ -29,6 +29,8 @@ class SurveyRegistro extends Model
 
     public const CAMPO_NEGATIVO = 'negativo';
 
+    public const CAMPO_NO_CONCLUYENTE = 'no_concluyente';
+
     public const CAMPO_PENDIENTE = 'pendiente';
 
     public const CAMPO_CANCELADA = 'cancelada';
@@ -39,6 +41,7 @@ class SurveyRegistro extends Model
     public const RESULTADOS_CAMPO = [
         self::CAMPO_POSITIVO => 'Positivo',
         self::CAMPO_NEGATIVO => 'Negativo',
+        self::CAMPO_NO_CONCLUYENTE => 'No concluyente',
         self::CAMPO_PENDIENTE => 'Visita pendiente',
         self::CAMPO_CANCELADA => 'Visita cancelada',
         self::CAMPO_SIN_VISITA => 'Sin asignar a campo',
@@ -177,7 +180,7 @@ class SurveyRegistro extends Model
     }
 
     /**
-     * Resultado preliminar de la visita de campo, según la orden más reciente: positivo o negativo si el auditor ya
+     * Resultado preliminar de la visita de campo, según la orden más reciente: positivo, negativo o no concluyente si el auditor ya
      * lo registró, cancelada si la orden se canceló sin resultado, pendiente mientras no haya resultado y sin_visita
      * si el registro nunca se asignó a campo. Requiere `ultimaOrdenCampo` cargada para no consultar fila a fila.
      */
@@ -187,7 +190,7 @@ class SurveyRegistro extends Model
 
         return match (true) {
             $orden === null => self::CAMPO_SIN_VISITA,
-            in_array($orden->resultado, [self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO], true) => $orden->resultado,
+            in_array($orden->resultado, [self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO, self::CAMPO_NO_CONCLUYENTE], true) => $orden->resultado,
             $orden->estado === EstadoOrden::Cancelada => self::CAMPO_CANCELADA,
             default => self::CAMPO_PENDIENTE,
         };
@@ -201,11 +204,11 @@ class SurveyRegistro extends Model
      */
     public static function filtrarPorResultadoDeCampo(Builder $query, string $resultado): Builder
     {
-        $conResultado = [self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO];
+        $conResultado = [self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO, self::CAMPO_NO_CONCLUYENTE];
 
         return match ($resultado) {
             self::CAMPO_SIN_VISITA => $query->whereDoesntHave('ultimaOrdenCampo'),
-            self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q->where('resultado', $resultado)),
+            self::CAMPO_POSITIVO, self::CAMPO_NEGATIVO, self::CAMPO_NO_CONCLUYENTE => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q->where('resultado', $resultado)),
             self::CAMPO_CANCELADA => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q
                 ->where('estado', EstadoOrden::Cancelada->value)->whereNotIn('resultado', $conResultado)),
             self::CAMPO_PENDIENTE => $query->whereHas('ultimaOrdenCampo', fn (Builder $q) => $q

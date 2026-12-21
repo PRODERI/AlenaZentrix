@@ -161,3 +161,23 @@ test('el Excel lleva la columna Resultado de campo después de Revisión y respe
     expect($filas)->toHaveCount(1)
         ->and($filas[0][array_search('Resultado de campo', $encabezados, true)])->toBe('Negativo');
 });
+
+test('una visita no concluyente no se cuenta como pendiente y se filtra aparte', function () {
+    $usuario = coordinadorDeCampo();
+
+    $noConcluyente = registroConVisita($usuario, '1', EstadoOrden::Completada, 'no_concluyente');
+    $pendiente = registroConVisita($usuario, '2', EstadoOrden::EnProgreso);
+    $positivo = registroConVisita($usuario, '3', EstadoOrden::Completada, 'positivo');
+
+    expect($noConcluyente->fresh()->load('ultimaOrdenCampo')->resultadoDeCampo())->toBe('no_concluyente');
+
+    $tabla = Livewire::actingAs($usuario)->test(SurveyRegistrosIndex::class)
+        ->assertTableColumnStateSet('resultado_campo', 'no_concluyente', $noConcluyente)
+        ->assertSee('No concluyente');
+
+    $tabla->filterTable('resultado_campo', 'no_concluyente')
+        ->assertCanSeeTableRecords([$noConcluyente])->assertCanNotSeeTableRecords([$pendiente, $positivo]);
+
+    $tabla->filterTable('resultado_campo', 'pendiente')
+        ->assertCanSeeTableRecords([$pendiente])->assertCanNotSeeTableRecords([$noConcluyente, $positivo]);
+});
