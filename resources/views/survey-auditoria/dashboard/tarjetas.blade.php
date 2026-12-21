@@ -2,7 +2,7 @@
      Solo tablas y estilos en línea, para que se vean igual en la pantalla y en el PDF.
      $tarjetas: [['etiqueta' => string, 'valor' => string, 'porcentaje' => ?float, 'color' => '#rrggbb', 'ayuda' => ?string]]
      El número va en grande con su % al lado y debajo una línea corta que explica qué es y sobre qué se calcula el % ('ayuda'). --}}
-@php $porFila = 4; @endphp
+@php $porFila = $porFila ?? 4; @endphp
 @foreach (array_chunk($tarjetas, $porFila) as $fila)
     <table style="width:{{ round(count($fila) * 100 / $porFila, 2) }}%;margin:0 auto 8px auto;border-collapse:separate;border-spacing:6px 0;table-layout:fixed;">
         <tr>
