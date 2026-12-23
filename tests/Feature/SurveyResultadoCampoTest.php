@@ -143,7 +143,7 @@ test('el Excel lleva la columna Resultado de campo después de Revisión y respe
     $campo = array_search('Resultado de campo', $encabezados, true);
 
     expect($encabezados[$campo - 1])->toBe('Revisión')
-        ->and($encabezados[$campo + 1])->toBe('Resumen')
+        ->and($encabezados[$campo + 1])->toBe('Reconexión')
         ->and(collect($filas)->mapWithKeys(fn (array $fila) => [(string) $fila[$ot] => $fila[$campo]])->sortKeys()->all())->toBe([
             '1' => 'Positivo',
             '2' => 'Negativo',

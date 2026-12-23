@@ -11,6 +11,7 @@ use App\Models\OrdenJob;
 use App\Models\personals;
 use App\Models\reportes;
 use App\Models\SurveyAdjunto;
+use App\Models\SurveyReconexion;
 use App\Models\SurveyRegistro;
 use App\Models\ubicacion;
 use App\Models\User;
@@ -159,7 +160,7 @@ test('la hoja Auditoría replica el formato del libro: variables con su Validar 
     foreach ($variables as $variable) {
         array_push($esperados, $variable, "Validar ▸ {$variable}");
     }
-    array_push($esperados, 'Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resultado de campo', 'Resumen', 'Conclusión');
+    array_push($esperados, 'Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resultado de campo', 'Reconexión', 'Resumen', 'Conclusión');
 
     $hoja = $libro->getSheetByName('Auditoría');
     $encabezados = $hoja->toArray(null, false, false, false)[0];
@@ -820,7 +821,7 @@ test('los colores de fila con errores y con alertas están en el archivo', funct
 
     $hoja = libroDe(exportacionDe($empresa))->getSheetByName('Auditoría');
 
-    expect($hoja->getHighestColumn())->toBe('BH');
+    expect($hoja->getHighestColumn())->toBe('BI');
 
     $condicionales = $hoja->getConditionalStyles('A2');
     expect($condicionales)->toHaveCount(2)
@@ -1331,4 +1332,16 @@ test('el comando y la pantalla describen el rango con las mismas palabras', func
     expect($filtros(['desde' => Carbon::parse('2026-11-05'), 'hasta' => Carbon::parse('2026-11-10')]))->toBe(['Fecha de registro: del 05/11/2026 al 10/11/2026'])
         ->and($filtros(['desde' => Carbon::parse('2026-11-05')]))->toBe(['Fecha de registro: desde el 05/11/2026'])
         ->and($filtros(['hasta' => Carbon::parse('2026-11-10')]))->toBe(['Fecha de registro: hasta el 10/11/2026']);
+});
+
+test('la columna «Reconexión» dice si el contrato se reconectó después de la suspensión', function () {
+    $empresa = Company::factory()->create();
+    registroExportable($empresa, ['orden_trabajo' => '300000001', 'contrato' => '111111', 'fecha_registro' => '2026-11-01 10:00:00']);
+    registroExportable($empresa, ['orden_trabajo' => '300000002', 'contrato' => '222222', 'fecha_registro' => '2026-11-02 10:00:00']);
+    SurveyReconexion::factory()->create(['company_id' => $empresa->id, 'contrato' => '111111', 'fecha_registro' => '2026-11-05 09:30:00']);
+
+    $valores = collect(filasDeHoja(libroDe(exportacionDe($empresa))->getSheetByName('Auditoría')))->pluck('Reconexión', 'Orden de Trabajo')->all();
+
+    expect($valores[300000001])->toBe('Reconectado 05/11/2026 09:30 am')
+        ->and($valores[300000002])->toBe('Sin reconexión');
 });

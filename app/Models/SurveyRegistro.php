@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * Suspensión reportada por un técnico en Survey123, a la espera de ser auditada en campo.
@@ -45,6 +46,19 @@ class SurveyRegistro extends Model
         self::CAMPO_PENDIENTE => 'Visita pendiente',
         self::CAMPO_CANCELADA => 'Visita cancelada',
         self::CAMPO_SIN_VISITA => 'Sin asignar a campo',
+    ];
+
+    public const RECONECTADO = 'reconectado';
+
+    public const INTENTO_RECONEXION = 'intento';
+
+    public const SIN_RECONEXION = 'sin_reconexion';
+
+    /** Si el contrato se reconectó después de esta suspensión. */
+    public const ESTADOS_RECONEXION = [
+        self::RECONECTADO => 'Reconectado',
+        self::INTENTO_RECONEXION => 'Intento de reconexión',
+        self::SIN_RECONEXION => 'Sin reconexión',
     ];
 
     /** @var array<string, string> */
@@ -114,6 +128,88 @@ class SurveyRegistro extends Model
                 $model->company_id = app(TenantService::class)->id();
             }
         });
+    }
+
+    /**
+     * Reconexiones que corresponden a cada suspensión de la consulta externa: mismo contrato, posteriores a ella
+     * y anteriores a la siguiente suspensión ejecutada del contrato (esas ya son de la siguiente).
+     *
+     * @return Builder<SurveyReconexion>
+     */
+    private static function reconexionesDelCiclo(): Builder
+    {
+        return SurveyReconexion::query()
+            ->withoutGlobalScopes()
+            ->whereColumn('survey_reconexiones.company_id', 'survey_registros.company_id')
+            ->whereColumn('survey_reconexiones.contrato', 'survey_registros.contrato')
+            ->whereColumn('survey_reconexiones.fecha_registro', '>', 'survey_registros.fecha_registro')
+            ->whereNotExists(fn (QueryBuilder $q) => $q->from('survey_registros as siguiente')
+                ->whereColumn('siguiente.company_id', 'survey_registros.company_id')
+                ->whereColumn('siguiente.contrato', 'survey_registros.contrato')
+                ->whereColumn('siguiente.fecha_registro', '>', 'survey_registros.fecha_registro')
+                ->whereColumn('siguiente.fecha_registro', '<=', 'survey_reconexiones.fecha_registro')
+                ->where(fn (QueryBuilder $q) => $q->where('siguiente.suspension_ejecutada', true)->orWhereNull('siguiente.suspension_ejecutada')));
+    }
+
+    /**
+     * Agrega `reconectado_en` e `intento_reconexion_en` sin consultar fila a fila.
+     *
+     * @param  Builder<SurveyRegistro>  $query
+     */
+    public function scopeConReconexion(Builder $query): void
+    {
+        $query->addSelect([
+            'reconectado_en' => self::reconexionesDelCiclo()->where('ejecutada', true)->selectRaw('min(survey_reconexiones.fecha_registro)'),
+            'intento_reconexion_en' => self::reconexionesDelCiclo()->selectRaw('max(survey_reconexiones.fecha_registro)'),
+        ])->withCasts(['reconectado_en' => 'datetime', 'intento_reconexion_en' => 'datetime']);
+    }
+
+    /**
+     * @param  Builder<SurveyRegistro>  $query
+     * @return Builder<SurveyRegistro>
+     */
+    public static function filtrarPorReconexion(Builder $query, string $estado): Builder
+    {
+        $ejecutada = self::reconexionesDelCiclo()->where('ejecutada', true);
+
+        return match ($estado) {
+            self::RECONECTADO => $query->whereExists($ejecutada),
+            self::INTENTO_RECONEXION => $query->whereExists(self::reconexionesDelCiclo())->whereNotExists($ejecutada),
+            self::SIN_RECONEXION => $query->whereNotExists(self::reconexionesDelCiclo()),
+            default => $query,
+        };
+    }
+
+    /** Requiere haber cargado el registro con `conReconexion()`; si no, lo consulta. */
+    public function estadoDeReconexion(): string
+    {
+        if (! array_key_exists('reconectado_en', $this->attributes)) {
+            $cargado = self::query()->withoutGlobalScopes()->conReconexion()->find($this->getKey());
+
+            $this->mergeCasts(['reconectado_en' => 'datetime', 'intento_reconexion_en' => 'datetime']);
+            $this->attributes['reconectado_en'] = $cargado?->getRawOriginal('reconectado_en');
+            $this->attributes['intento_reconexion_en'] = $cargado?->getRawOriginal('intento_reconexion_en');
+            $this->syncOriginalAttributes(['reconectado_en', 'intento_reconexion_en']);
+        }
+
+        return match (true) {
+            $this->reconectado_en !== null => self::RECONECTADO,
+            $this->intento_reconexion_en !== null => self::INTENTO_RECONEXION,
+            default => self::SIN_RECONEXION,
+        };
+    }
+
+    /** Texto para pantalla y Excel, con la fecha cuando hubo reconexión o intento. */
+    public function textoDeReconexion(): string
+    {
+        $estado = $this->estadoDeReconexion();
+        $fecha = match ($estado) {
+            self::RECONECTADO => $this->reconectado_en,
+            self::INTENTO_RECONEXION => $this->intento_reconexion_en,
+            default => null,
+        };
+
+        return trim(self::ESTADOS_RECONEXION[$estado].' '.$fecha?->format('d/m/Y h:i a'));
     }
 
     /** @return BelongsTo<TecnicoSurvey, $this> */
