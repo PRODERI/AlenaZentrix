@@ -31,6 +31,9 @@ class Survey123Mapeador
         'tecnico_nuevo' => 'Escriba el nombre del técnico',
         'motivo_no_ejecucion' => 'Motivo por el cual no se pudo ejecutar la suspensión',
         'justificacion' => 'JUSTIFICACIÓN',
+        'reconexion_ejecutada' => '¿Se pudo ejecutar la reconexión?',
+        'metodo_reconexion' => '¿Método de reconexión?',
+        'motivo_no_reconexion' => 'Motivo por el cual no se pudo ejecutar la reconexión',
     ];
 
     /** @var array<string, string> columna destino => otro alias con que antes se llamaba la pregunta */
@@ -106,10 +109,21 @@ class Survey123Mapeador
      */
     public function filtroSoloSuspension(): ?string
     {
+        return $this->filtroDeActividad('suspension');
+    }
+
+    /** Igual que el de suspensión, para pedir las reconexiones. */
+    public function filtroSoloReconexion(): ?string
+    {
+        return $this->filtroDeActividad('reconexion');
+    }
+
+    private function filtroDeActividad(string $actividad): ?string
+    {
         $campo = $this->campos['actividad'] ?? null;
 
         $codigos = collect($this->dominios[$campo] ?? [])
-            ->filter(fn (string $nombre, int|string $codigo): bool => str_contains(self::normalizar($nombre.' '.$codigo), 'suspension'))
+            ->filter(fn (string $nombre, int|string $codigo): bool => str_contains(self::normalizar($nombre.' '.$codigo), $actividad))
             ->keys()
             ->map(fn (int|string $codigo): string => "'".str_replace("'", "''", (string) $codigo)."'")
             ->all();
@@ -121,6 +135,38 @@ class Survey123Mapeador
     public static function esDeSuspension(array $datos): bool
     {
         return str_contains((string) ($datos['actividad'] ?? ''), 'suspension');
+    }
+
+    /** @param array<string, mixed> $datos registro ya mapeado */
+    public static function esDeReconexion(array $datos): bool
+    {
+        return str_contains((string) ($datos['actividad'] ?? ''), 'reconexion');
+    }
+
+    /**
+     * Columnas de survey_reconexiones a partir del registro ya mapeado.
+     *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    public function datosDeReconexion(array $datos): array
+    {
+        $valor = fn (string $columna): mixed => isset($this->campos[$columna])
+            ? ($datos['payload'][$this->campos[$columna]] ?? null)
+            : null;
+
+        return [
+            'global_id' => $datos['global_id'],
+            'object_id' => $datos['object_id'],
+            'contrato' => $datos['contrato'],
+            'orden_trabajo' => $datos['orden_trabajo'],
+            'tecnico' => $datos['tecnico'],
+            'fecha_registro' => $datos['fecha_registro'],
+            'ejecutada' => $this->booleano($this->etiqueta('reconexion_ejecutada', $valor('reconexion_ejecutada'))),
+            'metodo' => $this->etiqueta('metodo_reconexion', $valor('metodo_reconexion')),
+            'motivo_no_ejecucion' => $this->etiqueta('motivo_no_reconexion', $valor('motivo_no_reconexion')),
+            'payload' => $datos['payload'],
+        ];
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Jobs\RevisarFotosIAJob;
 use App\Models\AjusteRevisionIA;
 use App\Models\Company;
 use App\Models\SurveyAdjunto;
+use App\Models\SurveyReconexion;
 use App\Models\SurveyRegistro;
 use App\Models\SurveyRegistroDescartado;
 use Illuminate\Support\Carbon;
@@ -80,9 +81,38 @@ class Survey123Sincronizador
             $this->procesarLote($lote, $companyId, $conFotos, $resumen, $forzar);
         }
 
+        $avisar('Consultando las reconexiones');
+        $this->sincronizarReconexiones($mapeador, $companyId);
+
         $avisar('Finalizando');
 
         return $resumen;
+    }
+
+    /**
+     * Se piden siempre todas (son pocas y sin fotos): así no se pierde ninguna anterior a la última sincronización.
+     * Si el formulario no trae la actividad de reconexión, no hay nada que pedir.
+     */
+    private function sincronizarReconexiones(Survey123Mapeador $mapeador, string $companyId): void
+    {
+        $filtro = $mapeador->filtroSoloReconexion();
+
+        if ($filtro === null) {
+            return;
+        }
+
+        foreach ($this->cliente->registros($filtro, $mapeador->campoId()) as $feature) {
+            $datos = $mapeador->mapear($feature);
+
+            if (! Survey123Mapeador::esDeReconexion($datos) || blank($datos['global_id'])) {
+                continue;
+            }
+
+            SurveyReconexion::query()->withoutGlobalScopes()->updateOrCreate(
+                ['company_id' => $companyId, 'global_id' => $datos['global_id']],
+                $mapeador->datosDeReconexion($datos),
+            );
+        }
     }
 
     /**

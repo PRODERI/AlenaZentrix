@@ -95,7 +95,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     public function table(Table $table): Table
     {
         return $table
-            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaOrdenCampo', 'ultimaRevisionIA', 'ultimaDecision']), $this->vista))
+            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaOrdenCampo', 'ultimaRevisionIA', 'ultimaDecision'])->conReconexion(), $this->vista))
             ->columns([
                 Tables\Columns\TextColumn::make('orden_trabajo')
                     ->label('OT')
@@ -184,6 +184,19 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         SurveyRegistro::CAMPO_PENDIENTE, SurveyRegistro::CAMPO_NO_CONCLUYENTE => 'warning',
                         default => 'gray',
                     }),
+                Tables\Columns\TextColumn::make('reconexion')
+                    ->label('Reconexión')
+                    ->badge()
+                    ->state(fn (SurveyRegistro $record): string => $record->textoDeReconexion())
+                    ->color(fn (SurveyRegistro $record): string => match ($record->estadoDeReconexion()) {
+                        SurveyRegistro::RECONECTADO => 'danger',
+                        SurveyRegistro::INTENTO_RECONEXION => 'warning',
+                        default => 'gray',
+                    })
+                    ->description(fn (SurveyRegistro $record): ?string => $record->estadoDeReconexion() === SurveyRegistro::RECONECTADO
+                        && $record->resultadoDeCampo() === SurveyRegistro::CAMPO_PENDIENTE
+                            ? 'Tiene una visita pendiente'
+                            : null),
                 Tables\Columns\TextColumn::make('total_errores')
                     ->label('Errores ✖')
                     ->badge()
@@ -232,6 +245,12 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->options(SurveyRegistro::RESULTADOS_CAMPO)
                     ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
                         ? SurveyRegistro::filtrarPorResultadoDeCampo($query, (string) $data['value'])
+                        : $query),
+                Tables\Filters\SelectFilter::make('reconexion')
+                    ->label('Reconexión')
+                    ->options(SurveyRegistro::ESTADOS_RECONEXION)
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? SurveyRegistro::filtrarPorReconexion($query, (string) $data['value'])
                         : $query),
                 Tables\Filters\Filter::make('fecha_registro')
                     ->label('Fecha de registro')
@@ -308,6 +327,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         ->color('gray')
                         ->modalHeading(fn (SurveyRegistro $record): string => "Asignar auditoría de campo: OT {$record->orden_trabajo}")
                         ->modalSubmitActionLabel('Asignar')
+                        ->modalDescription(fn (SurveyRegistro $record): ?string => $this->avisoDeReconexion(collect([$record])))
                         ->visible(fn (SurveyRegistro $record): bool => $this->puedeAsignar()
                             && $record->estado === EstadoSurveyRegistro::Pendiente)
                         ->form($this->formularioAsignacion())
@@ -380,6 +400,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                         ->icon('heroicon-o-user-plus')
                         ->modalHeading('Asignar auditoría de campo a los registros seleccionados')
                         ->modalSubmitActionLabel('Asignar')
+                        ->modalDescription(fn (BulkAction $action): ?string => $this->avisoDeReconexion($action->getSelectedRecords()))
                         ->visible(fn (): bool => $this->puedeAsignar())
                         ->form($this->formularioAsignacion())
                         ->action(function (Collection $records, array $data): void {
@@ -603,6 +624,10 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
             $lineas[] = 'Resultado de campo: '.mb_strtolower(SurveyRegistro::RESULTADOS_CAMPO[$campo] ?? $campo);
         }
 
+        if (filled($reconexion = $this->tableFilters['reconexion']['value'] ?? null)) {
+            $lineas[] = 'Reconexión: '.mb_strtolower(SurveyRegistro::ESTADOS_RECONEXION[$reconexion] ?? $reconexion);
+        }
+
         $desde = $this->tableFilters['fecha_registro']['desde'] ?? null;
         $hasta = $this->tableFilters['fecha_registro']['hasta'] ?? null;
 
@@ -619,6 +644,26 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         }
 
         return $lineas;
+    }
+
+    /**
+     * Advertencia (no bloquea) cuando entre lo que se va a asignar hay contratos ya reconectados.
+     *
+     * @param  \Illuminate\Support\Collection<int, SurveyRegistro>  $registros
+     */
+    private function avisoDeReconexion($registros): ?string
+    {
+        $reconectados = $registros->filter(fn (SurveyRegistro $registro): bool => $registro->estadoDeReconexion() === SurveyRegistro::RECONECTADO);
+
+        if ($reconectados->isEmpty()) {
+            return null;
+        }
+
+        $detalle = $reconectados
+            ->map(fn (SurveyRegistro $registro): string => "OT {$registro->orden_trabajo} (contrato {$registro->contrato}, {$registro->reconectado_en->format('d/m/Y h:i a')})")
+            ->implode('; ');
+
+        return "Atención: ya se reconectó después de la suspensión: {$detalle}. La visita podría dar un falso positivo.";
     }
 
     /** @return array<int, mixed> */

@@ -78,6 +78,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
                 'serie_sonda', 'serie_caps', 'motivo_no_ejecucion', 'justificacion', 'latitud', 'longitud',
                 'creado_en_origen', 'editado_en_origen', 'payload', 'estado', 'hallazgos', 'total_errores', 'total_alertas', 'auditado_en',
             ])
+            ->conReconexion()
             ->withCount([
                 'adjuntos as fotos_fachada' => $foto('foto_fachada'),
                 'adjuntos as fotos_medidor' => $foto('foto_medidor'),
@@ -98,7 +99,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             $encabezados[] = 'Validar ▸ '.$variable['titulo'];
         }
 
-        return array_merge($encabezados, ['Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resultado de campo', 'Resumen', 'Conclusión']);
+        return array_merge($encabezados, ['Estado de asignación', 'Errores ✖', 'Alertas ⚠', 'Estado de la fila', 'Revisión', 'Resultado de campo', 'Reconexión', 'Resumen', 'Conclusión']);
     }
 
     /** @return array<int, mixed> */
@@ -125,6 +126,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             default => self::IA_SIN_OBSERVACIONES,
         };
         $fila[] = SurveyRegistro::RESULTADOS_CAMPO[$registro->resultadoDeCampo()];
+        $fila[] = $registro->textoDeReconexion();
 
         // Resumen y conclusión son los de quien audita; sin decisión registrada quedan vacíos para que los llene en el Excel.
         $decision = $registro->ultimaDecision;
@@ -165,8 +167,9 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
         $anchos[Coordinate::stringFromColumnIndex($primera + 3)] = 16;
         $anchos[Coordinate::stringFromColumnIndex($primera + 4)] = 20;
         $anchos[Coordinate::stringFromColumnIndex($primera + 5)] = 20;
-        $anchos[Coordinate::stringFromColumnIndex($primera + 6)] = 70;
-        $anchos[Coordinate::stringFromColumnIndex($primera + 7)] = 36;
+        $anchos[Coordinate::stringFromColumnIndex($primera + 6)] = 36;
+        $anchos[Coordinate::stringFromColumnIndex($primera + 7)] = 70;
+        $anchos[Coordinate::stringFromColumnIndex($primera + 8)] = 36;
 
         return $anchos;
     }
@@ -178,7 +181,7 @@ class HojaAuditoriaExport implements FromQuery, WithColumnFormatting, WithColumn
             AfterSheet::class => function (AfterSheet $evento): void {
                 $hoja = $evento->sheet->getDelegate();
                 $estadoDeLaFila = count($this->variables()) * 2 + 4;
-                $columnaConclusion = $estadoDeLaFila + 4;
+                $columnaConclusion = $estadoDeLaFila + 5;
                 $totalColumnas = $columnaConclusion;
                 $ultima = Coordinate::stringFromColumnIndex($totalColumnas);
                 $hayDatos = $hoja->getHighestRow() >= 2;

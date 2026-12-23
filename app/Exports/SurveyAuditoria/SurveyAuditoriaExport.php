@@ -19,11 +19,22 @@ class SurveyAuditoriaExport implements WithMultipleSheets
 
     public const TIPO_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
+    /** @var Builder<SurveyRegistro> */
+    private readonly Builder $registros;
+
     /**
      * @param  Builder<SurveyRegistro>  $registros
      * @param  array{empresa?: ?string, generado_por?: ?string, filtros?: array<int, string>}  $contexto
      */
-    public function __construct(private readonly Builder $registros, private readonly array $contexto = []) {}
+    public function __construct(Builder $registros, private readonly array $contexto = [])
+    {
+        // La consulta de la lista trae columnas calculadas (reconexión) que romperían las sumas del informe.
+        $sinColumnas = $registros->clone();
+        $sinColumnas->getQuery()->columns = null;
+        $sinColumnas->getQuery()->bindings['select'] = [];
+
+        $this->registros = $sinColumnas;
+    }
 
     /** @param  array{empresa?: ?string, generado_por?: ?string, filtros?: array<int, string>}  $contexto */
     public static function conFiltros(FiltrosSurveyExportacion $filtros, array $contexto = []): self
