@@ -16,6 +16,7 @@ use App\Models\OrigenInformacion;
 use App\Models\personals;
 use App\Models\Proceso;
 use App\Models\reportes;
+use App\Models\SurveyReconexion;
 use App\Models\SurveyRegistro;
 use App\Models\ubicacion;
 use App\Models\User;
@@ -660,4 +661,40 @@ test('el PDF respeta el filtro de contratista y lo nombra en los filtros', funct
 
     expect($filtros->descripcion())->toContain('Contratista: CIC')
         ->and($filtros->query()->count())->toBe(2);
+});
+
+test('el riesgo del técnico sale de la proporción de visitas positivas de sus suspensiones', function () {
+    $usuario = dashAudUsuario();
+    $empresa = $usuario->company;
+    $visitar = function (string $tecnico, array $resultados) use ($empresa): array {
+        return array_map(function (string $resultado) use ($empresa, $tecnico): SurveyRegistro {
+            $registro = dashAudRegistro($empresa, ['tecnico' => $tecnico, 'fecha_registro' => now()->subDays(3), 'suspension_ejecutada' => true]);
+            dashAudVisita($registro, EstadoOrden::Completada, $resultado);
+
+            return $registro;
+        }, $resultados);
+    };
+
+    $visitar('Alto', ['positivo', 'positivo', 'positivo', 'negativo', 'negativo', 'no_concluyente', 'pendiente']);
+    $visitar('Medio', ['positivo', 'positivo', 'negativo', 'negativo', 'negativo', 'negativo']);
+    $visitar('Bajo', ['negativo', 'negativo', 'negativo', 'negativo', 'negativo']);
+    $reconectados = $visitar('Poca muestra', ['positivo', 'positivo', 'positivo', 'positivo', 'positivo']);
+
+    SurveyReconexion::factory()->create([
+        'company_id' => $empresa->id, 'contrato' => $reconectados[0]->contrato, 'fecha_registro' => now()->subDays(2),
+    ]);
+
+    dashAudTablero($usuario)->assertViewHas('datos', function (array $d): bool {
+        $tecnicos = collect($d['tecnicos'])->keyBy('tecnico');
+
+        expect($tecnicos['Alto'])->toMatchArray(['visitas' => 5, 'positivas' => 3, 'pct_positivas' => 60.0, 'riesgo' => 'Alto'])
+            ->and($tecnicos['Medio'])->toMatchArray(['visitas' => 6, 'positivas' => 2, 'riesgo' => 'Medio'])
+            ->and($tecnicos['Bajo'])->toMatchArray(['visitas' => 5, 'positivas' => 0, 'riesgo' => 'Bajo'])
+            ->and($tecnicos['Poca muestra'])->toMatchArray(['visitas' => 4, 'riesgo' => 'Sin muestra suficiente']);
+
+        return true;
+    })
+        ->assertSee('Visitas con resultado')
+        ->call('ordenarTecnicos', 'riesgo_orden')
+        ->assertSeeHtmlInOrder(['data-test="tabla-tecnicos"', 'Alto', 'Medio', 'Bajo', 'Poca muestra']);
 });

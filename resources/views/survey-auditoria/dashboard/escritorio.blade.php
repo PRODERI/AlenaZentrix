@@ -99,8 +99,25 @@
         <span style="color:{{ $colores['ambar'] }};">&#9632;</span> 50 % a 79,9 % &nbsp;
         <span style="color:{{ $colores['rojo'] }};">&#9632;</span> menos de 50 %
     </p>
+    @unless ($enPdf)
+        <p data-test="leyenda-riesgo" style="{{ $ayuda }}">
+            Riesgo = visitas de campo positivas (con hallazgo) ÷ positivas y negativas, sin contar contratos ya reconectados.
+            <strong>Alto</strong>: más del 50 %. <strong>Medio</strong>: 10 % a 50 %. <strong>Bajo</strong>: menos del 10 %.
+            Con menos de {{ \App\Services\survey123\EstadisticasAuditoria::VISITAS_MINIMAS_PARA_RIESGO }} visitas no se califica.
+        </p>
+    @endunless
     @php
         $columnas = ['tecnico' => 'Técnico', 'contratista' => 'Contratista', 'registros' => 'Registros', 'pct_efectividad' => 'Efectividad', 'no_ejecutadas' => 'No ejecutadas', 'pct_errores' => '% con errores', 'pct_alertas' => '% para revisar'];
+
+        if (! $enPdf) {
+            $columnas += ['visitas' => 'Visitas con resultado', 'pct_positivas' => 'Positivas', 'riesgo_orden' => 'Riesgo'];
+        }
+
+        $colorDeRiesgo = [
+            \App\Services\survey123\EstadisticasAuditoria::RIESGO_ALTO => $colores['rojo'],
+            \App\Services\survey123\EstadisticasAuditoria::RIESGO_MEDIO => $colores['ambar'],
+            \App\Services\survey123\EstadisticasAuditoria::RIESGO_BAJO => $colores['verde'],
+        ];
     @endphp
     @if (count($tecnicos) === 0)
         <p style="font-size:12px;color:#5B6573;">Sin técnicos para estos filtros.</p>
@@ -125,6 +142,11 @@
                         <td style="{{ $celda }}text-align:center;">{{ $entero($fila['no_ejecutadas']) }}</td>
                         <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_errores']) }} % ({{ $entero($fila['con_errores']) }})</td>
                         <td style="{{ $celda }}text-align:center;">{{ $decimal($fila['pct_alertas']) }} % ({{ $entero($fila['con_alertas']) }})</td>
+                        @unless ($enPdf)
+                            <td style="{{ $celda }}text-align:center;">{{ $entero($fila['visitas']) }}</td>
+                            <td data-test="positivas" style="{{ $celda }}text-align:center;">{{ $fila['visitas'] > 0 ? $decimal($fila['pct_positivas']).' % ('.$entero($fila['positivas']).')' : '—' }}</td>
+                            <td data-test="riesgo" style="{{ $celda }}text-align:center;font-weight:bold;color:{{ $colorDeRiesgo[$fila['riesgo']] ?? $colores['gris'] }};">{{ $fila['riesgo'] }}</td>
+                        @endunless
                     </tr>
                 @endforeach
             </tbody>
