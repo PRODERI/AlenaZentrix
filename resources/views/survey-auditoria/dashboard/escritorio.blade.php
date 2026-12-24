@@ -155,3 +155,7 @@
             <div style="margin-top:8px;">{{ $tecnicos->links(data: ['scrollTo' => false]) }}</div>
         @endif
     @endif
+
+    @unless ($enPdf)
+        @include('survey-auditoria.dashboard.municipios')
+    @endunless

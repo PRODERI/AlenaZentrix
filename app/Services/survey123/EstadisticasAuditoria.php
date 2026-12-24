@@ -27,6 +27,9 @@ class EstadisticasAuditoria
     /** Nombre con que se muestran los registros cuyo técnico aún no tiene contratista. */
     public const SIN_CONTRATISTA = 'Sin contratista';
 
+    /** Nombre de los registros cuyo contrato no está en contrato_municipio. */
+    public const SIN_MUNICIPIO = 'Sin municipio';
+
     /** Con menos visitas con resultado no se califica el riesgo del técnico: la proporción engaña. */
     public const VISITAS_MINIMAS_PARA_RIESGO = 5;
 
@@ -121,6 +124,7 @@ class EstadisticasAuditoria
             'reglas' => $this->reglas($base()),
             'tecnicos' => $this->conRiesgo($this->tecnicos($plano()), $base()),
             'contratistas' => $this->contratistas($plano()),
+            'municipios' => $this->municipios($plano()),
             'campo' => $this->campo($base()),
         ];
     }
@@ -326,6 +330,29 @@ class EstadisticasAuditoria
     private function nombreDeRegla(string $regla): string
     {
         return AjusteAuditoria::nombre($regla);
+    }
+
+    /**
+     * Ejecutadas y no ejecutadas según el municipio del contrato, de más a menos registros y con lo que no cruza al final.
+     *
+     * @return array<int, array{municipio: string, registros: int, ejecutadas: int, no_ejecutadas: int, pct_efectividad: float}>
+     */
+    private function municipios($consulta): array
+    {
+        return $consulta->leftJoin('contrato_municipio', 'contrato_municipio.contrato', '=', 'survey_registros.contrato')
+            ->selectRaw('contrato_municipio.municipio as municipio, count(*) as total,
+                sum(case when survey_registros.suspension_ejecutada = 1 then 1 else 0 end) as ejecutadas')
+            ->groupBy('contrato_municipio.municipio')
+            ->get()
+            ->map(fn ($fila): array => [
+                'municipio' => $fila->municipio ?: self::SIN_MUNICIPIO,
+                'registros' => (int) $fila->total,
+                'ejecutadas' => (int) $fila->ejecutadas,
+                'no_ejecutadas' => (int) $fila->total - (int) $fila->ejecutadas,
+                'pct_efectividad' => round((int) $fila->ejecutadas * 100 / max(1, (int) $fila->total), 1),
+            ])
+            ->sortBy([fn (array $a, array $b): int => [$a['municipio'] === self::SIN_MUNICIPIO, $b['registros'], $a['municipio']] <=> [$b['municipio'] === self::SIN_MUNICIPIO, $a['registros'], $b['municipio']]])
+            ->values()->all();
     }
 
     /**

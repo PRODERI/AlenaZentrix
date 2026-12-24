@@ -89,6 +89,7 @@ class DashboardAuditoria extends Component
 
         $this->resetPage('tecnicos');
         $this->resetPage('tecnicosCampo');
+        $this->resetPage('municipios');
     }
 
     public function ordenarTecnicos(string $columna): void
@@ -118,6 +119,7 @@ class DashboardAuditoria extends Component
         return view('livewire.coordinador.survey-auditoria.dashboard-auditoria', [
             'datos' => $datos,
             'tecnicos' => $this->paginar($tecnicos, 'tecnicos'),
+            'municipios' => $this->paginar(collect($datos['municipios']), 'municipios'),
             'tecnicosCampo' => $this->paginar(collect($datos['campo']['auditores']), 'tecnicosCampo'),
             'enlacePdf' => route('operaciones.survey-auditoria.dashboard.pdf', array_filter($this->filtrosComoArreglo(), fn ($v) => $v !== '' && $v !== false)),
             'listaDeTecnicos' => SurveyRegistro::query()->withoutGlobalScopes()->where('company_id', $empresa)->whereNotNull('tecnico')->distinct()->orderBy('tecnico')->pluck('tecnico'),
