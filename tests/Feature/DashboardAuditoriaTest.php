@@ -698,3 +698,25 @@ test('el riesgo del técnico sale de la proporción de visitas positivas de sus 
         ->call('ordenarTecnicos', 'riesgo_orden')
         ->assertSeeHtmlInOrder(['data-test="tabla-tecnicos"', 'Alto', 'Medio', 'Bajo', 'Poca muestra']);
 });
+
+test('las ejecutadas y no ejecutadas se agrupan por el municipio del contrato', function () {
+    $usuario = dashAudUsuario();
+    DB::table('contrato_municipio')->insert([
+        ['contrato' => 111111, 'municipio' => 'SINCELEJO'],
+        ['contrato' => 222222, 'municipio' => 'MAGANGUE'],
+    ]);
+
+    foreach ([['111111', true], ['111111', false], ['222222', true], ['999999', false]] as [$contrato, $ejecutada]) {
+        dashAudRegistro($usuario->company, ['contrato' => $contrato, 'suspension_ejecutada' => $ejecutada, 'fecha_registro' => now()->subDay()]);
+    }
+
+    dashAudTablero($usuario)->assertViewHas('datos', function (array $d): bool {
+        expect($d['municipios'])->toBe([
+            ['municipio' => 'SINCELEJO', 'registros' => 2, 'ejecutadas' => 1, 'no_ejecutadas' => 1, 'pct_efectividad' => 50.0],
+            ['municipio' => 'MAGANGUE', 'registros' => 1, 'ejecutadas' => 1, 'no_ejecutadas' => 0, 'pct_efectividad' => 100.0],
+            ['municipio' => 'Sin municipio', 'registros' => 1, 'ejecutadas' => 0, 'no_ejecutadas' => 1, 'pct_efectividad' => 0.0],
+        ]);
+
+        return true;
+    })->assertSee('Suspensiones por municipio');
+});
