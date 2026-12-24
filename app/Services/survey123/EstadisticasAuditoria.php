@@ -27,6 +27,17 @@ class EstadisticasAuditoria
     /** Nombre con que se muestran los registros cuyo técnico aún no tiene contratista. */
     public const SIN_CONTRATISTA = 'Sin contratista';
 
+    /** Con menos visitas con resultado no se califica el riesgo del técnico: la proporción engaña. */
+    public const VISITAS_MINIMAS_PARA_RIESGO = 5;
+
+    public const RIESGO_ALTO = 'Alto';
+
+    public const RIESGO_MEDIO = 'Medio';
+
+    public const RIESGO_BAJO = 'Bajo';
+
+    public const RIESGO_SIN_MUESTRA = 'Sin muestra suficiente';
+
     /** Por encima de estos días no se rellenan los días sin registros en la serie. */
     private const DIAS_MAXIMOS_SIN_HUECOS = 92;
 
@@ -108,7 +119,7 @@ class EstadisticasAuditoria
             'por_metodo' => $this->conteo($plano(), 'metodo_suspension'),
             'motivos' => $this->conteo($plano()->where('suspension_ejecutada', false), 'motivo_no_ejecucion'),
             'reglas' => $this->reglas($base()),
-            'tecnicos' => $this->tecnicos($plano()),
+            'tecnicos' => $this->conRiesgo($this->tecnicos($plano()), $base()),
             'contratistas' => $this->contratistas($plano()),
             'campo' => $this->campo($base()),
         ];
@@ -124,23 +135,7 @@ class EstadisticasAuditoria
      */
     private function campo(Builder $registros): array
     {
-        $ids = $registros->select('survey_registros.id');
-        $catalogo = AsignarAuditoriaSurveyService::NOMBRE_EN_CATALOGOS;
-        $ultimoReporte = fn (string $columna): string => "(select r.{$columna} from reportes r where r.orden_job_id = orden_jobs.id order by r.created_at desc, r.id desc limit 1)";
-
-        $visitas = OrdenJob::query()->withoutGlobalScopes()->toBase()
-            ->join('procesos', 'procesos.id', '=', 'orden_jobs.proceso_id')
-            ->join('origenes_informacion', 'origenes_informacion.id', '=', 'orden_jobs.origen_informacion_id')
-            ->leftJoin('personals', 'personals.id', '=', 'orden_jobs.personals_id')
-            ->leftJoin('survey_registros as sr', 'sr.id', '=', 'orden_jobs.survey_registro_id')
-            ->leftJoin('contratistas', 'contratistas.id', '=', 'sr.contratista_id')
-            ->whereIn('orden_jobs.survey_registro_id', $ids)
-            ->where('orden_jobs.tipo_servicio', TipoServicio::AuditoriaCampo->value)
-            ->where('procesos.nombre', $catalogo)
-            ->where('origenes_informacion.nombre', $catalogo)
-            ->selectRaw("orden_jobs.estado, orden_jobs.resultado, orden_jobs.personals_id, personals.nombres, personals.apellidos, contratistas.nombre as contratista,
-                {$ultimoReporte('resultado_comparacion')} as comparacion, {$ultimoReporte('created_at')} as visitado_en")
-            ->get()
+        $visitas = $this->ordenesDeCampo($registros)
             ->map(fn ($fila): array => [
                 'personal' => $fila->personals_id,
                 'auditor' => trim($fila->nombres.' '.$fila->apellidos) ?: 'Sin asignar',
@@ -162,6 +157,85 @@ class EstadisticasAuditoria
             'auditores' => $this->auditores($visitas),
             'contratistas' => $this->contratistasEnCampo($visitas),
         ];
+    }
+
+    /**
+     * Órdenes de campo de los registros filtrados, con el técnico y el contrato de la suspensión que verifican.
+     *
+     * @param  Builder<SurveyRegistro>  $registros
+     * @return Collection<int, object>
+     */
+    private function ordenesDeCampo(Builder $registros): Collection
+    {
+        $ids = $registros->select('survey_registros.id');
+        $catalogo = AsignarAuditoriaSurveyService::NOMBRE_EN_CATALOGOS;
+        $ultimoReporte = fn (string $columna): string => "(select r.{$columna} from reportes r where r.orden_job_id = orden_jobs.id order by r.created_at desc, r.id desc limit 1)";
+
+        return OrdenJob::query()->withoutGlobalScopes()->toBase()
+            ->join('procesos', 'procesos.id', '=', 'orden_jobs.proceso_id')
+            ->join('origenes_informacion', 'origenes_informacion.id', '=', 'orden_jobs.origen_informacion_id')
+            ->leftJoin('personals', 'personals.id', '=', 'orden_jobs.personals_id')
+            ->leftJoin('survey_registros as sr', 'sr.id', '=', 'orden_jobs.survey_registro_id')
+            ->leftJoin('contratistas', 'contratistas.id', '=', 'sr.contratista_id')
+            ->whereIn('orden_jobs.survey_registro_id', $ids)
+            ->where('orden_jobs.tipo_servicio', TipoServicio::AuditoriaCampo->value)
+            ->where('procesos.nombre', $catalogo)
+            ->where('origenes_informacion.nombre', $catalogo)
+            ->orderBy('orden_jobs.created_at')->orderBy('orden_jobs.id')
+            ->selectRaw("orden_jobs.estado, orden_jobs.resultado, orden_jobs.personals_id, orden_jobs.survey_registro_id, sr.tecnico, personals.nombres, personals.apellidos, contratistas.nombre as contratista,
+                {$ultimoReporte('resultado_comparacion')} as comparacion, {$ultimoReporte('created_at')} as visitado_en")
+            ->get();
+    }
+
+    /**
+     * Agrega a cada técnico lo que salió en campo sobre sus suspensiones: proporción de positivas (con hallazgo)
+     * entre las positivas y negativas. De cada registro vale la orden más reciente; no cuentan las visitas a un
+     * contrato que ya se había reconectado, porque el hallazgo no sería del técnico.
+     *
+     * @param  array<int, array<string, mixed>>  $tecnicos
+     * @param  Builder<SurveyRegistro>  $registros
+     * @return array<int, array<string, mixed>>
+     */
+    private function conRiesgo(array $tecnicos, Builder $registros): array
+    {
+        $conResultado = $this->ordenesDeCampo($registros)
+            ->keyBy('survey_registro_id')
+            ->filter(fn (object $orden): bool => in_array($orden->resultado, [SurveyRegistro::CAMPO_POSITIVO, SurveyRegistro::CAMPO_NEGATIVO], true));
+
+        $reconectados = SurveyRegistro::query()->withoutGlobalScopes()
+            ->select('survey_registros.id')
+            ->conReconexion()
+            ->whereIn('survey_registros.id', $conResultado->keys()->all())
+            ->get()
+            ->pluck('reconectado_en', 'id')
+            ->filter();
+
+        $porTecnico = $conResultado
+            ->reject(fn (object $orden, string $registro): bool => $reconectados->has($registro)
+                && ($orden->visitado_en === null || $reconectados[$registro]->lte($orden->visitado_en)))
+            ->groupBy(fn (object $orden): string => $orden->tecnico ?: '(sin técnico)');
+
+        return array_map(function (array $fila) use ($porTecnico): array {
+            $ordenes = $porTecnico->get($fila['tecnico'], collect());
+            $visitas = $ordenes->count();
+            $positivas = $ordenes->where('resultado', SurveyRegistro::CAMPO_POSITIVO)->count();
+            $porcentaje = $visitas > 0 ? round($positivas * 100 / $visitas, 1) : 0.0;
+            $suficiente = $visitas >= self::VISITAS_MINIMAS_PARA_RIESGO;
+
+            return $fila + [
+                'visitas' => $visitas,
+                'positivas' => $positivas,
+                'pct_positivas' => $porcentaje,
+                'riesgo' => match (true) {
+                    ! $suficiente => self::RIESGO_SIN_MUESTRA,
+                    $porcentaje > 50 => self::RIESGO_ALTO,
+                    $porcentaje >= 10 => self::RIESGO_MEDIO,
+                    default => self::RIESGO_BAJO,
+                },
+                /** Para ordenar: los que no tienen muestra quedan por debajo de cualquier calificado. */
+                'riesgo_orden' => $suficiente ? $porcentaje : -1.0,
+            ];
+        }, $tecnicos);
     }
 
     /**

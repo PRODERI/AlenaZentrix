@@ -93,7 +93,7 @@ class DashboardAuditoria extends Component
 
     public function ordenarTecnicos(string $columna): void
     {
-        if (! in_array($columna, ['tecnico', 'contratista', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad'], true)) {
+        if (! in_array($columna, ['tecnico', 'contratista', 'registros', 'pct_errores', 'pct_alertas', 'no_ejecutadas', 'pct_efectividad', 'visitas', 'pct_positivas', 'riesgo_orden'], true)) {
             return;
         }
 
