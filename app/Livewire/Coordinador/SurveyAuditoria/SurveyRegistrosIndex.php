@@ -95,7 +95,7 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
     public function table(Table $table): Table
     {
         return $table
-            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaOrdenCampo', 'ultimaRevisionIA', 'ultimaDecision'])->conReconexion(), $this->vista))
+            ->query(self::deLaVista(SurveyRegistro::query()->with(['ordenes', 'ultimaOrdenCampo', 'ultimaRevisionIA', 'ultimaDecision'])->conReconexion()->conMunicipio(), $this->vista))
             ->columns([
                 Tables\Columns\TextColumn::make('orden_trabajo')
                     ->label('OT')
@@ -107,6 +107,10 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                 Tables\Columns\TextColumn::make('contrato')
                     ->label('Contrato')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('municipio')
+                    ->label('Municipio')
+                    ->placeholder('—')
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('tecnico')
                     ->label('Técnico')
                     ->formatStateUsing(fn (?string $state): ?string => $state === null
@@ -245,6 +249,13 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
                     ->options(SurveyRegistro::RESULTADOS_CAMPO)
                     ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
                         ? SurveyRegistro::filtrarPorResultadoDeCampo($query, (string) $data['value'])
+                        : $query),
+                Tables\Filters\SelectFilter::make('municipio')
+                    ->label('Municipio')
+                    ->searchable()
+                    ->options(fn (): array => $this->municipiosDeLosRegistros())
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? SurveyRegistro::filtrarPorMunicipio($query, (string) $data['value'])
                         : $query),
                 Tables\Filters\SelectFilter::make('reconexion')
                     ->label('Reconexión')
@@ -624,6 +635,10 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
             $lineas[] = 'Resultado de campo: '.mb_strtolower(SurveyRegistro::RESULTADOS_CAMPO[$campo] ?? $campo);
         }
 
+        if (filled($municipio = $this->tableFilters['municipio']['value'] ?? null)) {
+            $lineas[] = "Municipio: {$municipio}";
+        }
+
         if (filled($reconexion = $this->tableFilters['reconexion']['value'] ?? null)) {
             $lineas[] = 'Reconexión: '.mb_strtolower(SurveyRegistro::ESTADOS_RECONEXION[$reconexion] ?? $reconexion);
         }
@@ -644,6 +659,22 @@ class SurveyRegistrosIndex extends Component implements HasActions, HasForms, Ha
         }
 
         return $lineas;
+    }
+
+    /**
+     * Solo los municipios que tienen registros, para no listar todos los de la tabla de contratos.
+     *
+     * @return array<string, string>
+     */
+    private function municipiosDeLosRegistros(): array
+    {
+        return SurveyRegistro::query()
+            ->join('contrato_municipio', 'contrato_municipio.contrato', '=', 'survey_registros.contrato')
+            ->whereNotNull('contrato_municipio.municipio')
+            ->distinct()
+            ->orderBy('contrato_municipio.municipio')
+            ->pluck('contrato_municipio.municipio', 'contrato_municipio.municipio')
+            ->all() + [SurveyRegistro::SIN_MUNICIPIO => SurveyRegistro::SIN_MUNICIPIO];
     }
 
     /**

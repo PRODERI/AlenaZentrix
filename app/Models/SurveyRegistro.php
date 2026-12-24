@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Suspensión reportada por un técnico en Survey123, a la espera de ser auditada en campo.
@@ -47,6 +48,9 @@ class SurveyRegistro extends Model
         self::CAMPO_CANCELADA => 'Visita cancelada',
         self::CAMPO_SIN_VISITA => 'Sin asignar a campo',
     ];
+
+    /** Valor del filtro y texto para los contratos que no están en contrato_municipio. */
+    public const SIN_MUNICIPIO = 'Sin municipio';
 
     public const RECONECTADO = 'reconectado';
 
@@ -210,6 +214,33 @@ class SurveyRegistro extends Model
         };
 
         return trim(self::ESTADOS_RECONEXION[$estado].' '.$fecha?->format('d/m/Y h:i a'));
+    }
+
+    /**
+     * Agrega `municipio` según el contrato, sin consultar fila a fila.
+     *
+     * @param  Builder<SurveyRegistro>  $query
+     */
+    public function scopeConMunicipio(Builder $query): void
+    {
+        $query->addSelect(['municipio' => self::municipioDelContrato()->select('contrato_municipio.municipio')->limit(1)]);
+    }
+
+    /**
+     * @param  Builder<SurveyRegistro>  $query
+     * @param  string  $municipio  nombre del municipio, o SIN_MUNICIPIO para los contratos que no cruzan
+     * @return Builder<SurveyRegistro>
+     */
+    public static function filtrarPorMunicipio(Builder $query, string $municipio): Builder
+    {
+        return $municipio === self::SIN_MUNICIPIO
+            ? $query->whereNotExists(self::municipioDelContrato()->whereNotNull('contrato_municipio.municipio'))
+            : $query->whereExists(self::municipioDelContrato()->where('contrato_municipio.municipio', $municipio));
+    }
+
+    private static function municipioDelContrato(): QueryBuilder
+    {
+        return DB::table('contrato_municipio')->whereColumn('contrato_municipio.contrato', 'survey_registros.contrato');
     }
 
     /** @return BelongsTo<TecnicoSurvey, $this> */
